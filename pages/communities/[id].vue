@@ -12,6 +12,7 @@ import {
   leaveCommunity,
   replaceCommunitySchedule,
   setCommunityMemberPublishing,
+  setCommunityPostCommentsHidden,
   updateCommunity,
 } from '~/shared/api/community'
 import {
@@ -26,7 +27,7 @@ interface WeeklySchedulePayload {
 }
 
 const route = useRoute()
-const { accessToken, authenticated } = useAuth()
+const { accessToken, authenticated, user } = useAuth()
 const id = computed(() => String(route.params.id))
 const actionPending = ref(false)
 const postPending = ref(false)
@@ -42,6 +43,7 @@ const communityPending = ref(false)
 const communitySaveVersion = ref(0)
 const deletingPostId = ref('')
 const postDeleteVersion = ref(0)
+const commentVisibilityPendingId = ref('')
 
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -92,6 +94,11 @@ const viewModel = computed<CommunityDetail | null>(() => {
 
 const isOwner = computed(() => details.data.value?.community.membership?.role === 'OWNER'
   && details.data.value.community.membership.status === 'ACTIVE')
+const hasPermission = (permission: string) => Boolean(
+  user.value?.permissions.includes('*') || user.value?.permissions.includes(permission),
+)
+const canDeleteAnyPost = computed(() => isOwner.value || hasPermission('community.content.delete_any'))
+const canModeratePostComments = computed(() => isOwner.value || hasPermission('community.content.moderate'))
 const canPost = computed(() => {
   const membership = details.data.value?.community.membership
   return membership?.status === 'ACTIVE' && (membership.role === 'OWNER' || membership.canPublish === true)
@@ -103,6 +110,19 @@ const membershipLabel = computed(() => {
   if (isMember.value) return 'Вы участник'
   return 'Открытое сообщество'
 })
+
+const scrollToSharedPost = async () => {
+  const match = /^#post-(\d+)$/.exec(route.hash)
+  if (!import.meta.client || !match) return
+  await nextTick()
+  requestAnimationFrame(() => document.getElementById(`post-${match[1]}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+}
+
+watch(
+  () => [route.hash, details.data.value?.posts.length],
+  () => { void scrollToSharedPost() },
+  { immediate: true },
+)
 
 const loadCommunityMembers = async () => {
   if (!accessToken.value || !isOwner.value || membersPending.value) return
@@ -193,7 +213,9 @@ const publishPost = async (payload: { title: string, body: string, image?: File 
 }
 
 const deletePost = async (postId: string) => {
-  if (!accessToken.value || !isOwner.value) return
+  const post = details.data.value?.posts.find(item => item.id === postId)
+  const isAuthor = String(post?.author?.id || post?.author?.userId || '') === user.value?.id
+  if (!accessToken.value || (!canDeleteAnyPost.value && !isAuthor)) return
   deletingPostId.value = postId
   actionError.value = ''
   try {
@@ -206,6 +228,22 @@ const deletePost = async (postId: string) => {
   }
   finally {
     deletingPostId.value = ''
+  }
+}
+
+const togglePostComments = async (payload: { postId: string, hidden: boolean }) => {
+  if (!accessToken.value || !canModeratePostComments.value) return
+  commentVisibilityPendingId.value = payload.postId
+  actionError.value = ''
+  try {
+    await setCommunityPostCommentsHidden(accessToken.value, payload.postId, payload.hidden)
+    await details.refresh()
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить видимость комментариев'
+  }
+  finally {
+    commentVisibilityPendingId.value = ''
   }
 }
 
@@ -286,6 +324,10 @@ useSeoMeta({
     :post-save-version="postSaveVersion"
     :deleting-post-id="deletingPostId"
     :post-delete-version="postDeleteVersion"
+    :current-user-id="user?.id || ''"
+    :can-delete-any-post="canDeleteAnyPost"
+    :can-moderate-post-comments="canModeratePostComments"
+    :comment-visibility-pending-id="commentVisibilityPendingId"
     :cover-pending="coverPending"
     :community-pending="communityPending"
     :community-save-version="communitySaveVersion"
@@ -298,6 +340,7 @@ useSeoMeta({
     @finish-live="finishLive"
     @publish-post="publishPost"
     @delete-post="deletePost"
+    @toggle-post-comments="togglePostComments"
     @upload-cover="uploadCover"
     @save-community="saveCommunity"
     @save-schedule="saveSchedule"

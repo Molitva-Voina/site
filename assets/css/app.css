@@ -330,9 +330,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .community-post { padding: 20px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
 .community-post > header { display: flex; justify-content: space-between; gap: 16px; color: var(--text-secondary); font-size: 12px; }
 .community-post__meta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-.community-post__delete { flex: none; border: 0; background: transparent; color: var(--status-live); font: inherit; font-weight: 600; cursor: pointer; }
-.community-post__delete:hover { text-decoration: underline; }
-.community-post__delete:disabled { opacity: .55; cursor: wait; }
+.community-post:target, .home-post:target { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(197,165,90,.12); }
 .community-post h3 { margin-top: 14px; font-size: 24px; }
 .community-post > p { margin-top: 8px; color: var(--text-secondary); line-height: 1.6; white-space: pre-wrap; }
 .community-post > footer { margin-top: 14px; color: var(--text-secondary); font-size: 12px; }
@@ -370,8 +368,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .home-feed__refresh { min-height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .home-posts { display: flex; flex-direction: column; gap: 14px; }
 .home-post { overflow: hidden; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-surface); }
-.home-post > header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 20px 13px; }
-.home-post > header > button { width: 38px; height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.home-post > header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 20px 13px; }
 .home-post__community { min-width: 0; display: flex; align-items: center; gap: 11px; }
 .home-post__community > span { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border: 1px solid var(--border-accent); border-radius: 11px; background: var(--bg-raised); color: var(--accent); font-family: 'EB Garamond', Georgia, serif; font-size: 20px; font-weight: 700; }
 .home-post__community > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -406,6 +403,19 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .home-community-list small, .home-session-list small { color: var(--text-secondary); font-size: 10px; }
 .home-session-list > a > span.live { border-color: rgba(226,92,92,.4); color: #e25c5c; }
 .home-rail__empty { padding: 20px 17px; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+
+.post-actions { position: relative; flex: none; color: var(--text-secondary); }
+.post-actions summary { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font-size: 16px; font-weight: 700; letter-spacing: 2px; list-style: none; cursor: pointer; user-select: none; }
+.post-actions summary::-webkit-details-marker { display: none; }
+.post-actions summary:hover, .post-actions summary:focus-visible, .post-actions[open] summary { border-color: var(--border-default); background: var(--bg-raised); color: var(--accent); outline: none; }
+.post-actions__menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: max-content; min-width: 220px; overflow: hidden; padding: 5px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); box-shadow: 0 14px 34px rgba(0,0,0,.34); }
+.post-actions__menu button { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.post-actions__menu button:hover, .post-actions__menu button:focus-visible { background: var(--bg-raised); color: var(--accent); outline: none; }
+.post-actions__menu button:disabled { opacity: .55; cursor: wait; }
+.post-actions__menu button > span { width: 18px; color: var(--accent); font-size: 16px; text-align: center; }
+.post-actions__menu .post-actions__danger { color: var(--status-live); }
+.post-actions__menu .post-actions__danger > span { color: var(--status-live); }
+.post-share-feedback { position: fixed; right: 24px; bottom: 24px; z-index: 80; padding: 11px 15px; border: 1px solid var(--border-accent); border-radius: 9px; background: var(--bg-raised); color: var(--text-primary); box-shadow: 0 14px 34px rgba(0,0,0,.32); font-size: 12px; font-weight: 700; }
 
 .moderation-page { display: flex; flex-direction: column; gap: 22px; }
 .moderation-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 28px; border: 1px solid var(--border-default); border-radius: 14px; background: radial-gradient(circle at 0 0, rgba(197,165,90,.14), transparent 46%), var(--bg-surface); }
@@ -694,6 +704,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .unavailable-section { min-height: calc(100dvh - 180px); }
   .unavailable-section h2 { font-size: 36px; }
   .confirm-dialog form > div { flex-direction: column-reverse; }
+  .post-share-feedback { right: 12px; bottom: 92px; left: 12px; text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) { .community-catalog-card { transition: none; } }

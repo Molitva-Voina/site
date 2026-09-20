@@ -23,6 +23,10 @@ const props = withDefaults(defineProps<{
   postSaveVersion?: number
   deletingPostId?: string
   postDeleteVersion?: number
+  currentUserId?: string
+  canDeleteAnyPost?: boolean
+  canModeratePostComments?: boolean
+  commentVisibilityPendingId?: string
   coverPending?: boolean
   communityPending?: boolean
   communitySaveVersion?: number
@@ -45,6 +49,10 @@ const props = withDefaults(defineProps<{
   postSaveVersion: 0,
   deletingPostId: '',
   postDeleteVersion: 0,
+  currentUserId: '',
+  canDeleteAnyPost: false,
+  canModeratePostComments: false,
+  commentVisibilityPendingId: '',
   coverPending: false,
   communityPending: false,
   communitySaveVersion: 0,
@@ -60,6 +68,7 @@ const emit = defineEmits<{
   finishLive: [sessionId: string]
   publishPost: [payload: { title: string, body: string, image?: File }]
   deletePost: [postId: string]
+  togglePostComments: [payload: { postId: string, hidden: boolean }]
   uploadCover: [file: File]
   saveCommunity: [payload: { name: string, description: string }]
   saveSchedule: [payload: WeeklySchedulePayload]
@@ -83,6 +92,8 @@ const communityForm = reactive({ name: '', description: '' })
 const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
 const postToDelete = ref<CommunityPostDto | null>(null)
+const shareMessage = ref('')
+let shareMessageTimer: ReturnType<typeof setTimeout> | undefined
 let scheduleWindowSequence = 0
 
 const weekdays = [
@@ -295,8 +306,11 @@ watch(() => props.postSaveVersion, () => {
   resetPostForm()
 })
 
+const isPostAuthor = (post: CommunityPostDto) => String(post.author?.id || post.author?.userId || '') === props.currentUserId
+const canDeletePost = (post: CommunityPostDto) => props.isOwner || props.canDeleteAnyPost || isPostAuthor(post)
+
 const openDeletePostConfirm = (post: CommunityPostDto) => {
-  if (!props.isOwner) return
+  if (!canDeletePost(post)) return
   postToDelete.value = post
   deletePostDialog.value?.showModal()
 }
@@ -316,6 +330,12 @@ watch(() => props.postDeleteVersion, () => {
   postToDelete.value = null
 })
 
+const announceShare = (message: string) => {
+  shareMessage.value = message
+  if (shareMessageTimer) clearTimeout(shareMessageTimer)
+  shareMessageTimer = setTimeout(() => { shareMessage.value = '' }, 3500)
+}
+
 const setCoverImage = (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -323,7 +343,10 @@ const setCoverImage = (event: Event) => {
   input.value = ''
 }
 
-onBeforeUnmount(clearPostImage)
+onBeforeUnmount(() => {
+  clearPostImage()
+  if (shareMessageTimer) clearTimeout(shareMessageTimer)
+})
 
 const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
@@ -440,13 +463,23 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </header>
         <div class="community-feed__grid">
           <div v-if="props.posts.length" class="community-posts">
-            <article v-for="post in props.posts" :key="post.id" class="community-post">
+            <article v-for="post in props.posts" :id="`post-${post.id}`" :key="post.id" class="community-post">
               <header>
                 <div class="community-post__meta">
                   <strong>{{ post.author?.displayName || 'Участник сообщества' }}</strong>
                   <time :datetime="post.createdAt">{{ postDate(post.createdAt) }}</time>
                 </div>
-                <button v-if="props.isOwner" class="community-post__delete" type="button" :disabled="Boolean(props.deletingPostId)" @click="openDeletePostConfirm(post)">Удалить</button>
+                <PostActionsMenu
+                  :title="post.title"
+                  :share-path="`/communities/${props.community.id}#post-${post.id}`"
+                  :comments-hidden="post.commentsHidden"
+                  :can-moderate-comments="props.canModeratePostComments"
+                  :can-delete="canDeletePost(post)"
+                  :busy="props.deletingPostId === post.id || props.commentVisibilityPendingId === post.id"
+                  @delete="openDeletePostConfirm(post)"
+                  @toggle-comments="emit('togglePostComments', { postId: post.id, hidden: $event })"
+                  @shared="announceShare"
+                />
               </header>
               <h3>{{ post.title }}</h3>
               <p>{{ post.body }}</p>
@@ -459,7 +492,8 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                   loading="lazy"
                 >
               </div>
-              <footer v-if="post.commentCount">{{ post.commentCount }} комментариев</footer>
+              <footer v-if="post.commentsHidden">Комментарии скрыты модератором</footer>
+              <footer v-else-if="post.commentCount">{{ post.commentCount }} комментариев</footer>
             </article>
           </div>
           <div v-else class="product-state">
@@ -467,12 +501,13 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <span>{{ props.canPost ? 'Станьте первым, кто поделится новостью сообщества.' : 'Публиковать могут владелец и назначенные им авторы.' }}</span>
           </div>
         </div>
+        <p v-if="shareMessage" class="post-share-feedback" role="status">{{ shareMessage }}</p>
       </section>
 
       <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="delete-post-title" @close="postToDelete = null">
         <form @submit.prevent="confirmDeletePost">
           <h2 id="delete-post-title">Удалить публикацию?</h2>
-          <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества. Это действие доступно только владельцу.</p>
+          <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества. Удалять чужие публикации могут владелец и модераторы с соответствующим правом.</p>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <div>
             <AppButton variant="secondary" type="button" :disabled="Boolean(props.deletingPostId)" @click="closeDeletePostConfirm">Отмена</AppButton>

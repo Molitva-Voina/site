@@ -77,6 +77,7 @@ export interface CommunityPostDto {
   author?: { id?: string, userId?: string, displayName: string, avatarUrl: string | null }
   title: string
   body: string
+  commentsHidden: boolean
   createdAt: string
   updatedAt: string
   editedAt?: string | null

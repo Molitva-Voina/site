@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { getFeedPosts, getMyCommunities } from '~/shared/api/community'
+import {
+  deleteCommunityPost,
+  getFeedPosts,
+  getMyCommunities,
+  setCommunityPostCommentsHidden,
+} from '~/shared/api/community'
 import { getPrayerSessions } from '~/shared/api/prayer'
 import type { CommunityDto, CommunityPostDto, PrayerSessionDto } from '~/shared/api/types'
 
@@ -12,14 +17,34 @@ const nextCursor = ref<string | null>(null)
 const pending = ref(false)
 const loadingMore = ref(false)
 const errorMessage = ref('')
+const postActionPendingId = ref('')
+const deletePostDialog = ref<HTMLDialogElement | null>(null)
+const postToDelete = ref<CommunityPostDto | null>(null)
+const shareMessage = ref('')
+let shareMessageTimer: ReturnType<typeof setTimeout> | undefined
 
 const memberCommunityIds = computed(() => new Set(communities.value.map(community => community.id)))
 const visiblePosts = computed(() => feedMode.value === 'all'
   ? posts.value
   : posts.value.filter(post => post.group?.id && memberCommunityIds.value.has(post.group.id)))
 const ownedCommunity = computed(() => communities.value.find(community => community.membership?.role === 'OWNER'))
+const ownedCommunityIds = computed(() => new Set(
+  communities.value
+    .filter(community => community.membership?.status === 'ACTIVE' && community.membership.role === 'OWNER')
+    .map(community => community.id),
+))
 const liveSessions = computed(() => sessions.value.filter(session => session.status === 'live').slice(0, 3))
 const upcomingSessions = computed(() => sessions.value.filter(session => session.status === 'scheduled').slice(0, 3))
+const hasPermission = (permission: string) => Boolean(
+  user.value?.permissions.includes('*') || user.value?.permissions.includes(permission),
+)
+const isPostAuthor = (post: CommunityPostDto) => String(post.author?.id || post.author?.userId || '') === user.value?.id
+const ownsPostCommunity = (post: CommunityPostDto) => Boolean(post.group?.id && ownedCommunityIds.value.has(post.group.id))
+const canDeletePost = (post: CommunityPostDto) => isPostAuthor(post)
+  || ownsPostCommunity(post)
+  || hasPermission('community.content.delete_any')
+const canModeratePostComments = (post: CommunityPostDto) => ownsPostCommunity(post)
+  || hasPermission('community.content.moderate')
 
 const loadHome = async () => {
   if (!accessToken.value || awaitingModeration.value) {
@@ -67,6 +92,61 @@ const loadMore = async () => {
   }
 }
 
+const openDeletePostConfirm = (post: CommunityPostDto) => {
+  if (!canDeletePost(post)) return
+  postToDelete.value = post
+  deletePostDialog.value?.showModal()
+}
+
+const closeDeletePostConfirm = () => {
+  if (postActionPendingId.value) return
+  deletePostDialog.value?.close()
+  postToDelete.value = null
+}
+
+const confirmDeletePost = async () => {
+  const post = postToDelete.value
+  if (!post || !accessToken.value || !canDeletePost(post) || postActionPendingId.value) return
+  postActionPendingId.value = post.id
+  errorMessage.value = ''
+  try {
+    await deleteCommunityPost(accessToken.value, post.id)
+    posts.value = posts.value.filter(item => item.id !== post.id)
+    deletePostDialog.value?.close()
+    postToDelete.value = null
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось удалить публикацию'
+  }
+  finally {
+    postActionPendingId.value = ''
+  }
+}
+
+const togglePostComments = async (post: CommunityPostDto, hidden: boolean) => {
+  if (!accessToken.value || !canModeratePostComments(post) || postActionPendingId.value) return
+  postActionPendingId.value = post.id
+  errorMessage.value = ''
+  try {
+    await setCommunityPostCommentsHidden(accessToken.value, post.id, hidden)
+    const feed = await getFeedPosts(accessToken.value)
+    posts.value = feed.items
+    nextCursor.value = feed.nextCursor
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось изменить видимость комментариев'
+  }
+  finally {
+    postActionPendingId.value = ''
+  }
+}
+
+const announceShare = (message: string) => {
+  shareMessage.value = message
+  if (shareMessageTimer) clearTimeout(shareMessageTimer)
+  shareMessageTimer = setTimeout(() => { shareMessage.value = '' }, 3500)
+}
+
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
   month: 'long',
@@ -83,6 +163,9 @@ const sessionDate = (session: PrayerSessionDto) => {
 }
 
 watch([accessToken, awaitingModeration], loadHome, { immediate: true })
+onBeforeUnmount(() => {
+  if (shareMessageTimer) clearTimeout(shareMessageTimer)
+})
 </script>
 
 <template>
@@ -116,16 +199,27 @@ watch([accessToken, awaitingModeration], loadHome, { immediate: true })
         </div>
 
         <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
+        <p v-if="shareMessage" class="post-share-feedback" role="status">{{ shareMessage }}</p>
         <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем публикации…</div>
 
         <div v-else-if="visiblePosts.length" class="home-posts">
-          <article v-for="post in visiblePosts" :key="post.id" class="home-post">
+          <article v-for="post in visiblePosts" :id="`post-${post.id}`" :key="post.id" class="home-post">
             <header>
               <NuxtLink class="home-post__community" :to="`/communities/${post.group?.id}`">
                 <span aria-hidden="true">{{ post.group?.name.slice(0, 1).toUpperCase() }}</span>
                 <div><strong>{{ post.group?.name }}</strong><small>{{ formatDate(post.createdAt) }}</small></div>
               </NuxtLink>
-              <button type="button" aria-label="Дополнительные действия">•••</button>
+              <PostActionsMenu
+                :title="post.title"
+                :share-path="`/communities/${post.group?.id}#post-${post.id}`"
+                :comments-hidden="post.commentsHidden"
+                :can-moderate-comments="canModeratePostComments(post)"
+                :can-delete="canDeletePost(post)"
+                :busy="postActionPendingId === post.id"
+                @delete="openDeletePostConfirm(post)"
+                @toggle-comments="togglePostComments(post, $event)"
+                @shared="announceShare"
+              />
             </header>
             <div class="home-post__author">
               <span v-if="post.author?.avatarUrl"><img :src="post.author.avatarUrl" alt=""></span>
@@ -138,7 +232,8 @@ watch([accessToken, awaitingModeration], loadHome, { immediate: true })
               <img v-for="attachment in post.attachments.filter(item => item.url)" :key="attachment.id" :src="attachment.url || ''" :alt="attachment.originalName" loading="lazy">
             </div>
             <footer>
-              <span>◌ {{ post.commentCount || 0 }} комментариев</span>
+              <span v-if="post.commentsHidden">◌ Комментарии скрыты</span>
+              <span v-else>◌ {{ post.commentCount || 0 }} комментариев</span>
               <NuxtLink :to="`/communities/${post.group?.id}`">Открыть в сообществе →</NuxtLink>
             </footer>
           </article>
@@ -154,6 +249,17 @@ watch([accessToken, awaitingModeration], loadHome, { immediate: true })
           <p>{{ feedMode === 'mine' ? 'Присоединитесь к новым сообществам или создайте первую запись.' : 'Новые записи сообществ появятся здесь автоматически.' }}</p>
           <AppButton to="/communities">Перейти к сообществам</AppButton>
         </div>
+
+        <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="home-delete-post-title" @close="postToDelete = null">
+          <form @submit.prevent="confirmDeletePost">
+            <h2 id="home-delete-post-title">Удалить публикацию?</h2>
+            <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества.</p>
+            <div>
+              <AppButton variant="secondary" type="button" :disabled="Boolean(postActionPendingId)" @click="closeDeletePostConfirm">Отмена</AppButton>
+              <AppButton variant="danger" type="submit" :disabled="Boolean(postActionPendingId)">{{ postActionPendingId ? 'Удаляем…' : 'Удалить' }}</AppButton>
+            </div>
+          </form>
+        </dialog>
       </section>
 
       <aside class="home-rail">

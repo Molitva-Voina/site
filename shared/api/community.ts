@@ -212,3 +212,15 @@ export const deleteCommunityPost = async (accessToken: string, postId: string) =
     headers: authHeaders(accessToken),
   })
 }
+
+export const setCommunityPostCommentsHidden = async (
+  accessToken: string,
+  postId: string,
+  hidden: boolean,
+) => {
+  await apiRequest(`/v1/posts/${postId}/comments-visibility`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: { hidden },
+  })
+}
