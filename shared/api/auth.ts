@@ -20,8 +20,16 @@ export interface OAuthProviderDto {
 export interface OAuthRegistrationPayload {
   email?: string
   accountKind: 'LAYPERSON' | 'CLERGY' | 'CHURCH'
-  profile: { displayName: string }
+  profile?: { displayName?: string }
   consents: Array<{ documentCode: string, documentVersion: string }>
+}
+
+export interface OAuthRegistrationContextDto {
+  provider: OAuthProvider
+  requiredFields: {
+    displayName: boolean
+    email: boolean
+  }
 }
 
 export const loginRequest = async (email: string, password: string) => {
@@ -109,6 +117,14 @@ export const exchangeOAuthRequest = async (flowCode: string) => {
   const response = await apiRequest<AuthTokenDto>('/api/v1/auth/oauth/exchange', {
     method: 'POST',
     body: { flowCode, clientType: 'web', deviceName: 'Web' },
+  })
+  return response.data
+}
+
+export const oauthRegistrationContextRequest = async (flowToken: string) => {
+  const response = await apiRequest<OAuthRegistrationContextDto>('/api/v1/auth/oauth/registration-context', {
+    method: 'POST',
+    body: { flowToken },
   })
   return response.data
 }

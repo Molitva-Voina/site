@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getLegalDocument } from '~/shared/api/landing'
+import { oauthRegistrationContextRequest, type OAuthRegistrationContextDto } from '~/shared/api/auth'
 import { ApiError } from '~/shared/api/types'
 
 const route = useRoute()
@@ -14,6 +15,8 @@ const redirectTo = computed(() => typeof route.query.redirect === 'string' && ro
 const processing = ref(intent.value === 'login')
 const errorMessage = ref('')
 const successMessage = ref('')
+const registrationContext = ref<OAuthRegistrationContextDto | null>(null)
+const contextLoading = ref(intent.value === 'register')
 const form = reactive({
   displayName: '',
   email: '',
@@ -64,6 +67,18 @@ const completeRegistration = async () => {
     errorMessage.value = 'В ссылке отсутствует одноразовый код регистрации.'
     return
   }
+  if (!registrationContext.value) {
+    errorMessage.value = 'Не удалось определить, какие данные передал сервис. Начните регистрацию заново.'
+    return
+  }
+  if (registrationContext.value.requiredFields.displayName && !form.displayName.trim()) {
+    errorMessage.value = 'Укажите имя и фамилию.'
+    return
+  }
+  if (registrationContext.value.requiredFields.email && !form.email.trim()) {
+    errorMessage.value = 'Укажите email.'
+    return
+  }
   if (!form.accepted) {
     errorMessage.value = 'Подтвердите согласие с документами.'
     return
@@ -75,9 +90,11 @@ const completeRegistration = async () => {
   processing.value = true
   try {
     const currentUser = await auth.oauthRegister(flowCode.value, {
-      email: form.email.trim() || undefined,
+      email: registrationContext.value.requiredFields.email ? form.email.trim() : undefined,
       accountKind: form.accountKind,
-      profile: { displayName: form.displayName.trim() },
+      profile: registrationContext.value.requiredFields.displayName
+        ? { displayName: form.displayName.trim() }
+        : undefined,
       consents: [
         { documentCode: legalRequest.data.value.terms.code, documentVersion: legalRequest.data.value.terms.version },
         { documentCode: legalRequest.data.value.privacy.code, documentVersion: legalRequest.data.value.privacy.version },
@@ -99,8 +116,33 @@ const completeRegistration = async () => {
   }
 }
 
+const loadRegistrationContext = async () => {
+  if (!flowCode.value) {
+    errorMessage.value = 'В ссылке отсутствует одноразовый код регистрации.'
+    contextLoading.value = false
+    return
+  }
+  contextLoading.value = true
+  try {
+    registrationContext.value = await oauthRegistrationContextRequest(flowCode.value)
+  }
+  catch (error) {
+    errorMessage.value = normalizeError(error)
+  }
+  finally {
+    contextLoading.value = false
+  }
+}
+
+const missingRequiredField = computed(() => Boolean(
+  !registrationContext.value
+  || (registrationContext.value.requiredFields.displayName && !form.displayName.trim())
+  || (registrationContext.value.requiredFields.email && !form.email.trim()),
+))
+
 onMounted(() => {
   if (intent.value === 'login') completeLogin()
+  else loadRegistrationContext()
 })
 
 useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
@@ -126,7 +168,7 @@ useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регис
         <header>
           <p>{{ intent === 'login' ? 'Защищённый вход' : 'Новый участник' }}</p>
           <h1>{{ intent === 'login' ? `Входим через ${providerLabel}` : `Регистрация через ${providerLabel}` }}</h1>
-          <span>{{ intent === 'login' ? 'Проверяем одноразовый код и создаём сессию.' : 'Укажите данные профиля. Пароль придумывать не нужно.' }}</span>
+          <span>{{ intent === 'login' ? 'Проверяем одноразовый код и создаём сессию.' : `Используем данные из ${providerLabel}. Запросим только то, чего не хватает.` }}</span>
         </header>
 
         <div v-if="processing && intent === 'login'" class="auth-link-verification" role="status" aria-live="polite">
@@ -139,13 +181,18 @@ useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регис
         <p v-if="successMessage" class="form-message form-message--success" role="status">{{ successMessage }}</p>
 
         <form v-if="intent === 'register' && !successMessage" class="auth-form" @submit.prevent="completeRegistration">
-          <label>
+          <div v-if="contextLoading" class="auth-link-verification" role="status" aria-live="polite">
+            <span class="product-spinner" aria-hidden="true" />
+            <strong>Получаем данные профиля</strong>
+            <span>Это займёт несколько секунд.</span>
+          </div>
+          <label v-if="registrationContext?.requiredFields.displayName">
             <span>Как к вам обращаться</span>
             <input v-model="form.displayName" required maxlength="192" autocomplete="name" placeholder="Имя и фамилия">
           </label>
-          <label>
-            <span>Email <small>нужен, если сервис его не передал</small></span>
-            <input v-model.trim="form.email" type="email" maxlength="320" autocomplete="email" placeholder="name@example.ru">
+          <label v-if="registrationContext?.requiredFields.email">
+            <span>Email</span>
+            <input v-model.trim="form.email" required type="email" maxlength="320" autocomplete="email" placeholder="name@example.ru">
           </label>
           <label>
             <span>Тип аккаунта</span>
@@ -164,7 +211,7 @@ useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регис
           <div v-else-if="legalRequest.error.value" class="legal-status legal-status--error">
             Документы недоступны. <button type="button" @click="() => legalRequest.refresh()">Повторить</button>
           </div>
-          <button class="auth-submit" type="submit" :disabled="processing || !form.displayName.trim() || !legalRequest.data.value">
+          <button class="auth-submit" type="submit" :disabled="processing || contextLoading || missingRequiredField || !legalRequest.data.value">
             {{ processing ? 'Создаём аккаунт…' : `Продолжить через ${providerLabel}` }}
           </button>
         </form>
