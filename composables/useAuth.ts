@@ -185,12 +185,21 @@ export const useAuth = () => {
     setGuest(true)
   }
 
+  const awaitingModeration = computed(() => Boolean(
+    accessToken.value
+    && user.value
+    && registrationStatus.value?.emailVerified
+    && registrationStatus.value.status === 'PENDING'
+    && registrationStatus.value.review?.status === 'PENDING',
+  ))
+
   return {
     accessToken: readonly(accessToken),
     user: readonly(user),
     registrationStatus: readonly(registrationStatus),
     authenticated: computed(() => Boolean(accessToken.value && user.value && registrationStatus.value?.emailVerified)),
     verificationRequired: computed(() => Boolean(accessToken.value && user.value && registrationStatus.value && !registrationStatus.value.emailVerified)),
+    awaitingModeration,
     guest: readonly(guest),
     pending: readonly(pending),
     bootstrapped: readonly(bootstrapped),

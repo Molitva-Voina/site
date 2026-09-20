@@ -190,7 +190,10 @@ export interface RegistrationStatusDto {
   status: string
   emailVerified: boolean
   accountKind: string
-  review?: unknown
+  review?: {
+    status?: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED'
+    rejectionReason?: string | null
+  } | null
 }
 
 export type CmsPageStatus = 'DRAFT' | 'IN_REVIEW' | 'REJECTED' | 'PUBLISHED' | 'ARCHIVED'

@@ -37,10 +37,14 @@ const normalizeApiError = (error: unknown) => {
   const h3Body = body as ApiErrorBody & { message?: string, data?: ApiErrorBody }
   const apiError = typeof h3Body?.error === 'object' ? h3Body.error : h3Body?.data?.error
   const status = value.statusCode ?? value.status ?? value.response?.status ?? 0
+  const pendingAccountToken = apiError?.code === 'AUTH_INVALID'
+    && /status токена/i.test(apiError.message ?? '')
   return new ApiError({
     status,
     code: apiError?.code ?? (status ? `HTTP_${status}` : 'NETWORK_ERROR'),
-    message: apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером'),
+    message: pendingAccountToken
+      ? 'Ваш аккаунт находится на модерации. Доступ откроется после подтверждения администратором.'
+      : apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером'),
     details: apiError?.details ?? [],
     requestId: apiError?.requestId,
   })
@@ -63,9 +67,12 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
   }
   catch (error) {
     const normalized = normalizeApiError(error)
+    const pendingAccountToken = normalized.code === 'AUTH_INVALID'
+      && /аккаунт находится на модерации/i.test(normalized.message)
     const mayRecover = normalized.status === 401
       && headers.has('authorization')
       && path !== '/api/v1/auth/refresh'
+      && !pendingAccountToken
 
     if (!mayRecover) throw normalized
 

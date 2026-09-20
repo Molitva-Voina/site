@@ -36,6 +36,11 @@
 .app-bottom-nav { display: none; }
 .app-mobile-hub { display: none; }
 
+.account-moderation-state { width: min(100%, 760px); min-height: 420px; margin: 24px auto 0; padding: 52px 40px; border-style: solid; background: radial-gradient(circle at 50% 0, rgba(197, 165, 90, .14), transparent 50%), var(--bg-surface); }
+.account-moderation-state img { opacity: .9; }
+.account-moderation-state h2 { max-width: 560px; }
+.account-moderation-state > p:last-of-type { max-width: 620px; line-height: 1.65; }
+
 .app-button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0 20px; border: 1px solid transparent; border-radius: 8px; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; }
 .app-button--primary { background: var(--accent); color: var(--accent-contrast); }
 .app-button--secondary { border-color: var(--border-default); background: var(--action-secondary); color: var(--text-primary); }

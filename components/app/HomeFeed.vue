@@ -3,7 +3,7 @@ import { getFeedPosts, getMyCommunities } from '~/shared/api/community'
 import { getPrayerSessions } from '~/shared/api/prayer'
 import type { CommunityDto, CommunityPostDto, PrayerSessionDto } from '~/shared/api/types'
 
-const { accessToken, user } = useAuth()
+const { accessToken, user, awaitingModeration } = useAuth()
 const feedMode = ref<'all' | 'mine'>('all')
 const posts = ref<CommunityPostDto[]>([])
 const communities = ref<CommunityDto[]>([])
@@ -22,7 +22,13 @@ const liveSessions = computed(() => sessions.value.filter(session => session.sta
 const upcomingSessions = computed(() => sessions.value.filter(session => session.status === 'scheduled').slice(0, 3))
 
 const loadHome = async () => {
-  if (!accessToken.value) return
+  if (!accessToken.value || awaitingModeration.value) {
+    posts.value = []
+    communities.value = []
+    sessions.value = []
+    errorMessage.value = ''
+    return
+  }
   pending.value = true
   errorMessage.value = ''
   try {
@@ -76,12 +82,20 @@ const sessionDate = (session: PrayerSessionDto) => {
   }).format(new Date(session.plannedAt))
 }
 
-watch(accessToken, loadHome, { immediate: true })
+watch([accessToken, awaitingModeration], loadHome, { immediate: true })
 </script>
 
 <template>
   <AppShell title="Главная" active="home">
-    <div class="home-feed-layout">
+    <section v-if="awaitingModeration" class="product-empty-state account-moderation-state" aria-labelledby="account-moderation-title">
+      <img src="/icons/logo-cross.svg" alt="" width="42" height="56">
+      <p>проверка аккаунта</p>
+      <h2 id="account-moderation-title">Ваш аккаунт на модерации</h2>
+      <p>Администратор проверяет данные служителя. После подтверждения сообщества, трансляции и публикации станут доступны автоматически.</p>
+      <AppButton to="/profile" variant="secondary">Открыть профиль</AppButton>
+    </section>
+
+    <div v-else class="home-feed-layout">
       <section class="home-feed" aria-labelledby="home-feed-title">
         <header class="home-feed__hero">
           <div class="home-feed__welcome">

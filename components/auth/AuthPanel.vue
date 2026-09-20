@@ -31,7 +31,7 @@ const enabledOAuthProviders = computed(() => oauthProviders.data.value.filter(pr
 const titles: Record<AuthMode, { eyebrow: string, title: string, description: string }> = {
   login: { eyebrow: 'Личный кабинет', title: 'Войти', description: 'Продолжите участие в сообществах и соборной молитве.' },
   register: { eyebrow: 'Новый участник', title: 'Регистрация', description: 'Создайте аккаунт, затем подтвердите адрес электронной почты.' },
-  verify: { eyebrow: 'Подтверждение', title: 'Подтвердите email', description: 'Вставьте код из письма или откройте ссылку подтверждения.' },
+  verify: { eyebrow: 'Подтверждение', title: 'Подтвердите email', description: 'Откройте защищённую ссылку из письма — вводить код вручную не нужно.' },
   forgot: { eyebrow: 'Восстановление', title: 'Забыли пароль?', description: 'Мы отправим письмо с защищённой ссылкой для смены пароля.' },
   reset: { eyebrow: 'Новый пароль', title: 'Сменить пароль', description: 'Укажите код из письма и придумайте новый пароль.' },
 }
@@ -81,7 +81,6 @@ const validatePasswords = () => {
 const submitLogin = async () => {
   await auth.login(email.value, password.value)
   if (auth.verificationRequired.value) {
-    token.value = ''
     successMessage.value = ''
     errorMessage.value = ''
     return
@@ -130,37 +129,11 @@ const submitRegister = async () => {
 
 const submitVerification = async () => {
   if (token.value.trim().length < 20) {
-    errorMessage.value = 'Проверьте код подтверждения: он должен быть полностью скопирован из письма.'
+    errorMessage.value = 'Ссылка подтверждения повреждена или устарела. Запросите новое письмо.'
     return
   }
   await auth.confirmEmail(token.value.trim())
   successMessage.value = 'Email подтверждён. Теперь можно войти.'
-}
-
-const submitLoginVerification = async () => {
-  errorMessage.value = ''
-  successMessage.value = ''
-  if (token.value.trim().length < 20) {
-    errorMessage.value = 'Проверьте код подтверждения: он должен быть полностью скопирован из письма.'
-    return
-  }
-
-  submitting.value = true
-  try {
-    await auth.confirmEmail(token.value.trim())
-    await auth.refresh()
-    if (!auth.registrationStatus.value?.emailVerified) {
-      errorMessage.value = 'Email пока не подтверждён. Проверьте код и попробуйте ещё раз.'
-      return
-    }
-    await navigateTo(loginRedirect())
-  }
-  catch (error) {
-    errorMessage.value = normalizedError(error)
-  }
-  finally {
-    submitting.value = false
-  }
 }
 
 const resendVerification = async () => {
@@ -283,15 +256,15 @@ watch(verificationRequired, (required) => {
           <span>Проверяем защищённую ссылку. Обычно это занимает несколько секунд.</span>
         </div>
 
-        <form v-if="!successMessage && !verificationRequired && !activatingFromLink" class="auth-form" @submit.prevent="submit">
+        <form v-if="!successMessage && !verificationRequired && !activatingFromLink && mode !== 'verify'" class="auth-form" @submit.prevent="submit">
           <label v-if="mode === 'register'">
             <span>Как к вам обращаться</span>
             <input v-model="displayName" name="name" autocomplete="name" required maxlength="192" placeholder="Имя и фамилия">
           </label>
 
-          <label v-if="['login', 'register', 'verify', 'forgot'].includes(mode)">
+          <label v-if="['login', 'register', 'forgot'].includes(mode)">
             <span>Email</span>
-            <input v-model.trim="email" name="email" type="email" autocomplete="email" :required="mode !== 'verify'" maxlength="320" placeholder="name@example.ru">
+            <input v-model.trim="email" name="email" type="email" autocomplete="email" required maxlength="320" placeholder="name@example.ru">
           </label>
 
           <label v-if="mode === 'register'">
@@ -304,7 +277,7 @@ watch(verificationRequired, (required) => {
             <small v-if="accountKind !== 'LAYPERSON'">После подтверждения email аккаунт пройдёт проверку.</small>
           </label>
 
-          <label v-if="['verify', 'reset'].includes(mode)">
+          <label v-if="mode === 'reset'">
             <span>Код или токен из письма</span>
             <textarea v-model.trim="token" name="token" required rows="3" autocomplete="one-time-code" placeholder="Вставьте код полностью" />
           </label>
@@ -334,27 +307,26 @@ watch(verificationRequired, (required) => {
           </div>
 
           <button class="auth-submit" type="submit" :disabled="submitting || (mode === 'register' && !legalRequest.data.value)">
-            {{ submitting ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'register' ? 'Создать аккаунт' : mode === 'verify' ? 'Подтвердить email' : mode === 'forgot' ? 'Отправить письмо' : 'Сменить пароль' }}
+            {{ submitting ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'register' ? 'Создать аккаунт' : mode === 'forgot' ? 'Отправить письмо' : 'Сменить пароль' }}
           </button>
         </form>
 
-        <form v-if="verificationRequired" class="auth-form auth-verification-form" @submit.prevent="submitLoginVerification">
+        <section v-if="verificationRequired" class="auth-form auth-verification-form" aria-live="polite">
           <div class="auth-verification-intro">
-            <strong>Подтвердите адрес электронной почты</strong>
+            <strong>Проверьте почту</strong>
             <span>
-              Сессия для {{ email }} сохранена. Вставьте код из письма — до подтверждения переход в личный кабинет закрыт.
+              Мы отправили письмо на {{ email }}. Перейдите по ссылке внутри — после этого можно будет войти в личный кабинет.
             </span>
           </div>
+        </section>
 
-          <label>
-            <span>Код или токен из письма</span>
-            <textarea v-model.trim="token" name="verificationToken" required rows="3" autocomplete="one-time-code" placeholder="Вставьте код полностью" />
-          </label>
-
-          <button class="auth-submit" type="submit" :disabled="submitting">
-            {{ submitting ? 'Проверяем…' : 'Подтвердить и продолжить' }}
-          </button>
-        </form>
+        <section v-if="mode === 'verify' && !activatingFromLink && !successMessage" class="auth-form auth-verification-form" aria-live="polite">
+          <div class="auth-verification-intro">
+            <strong>Письмо уже в пути</strong>
+            <span v-if="email">Откройте письмо, отправленное на {{ email }}, и перейдите по кнопке подтверждения.</span>
+            <span v-else>Откройте письмо от «Молитвы Воина» и перейдите по кнопке подтверждения.</span>
+          </div>
+        </section>
 
         <button v-if="mode === 'verify' && !successMessage" class="auth-secondary-action" type="button" :disabled="submitting" @click="resendVerification">Отправить письмо ещё раз</button>
 
