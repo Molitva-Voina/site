@@ -555,19 +555,19 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .mobile-hub-enter-from, .mobile-hub-leave-to { opacity: 0; }
   .mobile-hub-enter-from .app-mobile-hub__panel, .mobile-hub-leave-to .app-mobile-hub__panel { transform: translateY(36px); }
   .community-page { gap: 16px; }
-  .community-profile { order: 3; gap: 4px; padding: 0; }
+  .community-profile { order: 1; gap: 4px; padding: 0; }
   .community-breadcrumbs, .community-profile > p:not(.community-breadcrumbs) { display: none; }
   .community-profile h2 { font-size: 20px; line-height: 26px; }
   .community-profile > strong { font-size: 12px; line-height: 16px; }
   .community-profile__actions, .community-profile__actions .app-button { width: 100%; }
   .community-profile__actions { margin-top: 8px; }
-  .community-live { order: 1; padding: 16px; }
+  .community-live { order: 2; padding: 16px; }
   .community-live h2 { font-size: 22px; line-height: 28px; }
   .community-live__actions, .community-live__actions > .app-button { width: 100%; }
   .live-management { display: none; }
-  .community-no-live { order: 1; padding: 20px; }
+  .community-no-live { order: 2; padding: 20px; }
   .community-no-live h2 { font-size: 22px; }
-  .community-schedule { order: 2; }
+  .community-schedule { order: 3; }
   .community-schedule > header { align-items: flex-start; flex-direction: column; gap: 4px; }
   .community-schedule__actions { width: 100%; justify-content: flex-start; }
   .community-schedule__actions .app-button { min-height: 44px; }
