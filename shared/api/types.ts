@@ -61,7 +61,14 @@ export interface CommunityDto {
   membership?: {
     role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
     status: 'ACTIVE' | string
+    canPublish: boolean
   } | null
+}
+
+export interface CommunityMemberDto {
+  user: { id: string, displayName: string, avatarUrl: string | null }
+  role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
+  canPublish: boolean
 }
 
 export interface CommunityPostDto {

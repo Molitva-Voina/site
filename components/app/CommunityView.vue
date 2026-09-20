@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
-import type { CommunityPostDto } from '~/shared/api/types'
+import type { CommunityMemberDto, CommunityPostDto } from '~/shared/api/types'
 
 interface WeeklySchedulePayload {
   timezone: string
@@ -15,6 +15,9 @@ const props = withDefaults(defineProps<{
   authenticated?: boolean
   membershipLabel?: string
   posts?: CommunityPostDto[]
+  members?: CommunityMemberDto[]
+  membersPending?: boolean
+  publishingMemberPendingId?: string
   actionPending?: boolean
   postPending?: boolean
   postSaveVersion?: number
@@ -30,6 +33,9 @@ const props = withDefaults(defineProps<{
   authenticated: false,
   membershipLabel: 'Открытое сообщество',
   posts: () => [],
+  members: () => [],
+  membersPending: false,
+  publishingMemberPendingId: '',
   actionPending: false,
   postPending: false,
   postSaveVersion: 0,
@@ -47,12 +53,14 @@ const emit = defineEmits<{
   publishPost: [payload: { title: string, body: string, image?: File }]
   uploadCover: [file: File]
   saveSchedule: [payload: WeeklySchedulePayload]
+  changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
 }>()
 
 const confirmEndOpen = ref(false)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const scheduleDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
+const publishingDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
 const scheduleForm = reactive<{
   timezone: string
@@ -218,6 +226,14 @@ const closePostEditor = () => {
   resetPostForm()
 }
 
+const openPublishingEditor = () => {
+  if (props.isOwner) publishingDialog.value?.showModal()
+}
+
+const closePublishingEditor = () => {
+  if (!props.publishingMemberPendingId) publishingDialog.value?.close()
+}
+
 const publishPost = () => {
   const title = postForm.title.trim()
   const body = postForm.body.trim()
@@ -336,7 +352,10 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
       <section class="community-feed" aria-labelledby="feed-title">
         <header>
           <h2 id="feed-title">Лента сообщества</h2>
-          <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
+          <div class="community-feed__actions">
+            <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права публикации</AppButton>
+            <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
+          </div>
         </header>
         <div class="community-feed__grid">
           <div v-if="props.posts.length" class="community-posts">
@@ -361,10 +380,43 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           </div>
           <div v-else class="product-state">
             <strong>Публикаций пока нет</strong>
-            <span>{{ props.canPost ? 'Станьте первым, кто поделится новостью сообщества.' : 'Вступите в сообщество, чтобы публиковать сообщения.' }}</span>
+            <span>{{ props.canPost ? 'Станьте первым, кто поделится новостью сообщества.' : 'Публиковать могут владелец и назначенные им авторы.' }}</span>
           </div>
         </div>
       </section>
+
+      <dialog v-if="props.isOwner" ref="publishingDialog" class="product-dialog publishing-dialog" aria-labelledby="publishing-dialog-title">
+        <section class="publishing-permissions">
+          <header>
+            <div>
+              <p>авторы сообщества</p>
+              <h2 id="publishing-dialog-title">Права публикации</h2>
+            </div>
+            <button type="button" aria-label="Закрыть" :disabled="Boolean(props.publishingMemberPendingId)" @click="closePublishingEditor">×</button>
+          </header>
+          <p class="publishing-permissions__intro">Разрешите выбранным участникам создавать записи в ленте. Обычные подписчики остаются читателями.</p>
+          <div v-if="props.membersPending" class="product-state"><span class="product-spinner" /> Загружаем участников…</div>
+          <div v-else-if="props.members.filter(member => member.role !== 'OWNER').length" class="publishing-permissions__list">
+            <article v-for="member in props.members.filter(item => item.role !== 'OWNER')" :key="member.user.id">
+              <div>
+                <strong>{{ member.user.displayName }}</strong>
+                <span>{{ member.canPublish ? 'Может публиковать' : 'Читатель' }}</span>
+              </div>
+              <AppButton
+                :variant="member.canPublish ? 'secondary' : 'primary'"
+                :disabled="Boolean(props.publishingMemberPendingId)"
+                @click="emit('changePublishingPermission', { userId: member.user.id, canPublish: !member.canPublish })"
+              >{{ props.publishingMemberPendingId === member.user.id ? 'Сохраняем…' : member.canPublish ? 'Запретить' : 'Разрешить' }}</AppButton>
+            </article>
+          </div>
+          <div v-else class="product-state">
+            <strong>Участников пока нет</strong>
+            <span>После подписки участники появятся здесь.</span>
+          </div>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <footer><AppButton variant="secondary" :disabled="Boolean(props.publishingMemberPendingId)" @click="closePublishingEditor">Готово</AppButton></footer>
+        </section>
+      </dialog>
 
       <dialog ref="postDialog" class="product-dialog post-dialog" aria-labelledby="post-dialog-title">
         <form class="product-form community-post-form" @submit.prevent="publishPost">

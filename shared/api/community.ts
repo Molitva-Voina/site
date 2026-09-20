@@ -1,5 +1,5 @@
 import { apiRequest, authHeaders } from './client'
-import type { CommunityDto, CommunityPostDto, CommunityScheduleDto } from './types'
+import type { CommunityDto, CommunityMemberDto, CommunityPostDto, CommunityScheduleDto } from './types'
 
 export interface CreateCommunityPayload {
   name: string
@@ -123,6 +123,39 @@ export const leaveCommunity = async (accessToken: string, id: string) => {
     method: 'DELETE',
     headers: authHeaders(accessToken),
   })
+}
+
+export const getAllCommunityMembers = async (accessToken: string, id: string) => {
+  const members: CommunityMemberDto[] = []
+  let cursor: string | undefined
+
+  do {
+    const response = await apiRequest<CommunityMemberDto[]>(`/v1/groups/${id}/members`, {
+      query: { limit: 100, ...(cursor ? { cursor } : {}) },
+      headers: authHeaders(accessToken),
+    })
+    members.push(...response.data)
+    cursor = response.meta?.nextCursor || undefined
+  } while (cursor)
+
+  return members
+}
+
+export const setCommunityMemberPublishing = async (
+  accessToken: string,
+  groupId: string,
+  userId: string,
+  canPublish: boolean,
+) => {
+  const response = await apiRequest<{ canPublish: boolean }>(
+    `/v1/groups/${groupId}/members/${userId}/publishing`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: { canPublish },
+    },
+  )
+  return response.data
 }
 
 export const getCommunityPosts = async (id: string, accessToken?: string | null, limit = 30) => {

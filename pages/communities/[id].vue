@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
+import type { CommunityMemberDto } from '~/shared/api/types'
 import {
   createCommunityPost,
   getCommunity,
+  getAllCommunityMembers,
   getCommunityPosts,
   getCommunitySchedule,
   joinCommunity,
   leaveCommunity,
   replaceCommunitySchedule,
+  setCommunityMemberPublishing,
 } from '~/shared/api/community'
 import {
   finishPrayerSession,
@@ -30,6 +33,9 @@ const coverPending = ref(false)
 const schedulePending = ref(false)
 const scheduleSaveVersion = ref(0)
 const actionError = ref('')
+const communityMembers = ref<CommunityMemberDto[]>([])
+const membersPending = ref(false)
+const publishingMemberPendingId = ref('')
 
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -80,13 +86,54 @@ const viewModel = computed<CommunityDetail | null>(() => {
 
 const isOwner = computed(() => details.data.value?.community.membership?.role === 'OWNER'
   && details.data.value.community.membership.status === 'ACTIVE')
-const canPost = computed(() => details.data.value?.community.membership?.status === 'ACTIVE')
+const canPost = computed(() => {
+  const membership = details.data.value?.community.membership
+  return membership?.status === 'ACTIVE' && (membership.role === 'OWNER' || membership.canPublish === true)
+})
 const isMember = computed(() => Boolean(details.data.value?.community.membership?.status === 'ACTIVE'))
 const membershipLabel = computed(() => {
   if (isOwner.value) return 'Вы владелец'
-  if (canPost.value) return 'Вы участник'
+  if (canPost.value) return 'Вам разрешены публикации'
+  if (isMember.value) return 'Вы участник'
   return 'Открытое сообщество'
 })
+
+const loadCommunityMembers = async () => {
+  if (!accessToken.value || !isOwner.value || membersPending.value) return
+  membersPending.value = true
+  actionError.value = ''
+  try {
+    communityMembers.value = await getAllCommunityMembers(accessToken.value, id.value)
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось загрузить участников'
+  }
+  finally {
+    membersPending.value = false
+  }
+}
+
+const changePublishingPermission = async (payload: { userId: string, canPublish: boolean }) => {
+  if (!accessToken.value || !isOwner.value) return
+  publishingMemberPendingId.value = payload.userId
+  actionError.value = ''
+  try {
+    await setCommunityMemberPublishing(accessToken.value, id.value, payload.userId, payload.canPublish)
+    const member = communityMembers.value.find(item => item.user.id === payload.userId)
+    if (member) member.canPublish = payload.canPublish
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить право публикации'
+  }
+  finally {
+    publishingMemberPendingId.value = ''
+  }
+}
+
+watch([isOwner, id, accessToken], ([owner]) => {
+  if (owner) void loadCommunityMembers()
+  else communityMembers.value = []
+}, { immediate: true })
 
 const runAction = async (action: () => Promise<unknown>) => {
   actionPending.value = true
@@ -188,6 +235,9 @@ useSeoMeta({
     :authenticated="authenticated"
     :membership-label="membershipLabel"
     :posts="details.data.value?.posts || []"
+    :members="communityMembers"
+    :members-pending="membersPending"
+    :publishing-member-pending-id="publishingMemberPendingId"
     :action-pending="actionPending"
     :post-pending="postPending"
     :post-save-version="postSaveVersion"
@@ -202,6 +252,7 @@ useSeoMeta({
     @publish-post="publishPost"
     @upload-cover="uploadCover"
     @save-schedule="saveSchedule"
+    @change-publishing-permission="changePublishingPermission"
   />
   <AppShell v-else title="Сообщество" active="communities" mobile-back-to="/communities">
     <div v-if="details.pending.value" class="product-state"><span class="product-spinner" /> Загружаем сообщество…</div>
