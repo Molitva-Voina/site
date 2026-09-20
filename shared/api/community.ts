@@ -205,3 +205,10 @@ export const createCommunityPost = async (
   })
   return response.data
 }
+
+export const deleteCommunityPost = async (accessToken: string, postId: string) => {
+  await apiRequest(`/v1/posts/${postId}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  })
+}

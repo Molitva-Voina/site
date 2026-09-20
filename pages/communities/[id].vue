@@ -3,6 +3,7 @@ import type { CommunityDetail } from '~/shared/types/community'
 import type { CommunityMemberDto } from '~/shared/api/types'
 import {
   createCommunityPost,
+  deleteCommunityPost,
   getCommunity,
   getAllCommunityMembers,
   getCommunityPosts,
@@ -39,6 +40,8 @@ const membersPending = ref(false)
 const publishingMemberPendingId = ref('')
 const communityPending = ref(false)
 const communitySaveVersion = ref(0)
+const deletingPostId = ref('')
+const postDeleteVersion = ref(0)
 
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -189,6 +192,23 @@ const publishPost = async (payload: { title: string, body: string, image?: File 
   }
 }
 
+const deletePost = async (postId: string) => {
+  if (!accessToken.value || !isOwner.value) return
+  deletingPostId.value = postId
+  actionError.value = ''
+  try {
+    await deleteCommunityPost(accessToken.value, postId)
+    await details.refresh()
+    postDeleteVersion.value += 1
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось удалить публикацию'
+  }
+  finally {
+    deletingPostId.value = ''
+  }
+}
+
 const uploadCover = async (file: File) => {
   if (!accessToken.value || !isOwner.value) return
   coverPending.value = true
@@ -264,6 +284,8 @@ useSeoMeta({
     :action-pending="actionPending"
     :post-pending="postPending"
     :post-save-version="postSaveVersion"
+    :deleting-post-id="deletingPostId"
+    :post-delete-version="postDeleteVersion"
     :cover-pending="coverPending"
     :community-pending="communityPending"
     :community-save-version="communitySaveVersion"
@@ -275,6 +297,7 @@ useSeoMeta({
     @leave="leave"
     @finish-live="finishLive"
     @publish-post="publishPost"
+    @delete-post="deletePost"
     @upload-cover="uploadCover"
     @save-community="saveCommunity"
     @save-schedule="saveSchedule"

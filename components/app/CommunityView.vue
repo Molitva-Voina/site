@@ -21,6 +21,8 @@ const props = withDefaults(defineProps<{
   actionPending?: boolean
   postPending?: boolean
   postSaveVersion?: number
+  deletingPostId?: string
+  postDeleteVersion?: number
   coverPending?: boolean
   communityPending?: boolean
   communitySaveVersion?: number
@@ -41,6 +43,8 @@ const props = withDefaults(defineProps<{
   actionPending: false,
   postPending: false,
   postSaveVersion: 0,
+  deletingPostId: '',
+  postDeleteVersion: 0,
   coverPending: false,
   communityPending: false,
   communitySaveVersion: 0,
@@ -55,6 +59,7 @@ const emit = defineEmits<{
   leave: []
   finishLive: [sessionId: string]
   publishPost: [payload: { title: string, body: string, image?: File }]
+  deletePost: [postId: string]
   uploadCover: [file: File]
   saveCommunity: [payload: { name: string, description: string }]
   saveSchedule: [payload: WeeklySchedulePayload]
@@ -67,6 +72,7 @@ const scheduleDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
 const publishingDialog = ref<HTMLDialogElement | null>(null)
 const communityDialog = ref<HTMLDialogElement | null>(null)
+const deletePostDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
 const scheduleForm = reactive<{
   timezone: string
@@ -76,6 +82,7 @@ const postForm = reactive({ title: '', body: '' })
 const communityForm = reactive({ name: '', description: '' })
 const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
+const postToDelete = ref<CommunityPostDto | null>(null)
 let scheduleWindowSequence = 0
 
 const weekdays = [
@@ -288,6 +295,27 @@ watch(() => props.postSaveVersion, () => {
   resetPostForm()
 })
 
+const openDeletePostConfirm = (post: CommunityPostDto) => {
+  if (!props.isOwner) return
+  postToDelete.value = post
+  deletePostDialog.value?.showModal()
+}
+
+const closeDeletePostConfirm = () => {
+  if (props.deletingPostId) return
+  deletePostDialog.value?.close()
+  postToDelete.value = null
+}
+
+const confirmDeletePost = () => {
+  if (postToDelete.value && !props.deletingPostId) emit('deletePost', postToDelete.value.id)
+}
+
+watch(() => props.postDeleteVersion, () => {
+  deletePostDialog.value?.close()
+  postToDelete.value = null
+})
+
 const setCoverImage = (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -414,8 +442,11 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <div v-if="props.posts.length" class="community-posts">
             <article v-for="post in props.posts" :key="post.id" class="community-post">
               <header>
-                <strong>{{ post.author?.displayName || 'Участник сообщества' }}</strong>
-                <time :datetime="post.createdAt">{{ postDate(post.createdAt) }}</time>
+                <div class="community-post__meta">
+                  <strong>{{ post.author?.displayName || 'Участник сообщества' }}</strong>
+                  <time :datetime="post.createdAt">{{ postDate(post.createdAt) }}</time>
+                </div>
+                <button v-if="props.isOwner" class="community-post__delete" type="button" :disabled="Boolean(props.deletingPostId)" @click="openDeletePostConfirm(post)">Удалить</button>
               </header>
               <h3>{{ post.title }}</h3>
               <p>{{ post.body }}</p>
@@ -437,6 +468,18 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           </div>
         </div>
       </section>
+
+      <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="delete-post-title" @close="postToDelete = null">
+        <form @submit.prevent="confirmDeletePost">
+          <h2 id="delete-post-title">Удалить публикацию?</h2>
+          <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества. Это действие доступно только владельцу.</p>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <div>
+            <AppButton variant="secondary" type="button" :disabled="Boolean(props.deletingPostId)" @click="closeDeletePostConfirm">Отмена</AppButton>
+            <AppButton variant="danger" type="submit" :disabled="Boolean(props.deletingPostId)">{{ props.deletingPostId ? 'Удаляем…' : 'Удалить' }}</AppButton>
+          </div>
+        </form>
+      </dialog>
 
       <dialog v-if="props.isOwner" ref="publishingDialog" class="product-dialog publishing-dialog" aria-labelledby="publishing-dialog-title">
         <section class="publishing-permissions">
