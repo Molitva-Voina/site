@@ -45,6 +45,8 @@ const canDeletePost = (post: CommunityPostDto) => isPostAuthor(post)
   || hasPermission('community.content.delete_any')
 const canModeratePostComments = (post: CommunityPostDto) => ownsPostCommunity(post)
   || hasPermission('community.content.moderate')
+const canDeleteAnyComments = (post: CommunityPostDto) => ownsPostCommunity(post)
+  || hasPermission('community.content.delete_any')
 
 const loadHome = async () => {
   if (!accessToken.value || awaitingModeration.value) {
@@ -211,7 +213,7 @@ onBeforeUnmount(() => {
               </NuxtLink>
               <PostActionsMenu
                 :title="post.title"
-                :share-path="`/communities/${post.group?.id}#post-${post.id}`"
+                :share-path="`/posts/${post.id}`"
                 :comments-hidden="post.commentsHidden"
                 :can-moderate-comments="canModeratePostComments(post)"
                 :can-delete="canDeletePost(post)"
@@ -231,10 +233,16 @@ onBeforeUnmount(() => {
             <div v-if="post.attachments?.length" class="home-post__media" :class="{ 'home-post__media--grid': post.attachments.length > 1 }">
               <img v-for="attachment in post.attachments.filter(item => item.url)" :key="attachment.id" :src="attachment.url || ''" :alt="attachment.originalName" loading="lazy">
             </div>
+            <PostEngagement
+              :post="post"
+              :access-token="accessToken"
+              :current-user-id="user?.id || ''"
+              :can-comment="Boolean(post.group?.id && memberCommunityIds.has(post.group.id))"
+              :can-delete-any-comments="canDeleteAnyComments(post)"
+              :can-moderate-comments="canModeratePostComments(post)"
+            />
             <footer>
-              <span v-if="post.commentsHidden">◌ Комментарии скрыты</span>
-              <span v-else>◌ {{ post.commentCount || 0 }} комментариев</span>
-              <NuxtLink :to="`/communities/${post.group?.id}`">Открыть в сообществе →</NuxtLink>
+              <NuxtLink :to="`/posts/${post.id}`">Открыть публикацию →</NuxtLink>
             </footer>
           </article>
           <AppButton v-if="nextCursor" variant="secondary" :disabled="loadingMore" @click="loadMore">

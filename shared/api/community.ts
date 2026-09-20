@@ -1,5 +1,11 @@
 import { apiRequest, authHeaders } from './client'
-import type { CommunityDto, CommunityMemberDto, CommunityPostDto, CommunityScheduleDto } from './types'
+import type {
+  CommunityCommentDto,
+  CommunityDto,
+  CommunityMemberDto,
+  CommunityPostDto,
+  CommunityScheduleDto,
+} from './types'
 
 export interface CreateCommunityPayload {
   name: string
@@ -179,6 +185,13 @@ export const getCommunityPosts = async (id: string, accessToken?: string | null,
   return withPostAttachmentUrls(response.data, accessToken)
 }
 
+export const getCommunityPost = async (postId: string, accessToken?: string | null) => {
+  const response = await apiRequest<CommunityPostDto>(`/v1/posts/${postId}`, {
+    headers: authHeaders(accessToken || null),
+  })
+  return (await withPostAttachmentUrls([response.data], accessToken))[0]!
+}
+
 export const getFeedPosts = async (
   accessToken?: string | null,
   query: { limit?: number, cursor?: string } = {},
@@ -222,5 +235,49 @@ export const setCommunityPostCommentsHidden = async (
     method: 'PATCH',
     headers: authHeaders(accessToken),
     body: { hidden },
+  })
+}
+
+export const setCommunityPostLike = async (accessToken: string, postId: string, liked: boolean) => {
+  const response = await apiRequest<{ liked: boolean, likeCount: number }>(`/v1/posts/${postId}/like`, {
+    method: 'PUT',
+    headers: authHeaders(accessToken),
+    body: { liked },
+  })
+  return response.data
+}
+
+export const getCommunityPostComments = async (
+  postId: string,
+  accessToken?: string | null,
+  query: { limit?: number, cursor?: string } = {},
+) => {
+  const response = await apiRequest<CommunityCommentDto[]>(`/v1/posts/${postId}/comments`, {
+    query: { limit: 50, ...query },
+    headers: authHeaders(accessToken || null),
+  })
+  return { items: response.data, nextCursor: response.meta?.nextCursor || null }
+}
+
+export const createCommunityPostComment = async (accessToken: string, postId: string, body: string) => {
+  await apiRequest(`/v1/posts/${postId}/comments`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { body },
+  })
+}
+
+export const deleteCommunityPostComment = async (accessToken: string, commentId: string) => {
+  await apiRequest(`/v1/comments/${commentId}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  })
+}
+
+export const hideCommunityPostComment = async (accessToken: string, commentId: string) => {
+  await apiRequest(`/v1/admin/comments/${commentId}/hide`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { reason: 'Скрыто модератором из интерфейса публикации' },
   })
 }

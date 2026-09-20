@@ -82,6 +82,8 @@ export interface CommunityPostDto {
   updatedAt: string
   editedAt?: string | null
   commentCount?: number
+  likeCount: number
+  likedByMe: boolean
   attachments?: Array<{
     id: string
     originalName: string
@@ -90,6 +92,16 @@ export interface CommunityPostDto {
     sortOrder: number
     url: string | null
   }>
+}
+
+export interface CommunityCommentDto {
+  id: string
+  postId: string
+  author: { id: string, displayName: string, avatarUrl: string | null }
+  body: string
+  createdAt: string
+  updatedAt: string
+  editedAt?: string | null
 }
 
 export interface CommunityScheduleWindowDto {

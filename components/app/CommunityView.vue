@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   deletingPostId?: string
   postDeleteVersion?: number
   currentUserId?: string
+  accessToken?: string | null
   canDeleteAnyPost?: boolean
   canModeratePostComments?: boolean
   commentVisibilityPendingId?: string
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
   deletingPostId: '',
   postDeleteVersion: 0,
   currentUserId: '',
+  accessToken: null,
   canDeleteAnyPost: false,
   canModeratePostComments: false,
   commentVisibilityPendingId: '',
@@ -471,7 +473,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                 </div>
                 <PostActionsMenu
                   :title="post.title"
-                  :share-path="`/communities/${props.community.id}#post-${post.id}`"
+                  :share-path="`/posts/${post.id}`"
                   :comments-hidden="post.commentsHidden"
                   :can-moderate-comments="props.canModeratePostComments"
                   :can-delete="canDeletePost(post)"
@@ -492,8 +494,14 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                   loading="lazy"
                 >
               </div>
-              <footer v-if="post.commentsHidden">Комментарии скрыты модератором</footer>
-              <footer v-else-if="post.commentCount">{{ post.commentCount }} комментариев</footer>
+              <PostEngagement
+                :post="post"
+                :access-token="props.accessToken"
+                :current-user-id="props.currentUserId"
+                :can-comment="props.isMember"
+                :can-delete-any-comments="props.canDeleteAnyPost"
+                :can-moderate-comments="props.canModeratePostComments"
+              />
             </article>
           </div>
           <div v-else class="product-state">

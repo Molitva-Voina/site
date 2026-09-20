@@ -325,6 +325,7 @@ useSeoMeta({
     :deleting-post-id="deletingPostId"
     :post-delete-version="postDeleteVersion"
     :current-user-id="user?.id || ''"
+    :access-token="accessToken"
     :can-delete-any-post="canDeleteAnyPost"
     :can-moderate-post-comments="canModeratePostComments"
     :comment-visibility-pending-id="commentVisibilityPendingId"
