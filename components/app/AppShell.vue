@@ -40,6 +40,7 @@ const isActive = (id: string) => props.active === id
 const hubActive = computed(() => hubItems.some(item => item.id === props.active))
 const profileName = computed(() => user.value?.profile.displayName || (authenticated.value ? 'Профиль' : 'Войти'))
 const mobileHubOpen = ref(false)
+const mobileActionsOpen = ref(false)
 const mobileHubTrack = ref<HTMLElement | null>(null)
 const mobileHubIndex = ref(Math.max(0, hubItems.findIndex(item => item.id === props.active)))
 
@@ -66,6 +67,7 @@ const syncMobileHubIndex = () => {
 
 watch(() => route.fullPath, () => {
   mobileHubOpen.value = false
+  mobileActionsOpen.value = false
 })
 </script>
 
@@ -137,7 +139,27 @@ watch(() => route.fullPath, () => {
             </svg>
           </button>
         </div>
-        <button class="app-topbar__more" type="button" aria-label="Дополнительные действия">•••</button>
+        <button
+          class="app-topbar__more"
+          type="button"
+          aria-label="Дополнительные действия"
+          aria-controls="app-mobile-actions"
+          :aria-expanded="mobileActionsOpen"
+          @click="mobileActionsOpen = !mobileActionsOpen"
+        >•••</button>
+        <div v-if="mobileActionsOpen" id="app-mobile-actions" class="app-topbar__mobile-menu">
+          <button class="app-topbar__mobile-backdrop" type="button" aria-label="Закрыть меню" @click="mobileActionsOpen = false" />
+          <div class="app-topbar__mobile-panel" role="menu" aria-label="Дополнительные действия">
+            <NuxtLink :to="authenticated ? '/profile' : '/login'" role="menuitem">
+              <span aria-hidden="true">●</span>
+              <span><strong>{{ authenticated ? profileName : 'Войти' }}</strong><small>{{ authenticated ? accountKindLabel : 'Авторизация' }}</small></span>
+            </NuxtLink>
+            <NuxtLink to="/communities" role="menuitem"><span aria-hidden="true">♙</span><strong>Все сообщества</strong></NuxtLink>
+            <button type="button" role="menuitem" @click="appTheme.toggleTheme(); mobileActionsOpen = false">
+              <span aria-hidden="true">◐</span><strong>{{ appTheme.isWarm.value ? 'Тёмная тема' : 'Тёплая тема' }}</strong>
+            </button>
+          </div>
+        </div>
       </header>
 
       <main class="app-content">

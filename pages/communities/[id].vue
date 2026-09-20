@@ -25,6 +25,7 @@ const { accessToken, authenticated } = useAuth()
 const id = computed(() => String(route.params.id))
 const actionPending = ref(false)
 const postPending = ref(false)
+const postSaveVersion = ref(0)
 const coverPending = ref(false)
 const schedulePending = ref(false)
 const scheduleSaveVersion = ref(0)
@@ -128,6 +129,7 @@ const publishPost = async (payload: { title: string, body: string, image?: File 
     })
     if (payload.image) await uploadCommunityPostImage(accessToken.value, post.id, payload.image)
     await details.refresh()
+    postSaveVersion.value += 1
   }
   catch (error) {
     actionError.value = error instanceof Error ? error.message : 'Не удалось опубликовать запись'
@@ -188,6 +190,7 @@ useSeoMeta({
     :posts="details.data.value?.posts || []"
     :action-pending="actionPending"
     :post-pending="postPending"
+    :post-save-version="postSaveVersion"
     :cover-pending="coverPending"
     :schedule-pending="schedulePending"
     :schedule-save-version="scheduleSaveVersion"

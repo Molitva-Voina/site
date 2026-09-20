@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<{
   posts?: CommunityPostDto[]
   actionPending?: boolean
   postPending?: boolean
+  postSaveVersion?: number
   coverPending?: boolean
   actionError?: string
   schedulePending?: boolean
@@ -31,6 +32,7 @@ const props = withDefaults(defineProps<{
   posts: () => [],
   actionPending: false,
   postPending: false,
+  postSaveVersion: 0,
   coverPending: false,
   actionError: '',
   schedulePending: false,
@@ -50,6 +52,7 @@ const emit = defineEmits<{
 const confirmEndOpen = ref(false)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const scheduleDialog = ref<HTMLDialogElement | null>(null)
+const postDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
 const scheduleForm = reactive<{
   timezone: string
@@ -198,14 +201,28 @@ const finishLive = () => {
   closeFinishConfirm()
 }
 
+const resetPostForm = () => {
+  postForm.title = ''
+  postForm.body = ''
+  clearPostImage()
+}
+
+const openPostEditor = () => {
+  if (!props.canPost) return
+  postDialog.value?.showModal()
+}
+
+const closePostEditor = () => {
+  if (props.postPending) return
+  postDialog.value?.close()
+  resetPostForm()
+}
+
 const publishPost = () => {
   const title = postForm.title.trim()
   const body = postForm.body.trim()
   if (!title || !body) return
   emit('publishPost', { title, body, ...(postImage.value ? { image: postImage.value } : {}) })
-  postForm.title = ''
-  postForm.body = ''
-  clearPostImage()
 }
 
 const setPostImage = (event: Event) => {
@@ -223,6 +240,11 @@ const clearPostImage = () => {
   postImage.value = null
   postImagePreview.value = ''
 }
+
+watch(() => props.postSaveVersion, () => {
+  postDialog.value?.close()
+  resetPostForm()
+})
 
 const setCoverImage = (event: Event) => {
   const input = event.target as HTMLInputElement
@@ -258,9 +280,9 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <p>{{ props.community.description }}</p>
         <strong>{{ props.community.membersLabel }} участников · {{ props.community.city }} · {{ props.membershipLabel }}</strong>
         <div class="community-profile__actions">
-          <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы вступить</AppButton>
-          <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Вступить</AppButton>
-          <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Покинуть</AppButton>
+          <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы подписаться</AppButton>
+          <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
+          <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Отписаться</AppButton>
         </div>
         <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
       </header>
@@ -312,23 +334,11 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
       </section>
 
       <section class="community-feed" aria-labelledby="feed-title">
-        <h2 id="feed-title">Лента сообщества</h2>
+        <header>
+          <h2 id="feed-title">Лента сообщества</h2>
+          <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
+        </header>
         <div class="community-feed__grid">
-          <form v-if="props.canPost" class="community-composer" @submit.prevent="publishPost">
-            <label for="community-post-title">Заголовок</label>
-            <input id="community-post-title" v-model="postForm.title" required maxlength="200" placeholder="Тема публикации">
-            <label for="community-post">Сообщение</label>
-            <textarea id="community-post" v-model="postForm.body" required maxlength="50000" placeholder="Поделитесь новостью или молитвенным намерением…" />
-            <div v-if="postImagePreview" class="community-composer__preview">
-              <img :src="postImagePreview" alt="Предпросмотр фотографии публикации">
-              <button type="button" aria-label="Убрать фотографию" @click="clearPostImage">×</button>
-            </div>
-            <label class="image-picker">
-              <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.postPending" @change="setPostImage">
-              <span aria-hidden="true">＋</span>{{ postImage ? 'Заменить фотографию' : 'Добавить фотографию' }}
-            </label>
-            <AppButton type="submit" :disabled="props.postPending || !postForm.title.trim() || !postForm.body.trim()">{{ props.postPending ? 'Публикуем…' : 'Опубликовать' }}</AppButton>
-          </form>
           <div v-if="props.posts.length" class="community-posts">
             <article v-for="post in props.posts" :key="post.id" class="community-post">
               <header>
@@ -355,6 +365,36 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           </div>
         </div>
       </section>
+
+      <dialog ref="postDialog" class="product-dialog post-dialog" aria-labelledby="post-dialog-title">
+        <form class="product-form community-post-form" @submit.prevent="publishPost">
+          <header>
+            <div><p>новая запись</p><h2 id="post-dialog-title">Создать публикацию</h2></div>
+            <button type="button" aria-label="Закрыть" :disabled="props.postPending" @click="closePostEditor">×</button>
+          </header>
+          <label for="community-post-title">
+            <span>Заголовок</span>
+            <input id="community-post-title" v-model="postForm.title" required maxlength="200" autofocus placeholder="Тема публикации">
+          </label>
+          <label for="community-post">
+            <span>Сообщение</span>
+            <textarea id="community-post" v-model="postForm.body" required maxlength="50000" rows="7" placeholder="Поделитесь новостью или молитвенным намерением…" />
+          </label>
+          <div v-if="postImagePreview" class="community-composer__preview">
+            <img :src="postImagePreview" alt="Предпросмотр фотографии публикации">
+            <button type="button" aria-label="Убрать фотографию" @click="clearPostImage">×</button>
+          </div>
+          <label class="image-picker">
+            <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.postPending" @change="setPostImage">
+            <span aria-hidden="true">＋</span>{{ postImage ? 'Заменить фотографию' : 'Добавить фотографию' }}
+          </label>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <footer>
+            <AppButton variant="secondary" :disabled="props.postPending" @click="closePostEditor">Отмена</AppButton>
+            <AppButton type="submit" :disabled="props.postPending || !postForm.title.trim() || !postForm.body.trim()">{{ props.postPending ? 'Публикуем…' : 'Опубликовать' }}</AppButton>
+          </footer>
+        </form>
+      </dialog>
 
       <dialog v-if="props.isOwner" ref="scheduleDialog" class="product-dialog schedule-dialog" aria-labelledby="schedule-dialog-title">
         <form class="product-form schedule-form" @submit.prevent="submitSchedule">
