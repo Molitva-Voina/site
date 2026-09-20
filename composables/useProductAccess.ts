@@ -3,9 +3,14 @@ export const useProductAccess = () => {
   const hasPermission = (permission: string) => Boolean(
     user.value?.permissions?.includes('*') || user.value?.permissions?.includes(permission),
   )
+  const hasApprovedReligiousAccount = computed(() => Boolean(
+    user.value?.status === 'ACTIVE'
+    && (user.value.accountKind === 'CLERGY' || user.value.accountKind === 'CHURCH')
+    && user.value.accountReview?.status === 'APPROVED',
+  ))
   const canCreateCommunities = computed(() => Boolean(
     authenticated.value
-    && hasPermission('community.groups.create'),
+    && (hasApprovedReligiousAccount.value || hasPermission('community.groups.create')),
   ))
   const canCreateBroadcasts = computed(() => Boolean(
     authenticated.value
