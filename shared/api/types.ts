@@ -1,0 +1,327 @@
+export interface ApiMeta {
+  requestId?: string
+  nextCursor?: string | null
+  page?: number
+  limit?: number
+  total?: number
+  [key: string]: unknown
+}
+
+export interface ApiEnvelope<T> {
+  data: T
+  meta?: ApiMeta
+}
+
+export interface ApiErrorBody {
+  error?: {
+    code?: string
+    message?: string
+    details?: Array<{ field?: string, message?: string }>
+    requestId?: string
+  }
+}
+
+export interface ApiErrorShape {
+  status: number
+  code: string
+  message: string
+  details: Array<{ field?: string, message?: string }>
+  requestId?: string
+}
+
+export class ApiError extends Error implements ApiErrorShape {
+  status: number
+  code: string
+  details: Array<{ field?: string, message?: string }>
+  requestId?: string
+
+  constructor(input: ApiErrorShape) {
+    super(input.message)
+    this.name = 'ApiError'
+    this.status = input.status
+    this.code = input.code
+    this.details = input.details
+    this.requestId = input.requestId
+  }
+}
+
+export interface CommunityDto {
+  id: string
+  name: string
+  description: string | null
+  groupType: string
+  timezone: string | null
+  isChurchCommunity: boolean
+  avatarUrl: string | null
+  coverUrl: string | null
+  memberCount: number
+  postCount: number
+  createdAt: string
+  updatedAt: string
+  membership?: {
+    role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
+    status: 'ACTIVE' | string
+  } | null
+}
+
+export interface CommunityPostDto {
+  id: string
+  group?: { id: string, name: string, avatarUrl: string | null }
+  author?: { id?: string, userId?: string, displayName: string, avatarUrl: string | null }
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+  editedAt?: string | null
+  commentCount?: number
+  attachments?: Array<{
+    id: string
+    originalName: string
+    mimeType: string
+    sizeBytes: number | string
+    sortOrder: number
+    url: string | null
+  }>
+}
+
+export interface CommunityScheduleWindowDto {
+  id: string
+  weekday: number
+  startMinute: number
+  endMinute: number
+  label: string | null
+}
+
+export interface CommunityScheduleDto {
+  groupId: string
+  timezone: string
+  windows: CommunityScheduleWindowDto[]
+}
+
+export interface PrayerSessionDto {
+  id: string
+  communityId: string | null
+  name: string
+  description: string | null
+  visibility: 'public' | 'private' | 'invite_only'
+  format: string
+  urgency: string
+  status: 'draft' | 'scheduled' | 'live' | 'finished' | 'cancelled'
+  coverAssetId: string | null
+  coverUrl?: string | null
+  plannedAt: string | null
+  plannedEndAt: string | null
+  startedAt: string | null
+  endedAt: string | null
+  interestCount: number
+  guestOnlineCount: number
+  createdAt: string
+  updatedAt: string
+  contentRevision?: number
+  createdByUserId?: string
+  prayerSource?: string
+  prayer?: { name: string | null, text: string | null, categoryName: string | null }
+  approval?: { status: string, reason?: string | null } | null
+  integration?: { provider: string, status: string, updatedAt: string } | null
+  me?: { role: string, voiceRole: string, status: string, mediaAccessVersion: string } | null
+  capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, guestListen?: boolean }
+}
+
+export interface LibraryBookDto {
+  id: string
+  name: string
+  description: string | null
+  publishedAt: string | null
+  updatedAt: string
+  cover: null | { id: string, mimeType: string, sizeBytes: number }
+  document: null | { id: string, mimeType: string, sizeBytes: number }
+}
+
+export interface LegalDocumentDto {
+  id: string
+  code: string
+  name: string
+  version: string
+  body: string
+  effectiveAt?: string | null
+}
+
+export interface AuthTokenDto {
+  accessToken: string
+  expiresIn: number
+  tokenType: 'Bearer'
+  roles: string[]
+  permissions: string[]
+  user?: {
+    id: string
+    status: string
+    accountKind: string
+  }
+}
+
+export type AccountKind = 'LAYPERSON' | 'CLERGY' | 'CHURCH'
+
+export interface UserProfileDto {
+  displayName: string
+  avatarUrl?: string | null
+  phone?: string | null
+  address?: string | null
+  dioceseId?: string | null
+  churchName?: string | null
+  churchAddress?: string | null
+  supervisorName?: string | null
+  supervisorPhone?: string | null
+  socialLinks?: Record<string, string>
+  [key: string]: unknown
+}
+
+export interface CurrentUserDto {
+  id: string
+  email?: string
+  status: string
+  accountKind: AccountKind
+  profile: UserProfileDto
+  roles: string[]
+  permissions: string[]
+  accountReview?: { status?: string } | null
+}
+
+export interface RegistrationStatusDto {
+  status: string
+  emailVerified: boolean
+  accountKind: string
+  review?: unknown
+}
+
+export type CmsPageStatus = 'DRAFT' | 'IN_REVIEW' | 'REJECTED' | 'PUBLISHED' | 'ARCHIVED'
+
+export interface CmsPageTypeDto {
+  id: string
+  code: string
+  name: string
+  isActive: boolean
+}
+
+export interface CmsSeoDomainDto {
+  id: string
+  domainName: string
+  robotsTxtAllow: boolean
+}
+
+export interface CmsPageDto {
+  id: string
+  domainId: string
+  pageTypeId: string
+  slug: string
+  name: string
+  title: string
+  description: string | null
+  body: string | null
+  status: CmsPageStatus
+  updatedAt: string
+  domain?: CmsSeoDomainDto
+  pageType?: CmsPageTypeDto
+}
+
+export interface PublishedCmsPageDto {
+  id: string
+  slug: string
+  name: string
+  title: string
+  description: string | null
+  revision?: number
+  schemaVersion?: number
+  document?: LandingContentDocument
+  body: string | null
+  seo?: Record<string, unknown>
+  checksum?: string
+  publishedAt: string | null
+  updatedAt: string
+}
+
+export interface LandingContentEntry {
+  kind: 'text' | 'image'
+  value?: string
+  assetId?: string
+}
+
+export interface LandingContentDocumentV1 {
+  schemaVersion: 1
+  entries: Record<string, LandingContentEntry>
+  rolePoints: Array<Array<{ id: string, text: string }>>
+}
+
+export interface LandingContentSection {
+  id: string
+  type: 'hero' | 'dynamic-collection' | 'role-cards' | 'statistics' | 'rich-text' | 'cta'
+  enabled: boolean
+  order: number
+  variant?: string
+  props: Record<string, unknown>
+  dataSource?: Record<string, unknown>
+  states?: Record<string, unknown>
+}
+
+export interface LandingContentDocumentV2 {
+  schemaVersion: 2
+  settings: Record<string, unknown>
+  sections: LandingContentSection[]
+}
+
+export type LandingContentDocument = LandingContentDocumentV1 | LandingContentDocumentV2
+
+export interface LandingPageRevisionDto {
+  id: string
+  pageId: string
+  revisionNumber: number
+  schemaVersion: number
+  status: CmsPageStatus
+  document: LandingContentDocument
+  seo: Record<string, unknown>
+  checksum: string
+  version: number
+  basedOnRevisionId?: string | null
+  createdAt: string
+  updatedAt: string
+  publishedAt?: string | null
+}
+
+export interface LandingEditorDto {
+  page: {
+    id: string
+    domainId: string
+    pageTypeId: string
+    slug: string
+    internalName: string
+    domain: CmsSeoDomainDto
+    pageType: CmsPageTypeDto
+  }
+  publishedRevision: LandingPageRevisionDto | null
+  draftRevision: LandingPageRevisionDto | null
+  permissions: string[]
+  sectionTypes: Array<{ type: string, variants: string[] }>
+  serverVersion: string
+}
+
+export interface CmsAssetDto {
+  id: string
+  kind: string
+  originalFilename: string
+  mimeType: string
+  sizeBytes: number
+}
+
+export interface CmsAssetPublicUrlDto {
+  assetId: string
+  url: string
+  expiresIn: number
+  mimeType: string
+}
+
+export interface CmsUploadSessionDto {
+  uploadId: string
+  storageKey: string
+  uploadUrl: string
+  requiredHeaders: Record<string, string>
+  expiresAt: string
+}

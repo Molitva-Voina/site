@@ -1,0 +1,179 @@
+<script setup lang="ts">
+import { getLegalDocument } from '~/shared/api/landing'
+import { ApiError } from '~/shared/api/types'
+
+const route = useRoute()
+const auth = useAuth()
+const flowCode = computed(() => typeof route.query.flowCode === 'string' ? route.query.flowCode : '')
+const intent = computed(() => route.query.intent === 'register' ? 'register' : 'login')
+const provider = computed(() => route.query.provider === 'vk' ? 'vk' : 'yandex')
+const providerLabel = computed(() => provider.value === 'vk' ? 'ВКонтакте' : 'Яндекс')
+const redirectTo = computed(() => typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+  ? route.query.redirect
+  : '/')
+const processing = ref(intent.value === 'login')
+const errorMessage = ref('')
+const successMessage = ref('')
+const form = reactive({
+  displayName: '',
+  email: '',
+  accountKind: 'LAYPERSON' as 'LAYPERSON' | 'CLERGY' | 'CHURCH',
+  accepted: false,
+})
+
+const legalRequest = await useAsyncData('oauth-registration-legal-documents', async () => {
+  const [terms, privacy] = await Promise.all([getLegalDocument('terms'), getLegalDocument('privacy')])
+  return { terms, privacy }
+}, {
+  immediate: intent.value === 'register',
+})
+
+const normalizeError = (error: unknown) => {
+  if (error instanceof ApiError) {
+    if (error.code === 'OAUTH_FLOW_INVALID') {
+      return intent.value === 'login'
+        ? `Этот аккаунт ${providerLabel.value} ещё не привязан. Начните с регистрации через ${providerLabel.value}.`
+        : 'Ссылка OAuth устарела. Начните регистрацию заново.'
+    }
+    return error.message
+  }
+  return 'Не удалось завершить вход. Попробуйте ещё раз.'
+}
+
+const completeLogin = async () => {
+  if (!flowCode.value) {
+    errorMessage.value = 'В ссылке отсутствует одноразовый код входа.'
+    processing.value = false
+    return
+  }
+  processing.value = true
+  try {
+    await auth.oauthLogin(flowCode.value)
+    await navigateTo(redirectTo.value)
+  }
+  catch (error) {
+    errorMessage.value = normalizeError(error)
+    processing.value = false
+  }
+}
+
+const completeRegistration = async () => {
+  errorMessage.value = ''
+  successMessage.value = ''
+  if (!flowCode.value) {
+    errorMessage.value = 'В ссылке отсутствует одноразовый код регистрации.'
+    return
+  }
+  if (!form.accepted) {
+    errorMessage.value = 'Подтвердите согласие с документами.'
+    return
+  }
+  if (!legalRequest.data.value) {
+    errorMessage.value = 'Не удалось получить актуальные версии документов.'
+    return
+  }
+  processing.value = true
+  try {
+    const currentUser = await auth.oauthRegister(flowCode.value, {
+      email: form.email.trim() || undefined,
+      accountKind: form.accountKind,
+      profile: { displayName: form.displayName.trim() },
+      consents: [
+        { documentCode: legalRequest.data.value.terms.code, documentVersion: legalRequest.data.value.terms.version },
+        { documentCode: legalRequest.data.value.privacy.code, documentVersion: legalRequest.data.value.privacy.version },
+      ],
+    })
+    if (currentUser && auth.authenticated.value) {
+      await navigateTo(redirectTo.value)
+      return
+    }
+    successMessage.value = auth.registrationStatus.value?.emailVerified
+      ? 'Аккаунт создан. После проверки администратором вы сможете войти через выбранный сервис.'
+      : 'Аккаунт создан. Подтвердите email из письма, затем дождитесь проверки, если она требуется.'
+  }
+  catch (error) {
+    errorMessage.value = normalizeError(error)
+  }
+  finally {
+    processing.value = false
+  }
+}
+
+onMounted(() => {
+  if (intent.value === 'login') completeLogin()
+})
+
+useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
+</script>
+
+<template>
+  <main class="auth-page oauth-callback-page">
+    <section class="auth-aside" aria-label="О платформе">
+      <NuxtLink class="brand auth-brand" to="/" aria-label="Молитва Воина — на главную">
+        <span class="brand__mark"><img src="/icons/logo-cross.svg" alt="" width="21" height="28"></span>
+        <span class="brand__copy"><strong>Молитва Воина</strong><small>соборное цифровое пространство</small></span>
+      </NuxtLink>
+      <div>
+        <p>единая учётная запись</p>
+        <h2>{{ intent === 'login' ? 'Возвращаем вас в пространство общей молитвы' : 'Остался один шаг до участия' }}</h2>
+        <span>Авторизация проходит на стороне {{ providerLabel }}. Пароль от социальной сети сайту не передаётся.</span>
+      </div>
+    </section>
+
+    <section class="auth-main">
+      <div class="auth-card oauth-callback-card">
+        <NuxtLink class="auth-back" :to="intent === 'register' ? '/register' : '/login'">← Вернуться</NuxtLink>
+        <header>
+          <p>{{ intent === 'login' ? 'Защищённый вход' : 'Новый участник' }}</p>
+          <h1>{{ intent === 'login' ? `Входим через ${providerLabel}` : `Регистрация через ${providerLabel}` }}</h1>
+          <span>{{ intent === 'login' ? 'Проверяем одноразовый код и создаём сессию.' : 'Укажите данные профиля. Пароль придумывать не нужно.' }}</span>
+        </header>
+
+        <div v-if="processing && intent === 'login'" class="auth-link-verification" role="status" aria-live="polite">
+          <span class="product-spinner" aria-hidden="true" />
+          <strong>Завершаем вход</strong>
+          <span>Не закрывайте страницу — это займёт несколько секунд.</span>
+        </div>
+
+        <p v-if="errorMessage" class="form-message form-message--error" role="alert">{{ errorMessage }}</p>
+        <p v-if="successMessage" class="form-message form-message--success" role="status">{{ successMessage }}</p>
+
+        <form v-if="intent === 'register' && !successMessage" class="auth-form" @submit.prevent="completeRegistration">
+          <label>
+            <span>Как к вам обращаться</span>
+            <input v-model="form.displayName" required maxlength="192" autocomplete="name" placeholder="Имя и фамилия">
+          </label>
+          <label>
+            <span>Email <small>нужен, если сервис его не передал</small></span>
+            <input v-model.trim="form.email" type="email" maxlength="320" autocomplete="email" placeholder="name@example.ru">
+          </label>
+          <label>
+            <span>Тип аккаунта</span>
+            <select v-model="form.accountKind">
+              <option value="LAYPERSON">Мирянин</option>
+              <option value="CLERGY">Священнослужитель</option>
+              <option value="CHURCH">Храм</option>
+            </select>
+            <small v-if="form.accountKind !== 'LAYPERSON'">После регистрации аккаунт должен подтвердить администратор.</small>
+          </label>
+          <label class="consent-field">
+            <input v-model="form.accepted" type="checkbox" required>
+            <span>Я принимаю <NuxtLink to="/legal/terms" target="_blank">условия использования</NuxtLink> и <NuxtLink to="/legal/privacy" target="_blank">политику конфиденциальности</NuxtLink>.</span>
+          </label>
+          <div v-if="legalRequest.pending.value" class="legal-status">Получаем актуальные версии документов…</div>
+          <div v-else-if="legalRequest.error.value" class="legal-status legal-status--error">
+            Документы недоступны. <button type="button" @click="() => legalRequest.refresh()">Повторить</button>
+          </div>
+          <button class="auth-submit" type="submit" :disabled="processing || !form.displayName.trim() || !legalRequest.data.value">
+            {{ processing ? 'Создаём аккаунт…' : `Продолжить через ${providerLabel}` }}
+          </button>
+        </form>
+
+        <nav v-if="errorMessage || successMessage" class="auth-links">
+          <NuxtLink v-if="intent === 'login'" to="/register">Регистрация через соцсеть</NuxtLink>
+          <NuxtLink to="/login">Войти по email</NuxtLink>
+        </nav>
+      </div>
+    </section>
+  </main>
+</template>

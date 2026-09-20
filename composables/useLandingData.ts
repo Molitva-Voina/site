@@ -1,0 +1,150 @@
+import { getLandingBooks, getLandingCommunities, getLandingSessions } from '~/shared/api/landing'
+
+export interface Broadcast {
+  id: string
+  href: string
+  title: string
+  church: string
+  viewers: number
+  elapsed: string
+  image: string
+}
+
+export interface ScheduleItem {
+  id: string
+  href: string
+  time: string
+  date: string
+  title: string
+  church: string
+  participants: string
+}
+
+export interface CommunityCard {
+  id: string
+  title: string
+  description: string
+  members: string
+  posts: string
+}
+
+export interface LibraryBook {
+  id: string
+  category: string
+  title: string
+  image: string
+}
+
+export interface NewsItem {
+  id: string
+  date: string
+  title: string
+  description: string
+  image: string
+}
+
+const numberFormatter = new Intl.NumberFormat('ru-RU')
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+const timeFormatter = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' })
+
+const broadcastFallbackImages = ['/images/broadcast-1.png', '/images/broadcast-2.png', '/images/broadcast-3.png']
+const bookFallbackImages = ['/images/book-1.png', '/images/book-2.png', '/images/book-3.png', '/images/book-4.png']
+
+const textValue = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const countValue = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+  ? numberFormatter.format(Math.max(0, value))
+  : '—'
+
+const dateParts = (value: string | null) => {
+  if (!value) return { time: '—', date: 'Дата не указана' }
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return { time: '—', date: 'Дата не указана' }
+  return { time: timeFormatter.format(date), date: dateFormatter.format(date) }
+}
+
+const elapsedLabel = (startedAt: string | null) => {
+  if (!startedAt) return 'в эфире'
+  const minutes = Math.max(1, Math.floor((Date.now() - new Date(startedAt).getTime()) / 60_000))
+  return `${minutes} мин`
+}
+
+const editorialNews: NewsItem[] = []
+
+export const useLandingData = () => {
+  const config = useRuntimeConfig()
+  const publicApiBase = String(config.public.apiBase || '').replace(/\/$/, '')
+
+  const requestOptions = { default: () => [], server: false, lazy: true } as const
+  const communitiesRequest = useAsyncData('landing-communities', getLandingCommunities, requestOptions)
+  const sessionsRequest = useAsyncData('landing-sessions', getLandingSessions, requestOptions)
+  const booksRequest = useAsyncData('landing-books', getLandingBooks, requestOptions)
+
+  const serverBroadcasts = computed<Broadcast[]>(() => sessionsRequest.data.value
+    .filter(session => session.status === 'live' && Boolean(textValue(session.name)))
+    .slice(0, 3)
+    .map((session, index) => ({
+      id: session.id,
+      href: `/sessions/${session.id}`,
+      title: textValue(session.name),
+      church: textValue(session.description),
+      viewers: typeof session.guestOnlineCount === 'number' && Number.isFinite(session.guestOnlineCount) ? Math.max(0, session.guestOnlineCount) : 0,
+      elapsed: elapsedLabel(session.startedAt),
+      image: textValue(session.coverUrl) || broadcastFallbackImages[index % broadcastFallbackImages.length]!,
+    })))
+
+  const serverSchedule = computed<ScheduleItem[]>(() => sessionsRequest.data.value
+    .filter(session => session.status === 'scheduled' && Boolean(textValue(session.name)))
+    .slice(0, 4)
+    .map((session) => {
+      const planned = dateParts(session.plannedAt)
+      return {
+        id: session.id,
+        href: `/sessions/${session.id}`,
+        time: planned.time,
+        date: planned.date,
+        title: textValue(session.name),
+        church: textValue(session.description),
+        participants: countValue(session.interestCount),
+      }
+    }))
+
+  const serverCommunities = computed<CommunityCard[]>(() => communitiesRequest.data.value
+    .filter(community => Boolean(textValue(community.name)))
+    .slice(0, 3)
+    .map(community => ({
+      id: community.id,
+      title: textValue(community.name),
+      description: textValue(community.description),
+      members: countValue(community.memberCount),
+      posts: countValue(community.postCount),
+    })))
+
+  const serverBooks = computed<LibraryBook[]>(() => booksRequest.data.value
+    .filter(book => Boolean(textValue(book.name)))
+    .slice(0, 4)
+    .map((book, index) => ({
+      id: book.id,
+      category: 'Библиотека',
+      title: textValue(book.name),
+      image: book.cover
+        ? `${publicApiBase}/api/v1/library/books/${book.id}/cover`
+        : bookFallbackImages[index % bookFallbackImages.length]!,
+    })))
+
+  return {
+    broadcasts: serverBroadcasts,
+    schedule: serverSchedule,
+    communities: serverCommunities,
+    books: serverBooks,
+    news: editorialNews,
+    sessionsPending: sessionsRequest.pending,
+    sessionsError: sessionsRequest.error,
+    refreshSessions: sessionsRequest.refresh,
+    communitiesPending: communitiesRequest.pending,
+    communitiesError: communitiesRequest.error,
+    refreshCommunities: communitiesRequest.refresh,
+    booksPending: booksRequest.pending,
+    booksError: booksRequest.error,
+    refreshBooks: booksRequest.refresh,
+  }
+}

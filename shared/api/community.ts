@@ -1,0 +1,161 @@
+import { apiRequest, authHeaders } from './client'
+import type { CommunityDto, CommunityPostDto, CommunityScheduleDto } from './types'
+
+export interface CreateCommunityPayload {
+  name: string
+  description?: string
+  groupType: 'PUBLIC'
+  allowComments: boolean
+}
+
+const withCommunityCover = async (community: CommunityDto, accessToken?: string | null): Promise<CommunityDto> => {
+  if (community.coverUrl) return community
+  try {
+    const response = await apiRequest<{ url: string }>(`/v1/groups/${community.id}/cover`, {
+      headers: authHeaders(accessToken || null),
+    })
+    return { ...community, coverUrl: response.data.url }
+  }
+  catch {
+    return { ...community, coverUrl: null }
+  }
+}
+
+const withCommunityCovers = (communities: CommunityDto[], accessToken?: string | null) =>
+  Promise.all(communities.map(community => withCommunityCover(community, accessToken)))
+
+const withPostAttachmentUrls = async (posts: CommunityPostDto[], accessToken?: string | null) =>
+  Promise.all(posts.map(async (post) => {
+    const attachments = await Promise.all((post.attachments || []).map(async (attachment) => {
+      if (attachment.url) return attachment
+      try {
+        const response = await apiRequest<{ url: string }>(
+          `/v1/posts/${post.id}/attachments/${attachment.id}/download-url`,
+          { headers: authHeaders(accessToken || null) },
+        )
+        return { ...attachment, url: response.data.url }
+      }
+      catch {
+        return { ...attachment, url: null }
+      }
+    }))
+    return { ...post, attachments }
+  }))
+
+export const getCommunities = async (query: { limit?: number, q?: string } = {}) => {
+  const response = await apiRequest<CommunityDto[]>('/v1/groups', { query })
+  return withCommunityCovers(response.data)
+}
+
+export const getMyCommunities = async (accessToken: string, limit = 50) => {
+  const response = await apiRequest<CommunityDto[]>('/v1/groups/my', {
+    query: { limit },
+    headers: authHeaders(accessToken),
+  })
+  return withCommunityCovers(response.data, accessToken)
+}
+
+export const getAllMyCommunities = async (accessToken: string) => {
+  const communities: CommunityDto[] = []
+  let cursor: string | undefined
+
+  do {
+    const response = await apiRequest<CommunityDto[]>('/v1/groups/my', {
+      query: { limit: 100, ...(cursor ? { cursor } : {}) },
+      headers: authHeaders(accessToken),
+    })
+    communities.push(...response.data)
+    cursor = response.meta?.nextCursor || undefined
+  } while (cursor)
+
+  return communities
+}
+
+export const getCommunity = async (id: string, accessToken?: string | null) => {
+  const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {
+    headers: authHeaders(accessToken || null),
+  })
+  return withCommunityCover(response.data, accessToken)
+}
+
+export const getCommunitySchedule = async (id: string, accessToken?: string | null) => {
+  const response = await apiRequest<CommunityScheduleDto>(`/v1/groups/${id}/schedule`, {
+    headers: authHeaders(accessToken || null),
+  })
+  return response.data
+}
+
+export const replaceCommunitySchedule = async (
+  accessToken: string,
+  id: string,
+  payload: {
+    timezone: string
+    windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
+  },
+) => {
+  const response = await apiRequest<CommunityScheduleDto>(`/v1/groups/${id}/schedule`, {
+    method: 'PUT',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const createCommunity = async (accessToken: string, payload: CreateCommunityPayload) => {
+  const response = await apiRequest<CommunityDto>('/v1/groups', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const joinCommunity = async (accessToken: string, id: string) => {
+  const response = await apiRequest(`/v1/groups/${id}/join`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const leaveCommunity = async (accessToken: string, id: string) => {
+  await apiRequest(`/v1/groups/${id}/membership`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  })
+}
+
+export const getCommunityPosts = async (id: string, accessToken?: string | null, limit = 30) => {
+  const response = await apiRequest<CommunityPostDto[]>(`/v1/groups/${id}/posts`, {
+    query: { limit },
+    headers: authHeaders(accessToken || null),
+  })
+  return withPostAttachmentUrls(response.data, accessToken)
+}
+
+export const getFeedPosts = async (
+  accessToken?: string | null,
+  query: { limit?: number, cursor?: string } = {},
+) => {
+  const response = await apiRequest<CommunityPostDto[]>('/v1/feed', {
+    query: { limit: 20, ...query },
+    headers: authHeaders(accessToken || null),
+  })
+  return {
+    items: await withPostAttachmentUrls(response.data, accessToken),
+    nextCursor: response.meta?.nextCursor || null,
+  }
+}
+
+export const createCommunityPost = async (
+  accessToken: string,
+  id: string,
+  payload: { title: string, body: string },
+) => {
+  const response = await apiRequest<CommunityPostDto>(`/v1/groups/${id}/posts`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}

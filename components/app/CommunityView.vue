@@ -1,0 +1,447 @@
+<script setup lang="ts">
+import type { CommunityDetail } from '~/shared/types/community'
+import type { CommunityPostDto } from '~/shared/api/types'
+
+interface WeeklySchedulePayload {
+  timezone: string
+  windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
+}
+
+const props = withDefaults(defineProps<{
+  community: CommunityDetail
+  isOwner?: boolean
+  canPost?: boolean
+  isMember?: boolean
+  authenticated?: boolean
+  membershipLabel?: string
+  posts?: CommunityPostDto[]
+  actionPending?: boolean
+  postPending?: boolean
+  coverPending?: boolean
+  actionError?: string
+  schedulePending?: boolean
+  scheduleSaveVersion?: number
+  scheduleLoadError?: string
+}>(), {
+  isOwner: false,
+  canPost: false,
+  isMember: false,
+  authenticated: false,
+  membershipLabel: 'Открытое сообщество',
+  posts: () => [],
+  actionPending: false,
+  postPending: false,
+  coverPending: false,
+  actionError: '',
+  schedulePending: false,
+  scheduleSaveVersion: 0,
+  scheduleLoadError: '',
+})
+
+const emit = defineEmits<{
+  join: []
+  leave: []
+  finishLive: [sessionId: string]
+  publishPost: [payload: { title: string, body: string, image?: File }]
+  uploadCover: [file: File]
+  saveSchedule: [payload: WeeklySchedulePayload]
+}>()
+
+const confirmEndOpen = ref(false)
+const confirmDialog = ref<HTMLDialogElement | null>(null)
+const scheduleDialog = ref<HTMLDialogElement | null>(null)
+const scheduleFormError = ref('')
+const scheduleForm = reactive<{
+  timezone: string
+  windows: Array<{ key: string, weekday: number, start: string, end: string, label: string }>
+}>({ timezone: 'Europe/Moscow', windows: [] })
+const postForm = reactive({ title: '', body: '' })
+const postImage = ref<File | null>(null)
+const postImagePreview = ref('')
+let scheduleWindowSequence = 0
+
+const weekdays = [
+  { value: 1, label: 'Понедельник' },
+  { value: 2, label: 'Вторник' },
+  { value: 3, label: 'Среда' },
+  { value: 4, label: 'Четверг' },
+  { value: 5, label: 'Пятница' },
+  { value: 6, label: 'Суббота' },
+  { value: 7, label: 'Воскресенье' },
+] as const
+
+const timezoneOptions = [
+  { value: 'Europe/Kaliningrad', label: 'Калининград — UTC+2' },
+  { value: 'Europe/Moscow', label: 'Москва — UTC+3' },
+  { value: 'Europe/Samara', label: 'Самара — UTC+4' },
+  { value: 'Asia/Yekaterinburg', label: 'Екатеринбург — UTC+5' },
+  { value: 'Asia/Omsk', label: 'Омск — UTC+6' },
+  { value: 'Asia/Krasnoyarsk', label: 'Красноярск — UTC+7' },
+  { value: 'Asia/Irkutsk', label: 'Иркутск — UTC+8' },
+  { value: 'Asia/Yakutsk', label: 'Якутск — UTC+9' },
+  { value: 'Asia/Vladivostok', label: 'Владивосток — UTC+10' },
+  { value: 'Asia/Magadan', label: 'Магадан — UTC+11' },
+  { value: 'Asia/Kamchatka', label: 'Камчатка — UTC+12' },
+]
+
+const minuteToTime = (minutes: number) => `${Math.floor(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}`
+const timeToMinute = (value: string) => {
+  const [hours = 0, minutes = 0] = value.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+const scheduleDays = computed(() => weekdays.map(day => ({
+  weekday: day.value,
+  label: day.label,
+  windows: props.community.scheduleWindows.filter(window => window.weekday === day.value),
+})).filter(day => day.windows.length > 0))
+
+const scheduleEditorDays = computed(() => weekdays.map(day => ({
+  ...day,
+  windows: scheduleForm.windows.filter(window => window.weekday === day.value),
+})))
+
+const timezoneLabel = (timezone: string) => timezoneOptions.find(option => option.value === timezone)?.label || timezone
+const intervalCountLabel = (count: number) => {
+  const mod100 = count % 100
+  const mod10 = count % 10
+  if (mod100 >= 11 && mod100 <= 14) return `${count} интервалов`
+  if (mod10 === 1) return `${count} интервал`
+  if (mod10 >= 2 && mod10 <= 4) return `${count} интервала`
+  return `${count} интервалов`
+}
+
+const createScheduleWindowKey = () => {
+  scheduleWindowSequence += 1
+  return `schedule-window-${Date.now()}-${scheduleWindowSequence}`
+}
+
+const addScheduleWindow = (weekday = 1) => {
+  const windows = scheduleForm.windows
+    .filter(window => window.weekday === weekday)
+    .sort((left, right) => timeToMinute(left.start) - timeToMinute(right.start))
+  const last = windows.at(-1)
+  const nextStart = last ? Math.min(timeToMinute(last.end) + 30, 22 * 60) : 9 * 60
+  scheduleForm.windows.push({
+    key: createScheduleWindowKey(),
+    weekday,
+    start: minuteToTime(nextStart),
+    end: minuteToTime(nextStart + 60),
+    label: '',
+  })
+}
+
+const openScheduleEditor = () => {
+  if (!props.isOwner) return
+  scheduleForm.timezone = props.community.scheduleTimezone || 'Europe/Moscow'
+  scheduleForm.windows = props.community.scheduleWindows.map(window => ({
+    key: window.id,
+    weekday: window.weekday,
+    start: minuteToTime(window.startMinute),
+    end: minuteToTime(window.endMinute),
+    label: window.label || '',
+  }))
+  scheduleFormError.value = ''
+  scheduleDialog.value?.showModal()
+}
+
+const removeScheduleWindow = (key: string) => {
+  scheduleForm.windows = scheduleForm.windows.filter(window => window.key !== key)
+}
+
+const closeScheduleDialog = () => {
+  if (!props.schedulePending) scheduleDialog.value?.close()
+}
+
+const submitSchedule = () => {
+  if (!props.isOwner || props.schedulePending) return
+  scheduleFormError.value = ''
+  const windows = scheduleForm.windows.map(window => ({
+    weekday: window.weekday,
+    startMinute: timeToMinute(window.start),
+    endMinute: timeToMinute(window.end),
+    label: window.label.trim() || null,
+  })).sort((left, right) => left.weekday - right.weekday || left.startMinute - right.startMinute)
+  for (let index = 0; index < windows.length; index += 1) {
+    const window = windows[index]!
+    if (window.endMinute <= window.startMinute) {
+      scheduleFormError.value = 'В каждом диапазоне время окончания должно быть позже начала.'
+      return
+    }
+    const previous = windows[index - 1]
+    if (previous && previous.weekday === window.weekday && window.startMinute < previous.endMinute) {
+      scheduleFormError.value = 'Диапазоны одного дня не должны пересекаться.'
+      return
+    }
+  }
+  emit('saveSchedule', { timezone: scheduleForm.timezone, windows })
+}
+
+watch(() => props.scheduleSaveVersion, () => {
+  scheduleDialog.value?.close()
+  scheduleForm.windows = []
+  scheduleFormError.value = ''
+})
+
+const openFinishConfirm = () => {
+  confirmEndOpen.value = true
+  nextTick(() => confirmDialog.value?.showModal())
+}
+
+const closeFinishConfirm = () => {
+  confirmDialog.value?.close()
+  confirmEndOpen.value = false
+}
+
+const finishLive = () => {
+  if (props.community.live) emit('finishLive', props.community.live.id)
+  closeFinishConfirm()
+}
+
+const publishPost = () => {
+  const title = postForm.title.trim()
+  const body = postForm.body.trim()
+  if (!title || !body) return
+  emit('publishPost', { title, body, ...(postImage.value ? { image: postImage.value } : {}) })
+  postForm.title = ''
+  postForm.body = ''
+  clearPostImage()
+}
+
+const setPostImage = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  if (postImagePreview.value) URL.revokeObjectURL(postImagePreview.value)
+  postImage.value = file
+  postImagePreview.value = URL.createObjectURL(file)
+  input.value = ''
+}
+
+const clearPostImage = () => {
+  if (postImagePreview.value) URL.revokeObjectURL(postImagePreview.value)
+  postImage.value = null
+  postImagePreview.value = ''
+}
+
+const setCoverImage = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) emit('uploadCover', file)
+  input.value = ''
+}
+
+onBeforeUnmount(clearPostImage)
+
+const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+}).format(new Date(value))
+</script>
+
+<template>
+  <AppShell :title="props.community.title" active="communities" mobile-back-to="/communities">
+    <div class="community-page">
+      <section class="community-cover" :class="{ 'community-cover--empty': !props.community.coverUrl }" aria-label="Обложка сообщества">
+        <img v-if="props.community.coverUrl" :src="props.community.coverUrl" :alt="`Обложка сообщества ${props.community.title}`">
+        <div v-else class="community-cover__fallback">
+          <img src="/icons/logo-cross.svg" alt="" width="54" height="72">
+          <span>Обложка сообщества</span>
+        </div>
+        <label v-if="props.isOwner" class="community-cover__action" :class="{ 'community-cover__action--pending': props.coverPending }">
+          <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.coverPending" @change="setCoverImage">
+          {{ props.coverPending ? 'Загружаем…' : props.community.coverUrl ? 'Заменить обложку' : 'Добавить обложку' }}
+        </label>
+      </section>
+      <header class="community-profile">
+        <p class="community-breadcrumbs"><NuxtLink to="/communities">Сообщества</NuxtLink> / {{ props.community.title }}</p>
+        <h2>{{ props.community.title }}</h2>
+        <p>{{ props.community.description }}</p>
+        <strong>{{ props.community.membersLabel }} участников · {{ props.community.city }} · {{ props.membershipLabel }}</strong>
+        <div class="community-profile__actions">
+          <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы вступить</AppButton>
+          <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Вступить</AppButton>
+          <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Покинуть</AppButton>
+        </div>
+        <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+      </header>
+
+      <section v-if="props.community.live" class="community-live" aria-labelledby="live-title">
+        <span class="status-badge"><i /> Идёт сейчас</span>
+        <h2 id="live-title">{{ props.community.live.title }}</h2>
+        <p>{{ props.community.live.time }} · {{ props.community.live.participants }} участников</p>
+        <strong>Связь стабильна · текст синхронизирован</strong>
+        <div class="community-live__actions">
+          <AppButton :to="`/sessions/${props.community.live.id}`">Перейти в эфир</AppButton>
+          <details v-if="props.isOwner" class="live-management">
+            <summary>Управление эфиром</summary>
+            <button type="button" aria-label="Завершить эфир" @click="openFinishConfirm">Завершить эфир</button>
+          </details>
+        </div>
+      </section>
+      <section v-else class="community-no-live" aria-labelledby="no-live-title">
+        <h2 id="no-live-title">Сейчас нет действующей молитвы</h2>
+        <p>{{ props.community.scheduleWindows.length ? 'Регулярные часы молитвы указаны в недельном расписании ниже.' : 'Владелец сообщества пока не указал регулярные часы молитвы.' }}</p>
+      </section>
+
+      <section class="community-schedule" aria-labelledby="schedule-title">
+        <header>
+          <div>
+            <p>регулярные часы · {{ timezoneLabel(props.community.scheduleTimezone) }}</p>
+            <h2 id="schedule-title">Еженедельное расписание</h2>
+          </div>
+          <div class="community-schedule__actions">
+            <AppButton v-if="props.isOwner" @click="openScheduleEditor">
+              {{ props.community.scheduleWindows.length ? 'Редактировать расписание' : 'Настроить расписание' }}
+            </AppButton>
+          </div>
+        </header>
+        <p v-if="props.scheduleLoadError" class="product-message product-message--error" role="status">
+          {{ props.scheduleLoadError }}. Остальная страница сообщества продолжает работать.
+        </p>
+        <div v-if="scheduleDays.length" class="community-schedule__carousel community-schedule__week">
+          <CommunityScheduleCard
+            v-for="day in scheduleDays"
+            :key="day.weekday"
+            :day="day"
+          />
+        </div>
+        <div v-else class="community-schedule__empty">
+          <img src="/icons/logo-cross.svg" alt="" width="24" height="32">
+          <span>Владелец сообщества пока не указал регулярные часы молитвы.</span>
+        </div>
+      </section>
+
+      <section class="community-feed" aria-labelledby="feed-title">
+        <h2 id="feed-title">Лента сообщества</h2>
+        <div class="community-feed__grid">
+          <form v-if="props.canPost" class="community-composer" @submit.prevent="publishPost">
+            <label for="community-post-title">Заголовок</label>
+            <input id="community-post-title" v-model="postForm.title" required maxlength="200" placeholder="Тема публикации">
+            <label for="community-post">Сообщение</label>
+            <textarea id="community-post" v-model="postForm.body" required maxlength="50000" placeholder="Поделитесь новостью или молитвенным намерением…" />
+            <div v-if="postImagePreview" class="community-composer__preview">
+              <img :src="postImagePreview" alt="Предпросмотр фотографии публикации">
+              <button type="button" aria-label="Убрать фотографию" @click="clearPostImage">×</button>
+            </div>
+            <label class="image-picker">
+              <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.postPending" @change="setPostImage">
+              <span aria-hidden="true">＋</span>{{ postImage ? 'Заменить фотографию' : 'Добавить фотографию' }}
+            </label>
+            <AppButton type="submit" :disabled="props.postPending || !postForm.title.trim() || !postForm.body.trim()">{{ props.postPending ? 'Публикуем…' : 'Опубликовать' }}</AppButton>
+          </form>
+          <div v-if="props.posts.length" class="community-posts">
+            <article v-for="post in props.posts" :key="post.id" class="community-post">
+              <header>
+                <strong>{{ post.author?.displayName || 'Участник сообщества' }}</strong>
+                <time :datetime="post.createdAt">{{ postDate(post.createdAt) }}</time>
+              </header>
+              <h3>{{ post.title }}</h3>
+              <p>{{ post.body }}</p>
+              <div v-if="post.attachments?.some(attachment => attachment.url)" class="community-post__media">
+                <img
+                  v-for="attachment in post.attachments.filter(item => item.url)"
+                  :key="attachment.id"
+                  :src="attachment.url || ''"
+                  :alt="attachment.originalName || `Фотография к публикации ${post.title}`"
+                  loading="lazy"
+                >
+              </div>
+              <footer v-if="post.commentCount">{{ post.commentCount }} комментариев</footer>
+            </article>
+          </div>
+          <div v-else class="product-state">
+            <strong>Публикаций пока нет</strong>
+            <span>{{ props.canPost ? 'Станьте первым, кто поделится новостью сообщества.' : 'Вступите в сообщество, чтобы публиковать сообщения.' }}</span>
+          </div>
+        </div>
+      </section>
+
+      <dialog v-if="props.isOwner" ref="scheduleDialog" class="product-dialog schedule-dialog" aria-labelledby="schedule-dialog-title">
+        <form class="product-form schedule-form" @submit.prevent="submitSchedule">
+          <header class="schedule-form__header">
+            <div>
+              <p>регулярные часы молитвы</p>
+              <h2 id="schedule-dialog-title">Редактировать расписание</h2>
+              <span>Укажите привычное время молитвы. Посетители увидят эту недельную сетку на странице сообщества.</span>
+            </div>
+            <button type="button" aria-label="Закрыть" :disabled="props.schedulePending" @click="closeScheduleDialog">×</button>
+          </header>
+          <div class="schedule-form__body">
+            <label class="schedule-timezone">
+              <span>Часовой пояс сообщества</span>
+              <select v-model="scheduleForm.timezone" required>
+                <option v-for="timezone in timezoneOptions" :key="timezone.value" :value="timezone.value">{{ timezone.label }}</option>
+              </select>
+              <small>Все интервалы будут показаны посетителям в этом часовом поясе.</small>
+            </label>
+
+            <div class="weekly-schedule-editor">
+              <section
+                v-for="day in scheduleEditorDays"
+                :key="day.value"
+                class="weekly-day-editor"
+                :class="{ 'weekly-day-editor--active': day.windows.length }"
+              >
+                <header>
+                  <div>
+                    <strong>{{ day.label }}</strong>
+                    <span>{{ day.windows.length ? intervalCountLabel(day.windows.length) : 'В этот день молитвы нет' }}</span>
+                  </div>
+                  <button type="button" @click="addScheduleWindow(day.value)"><span aria-hidden="true">+</span> Добавить время</button>
+                </header>
+
+                <div v-if="day.windows.length" class="weekly-day-editor__windows">
+                  <div v-for="window in day.windows" :key="window.key" class="weekly-window-editor">
+                    <div class="weekly-window-editor__time">
+                      <label><span>Начало</span><input v-model="window.start" type="time" required></label>
+                      <i aria-hidden="true">—</i>
+                      <label><span>Окончание</span><input v-model="window.end" type="time" required></label>
+                    </div>
+                    <label class="weekly-window-editor__label">
+                      <span>Название молитвы <small>необязательно</small></span>
+                      <input v-model="window.label" maxlength="100" placeholder="Например, утренняя">
+                    </label>
+                    <button
+                      class="weekly-window-editor__remove"
+                      type="button"
+                      :aria-label="`Удалить время в ${day.label.toLocaleLowerCase('ru')}`"
+                      title="Удалить интервал"
+                      @click="removeScheduleWindow(window.key)"
+                    >×</button>
+                  </div>
+                </div>
+                <button v-else class="weekly-day-editor__empty" type="button" @click="addScheduleWindow(day.value)">
+                  <span aria-hidden="true">＋</span>
+                  <span><strong>Добавить молитву</strong><small>Выберите время начала и окончания</small></span>
+                </button>
+              </section>
+            </div>
+          </div>
+          <div v-if="scheduleFormError || props.actionError" class="schedule-form__messages">
+            <p v-if="scheduleFormError" class="product-message product-message--error" role="alert">{{ scheduleFormError }}</p>
+            <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          </div>
+          <footer class="schedule-form__footer">
+            <span>{{ scheduleForm.windows.length ? intervalCountLabel(scheduleForm.windows.length) : 'Расписание пока пустое' }}</span>
+            <AppButton variant="secondary" :disabled="props.schedulePending" @click="closeScheduleDialog">Отмена</AppButton>
+            <AppButton
+              type="submit"
+              :disabled="props.schedulePending"
+            >{{ props.schedulePending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+          </footer>
+        </form>
+      </dialog>
+
+      <dialog ref="confirmDialog" class="confirm-dialog" aria-labelledby="confirm-end-title" @close="confirmEndOpen = false">
+        <form method="dialog" @submit.prevent="finishLive">
+          <h2 id="confirm-end-title">Завершить текущий эфир?</h2>
+          <p>Участники потеряют доступ к трансляции. Действие будет записано в журнал сообщества.</p>
+          <div>
+            <AppButton variant="secondary" @click="closeFinishConfirm">Отмена</AppButton>
+            <AppButton variant="danger" type="submit">Завершить эфир</AppButton>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </AppShell>
+</template>

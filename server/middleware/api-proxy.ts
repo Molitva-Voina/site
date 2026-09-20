@@ -1,0 +1,71 @@
+import type { H3Event } from 'h3'
+
+const contentPrefixes = [
+  '/api/v1/legal-documents',
+  '/api/v1/library',
+  '/api/v1/pages',
+  '/api/v1/admin/page-types',
+  '/api/v1/admin/seo-domains',
+  '/api/v1/admin/pages',
+  '/api/v1/admin/page-revisions',
+]
+
+const identityAdminPrefixes = [
+  '/api/v1/admin/users',
+  '/api/v1/admin/account-reviews',
+  '/api/v1/admin/roles',
+  '/api/v1/admin/permissions',
+]
+
+const startsWithAny = (path: string, prefixes: string[]) => prefixes.some(prefix => path.startsWith(prefix))
+
+const isDevelopmentHost = (hostname: string) => hostname === 'localhost'
+  || hostname === '127.0.0.1'
+  || hostname === '::1'
+  || /^10(?:\.\d{1,3}){3}$/.test(hostname)
+  || /^192\.168(?:\.\d{1,3}){2}$/.test(hostname)
+  || /^172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}$/.test(hostname)
+
+const adaptDevelopmentCookies = (event: H3Event) => {
+  if (!import.meta.dev) return
+  const hostname = getRequestURL(event).hostname
+  if (!isDevelopmentHost(hostname)) return
+
+  const header = event.node.res.getHeader('set-cookie')
+  if (!header) return
+  const cookies = Array.isArray(header) ? header : [String(header)]
+  event.node.res.setHeader('set-cookie', cookies.map(cookie => cookie
+    .replace(/;\s*Secure/gi, '')
+    .replace(/;\s*SameSite=None/gi, '; SameSite=Lax')
+    .replace(/;\s*Domain=[^;]+/gi, '')))
+}
+
+export default defineEventHandler(async (event) => {
+  const url = getRequestURL(event)
+  const path = url.pathname
+  if (!path.startsWith('/api/') && !path.startsWith('/v1/')) return
+
+  const config = useRuntimeConfig(event)
+  const shouldProxy = path.startsWith('/api/v1/auth')
+    || path.startsWith('/api/v1/me')
+    || path.startsWith('/v1/groups')
+    || path.startsWith('/v1/feed')
+    || path.startsWith('/v1/posts')
+    || path.startsWith('/api/v1/sessions')
+    || /^\/api\/v1\/assets\/[^/]+\/url$/.test(path)
+    || startsWithAny(path, contentPrefixes)
+    || startsWithAny(path, identityAdminPrefixes)
+    || path.startsWith('/api/v1/assets')
+
+  if (!shouldProxy) return
+
+  const preserveOAuthRedirect = /^\/api\/v1\/auth\/oauth\/(?:vk|yandex)\/(?:start|callback)$/.test(path)
+
+  return proxyRequest(event, `${String(config.apiBase).replace(/\/$/, '')}${path}${url.search}`, {
+    headers: {
+      origin: String(config.proxyOrigin),
+    },
+    ...(preserveOAuthRedirect ? { fetchOptions: { redirect: 'manual' as const } } : {}),
+    onResponse: adaptDevelopmentCookies,
+  })
+})

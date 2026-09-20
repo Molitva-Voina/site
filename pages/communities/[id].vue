@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import type { CommunityDetail } from '~/shared/types/community'
+import {
+  createCommunityPost,
+  getCommunity,
+  getCommunityPosts,
+  getCommunitySchedule,
+  joinCommunity,
+  leaveCommunity,
+  replaceCommunitySchedule,
+} from '~/shared/api/community'
+import {
+  finishPrayerSession,
+  getPrayerSessions,
+} from '~/shared/api/prayer'
+import { uploadCommunityCover, uploadCommunityPostImage } from '~/shared/api/media'
+
+interface WeeklySchedulePayload {
+  timezone: string
+  windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
+}
+
+const route = useRoute()
+const { accessToken, authenticated } = useAuth()
+const id = computed(() => String(route.params.id))
+const actionPending = ref(false)
+const postPending = ref(false)
+const coverPending = ref(false)
+const schedulePending = ref(false)
+const scheduleSaveVersion = ref(0)
+const actionError = ref('')
+
+const details = await useAsyncData(
+  () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
+  async () => {
+    const scheduleRequest = getCommunitySchedule(id.value, accessToken.value)
+      .then(schedule => ({ schedule, scheduleError: '' }))
+      .catch((error: unknown) => ({
+        schedule: { groupId: id.value, timezone: 'Europe/Moscow', windows: [] },
+        scheduleError: error instanceof Error ? error.message : 'Не удалось загрузить недельное расписание',
+      }))
+    const [community, liveSessions, posts, scheduleState] = await Promise.all([
+      getCommunity(id.value, accessToken.value),
+      getPrayerSessions({ communityId: id.value, status: 'live', limit: 20 }, accessToken.value),
+      getCommunityPosts(id.value, accessToken.value),
+      scheduleRequest,
+    ])
+    return { community, sessions: liveSessions, posts, ...scheduleState }
+  },
+  { server: false, watch: [id, accessToken] },
+)
+
+const viewModel = computed<CommunityDetail | null>(() => {
+  if (!details.data.value) return null
+  const { community, sessions, schedule } = details.data.value
+  const live = sessions.find(session => session.status === 'live')
+  return {
+    id: community.id,
+    title: community.name,
+    description: community.description || 'Описание сообщества пока не заполнено.',
+    membersLabel: new Intl.NumberFormat('ru-RU').format(community.memberCount || 0),
+    city: schedule.timezone || community.timezone || 'Часовой пояс не указан',
+    isLive: Boolean(live),
+    coverUrl: community.coverUrl,
+    live: live
+      ? {
+          id: live.id,
+          title: live.name,
+          time: live.startedAt
+            ? `с ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(live.startedAt))}`
+            : 'идёт сейчас',
+          participants: live.guestOnlineCount || 0,
+        }
+      : null,
+    scheduleTimezone: schedule.timezone,
+    scheduleWindows: schedule.windows,
+  }
+})
+
+const isOwner = computed(() => details.data.value?.community.membership?.role === 'OWNER'
+  && details.data.value.community.membership.status === 'ACTIVE')
+const canPost = computed(() => details.data.value?.community.membership?.status === 'ACTIVE')
+const isMember = computed(() => Boolean(details.data.value?.community.membership?.status === 'ACTIVE'))
+const membershipLabel = computed(() => {
+  if (isOwner.value) return 'Вы владелец'
+  if (canPost.value) return 'Вы участник'
+  return 'Открытое сообщество'
+})
+
+const runAction = async (action: () => Promise<unknown>) => {
+  actionPending.value = true
+  actionError.value = ''
+  try {
+    await action()
+    await details.refresh()
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось выполнить действие'
+  }
+  finally {
+    actionPending.value = false
+  }
+}
+
+const join = () => {
+  if (!accessToken.value) return
+  return runAction(() => joinCommunity(accessToken.value!, id.value))
+}
+
+const leave = () => {
+  if (!accessToken.value) return
+  return runAction(() => leaveCommunity(accessToken.value!, id.value))
+}
+
+const finishLive = (sessionId: string) => {
+  if (!accessToken.value) return
+  return runAction(() => finishPrayerSession(accessToken.value!, sessionId))
+}
+
+const publishPost = async (payload: { title: string, body: string, image?: File }) => {
+  if (!accessToken.value) return
+  postPending.value = true
+  actionError.value = ''
+  try {
+    const post = await createCommunityPost(accessToken.value, id.value, {
+      title: payload.title,
+      body: payload.body,
+    })
+    if (payload.image) await uploadCommunityPostImage(accessToken.value, post.id, payload.image)
+    await details.refresh()
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось опубликовать запись'
+  }
+  finally {
+    postPending.value = false
+  }
+}
+
+const uploadCover = async (file: File) => {
+  if (!accessToken.value || !isOwner.value) return
+  coverPending.value = true
+  actionError.value = ''
+  try {
+    await uploadCommunityCover(accessToken.value, id.value, file)
+    await details.refresh()
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось загрузить обложку сообщества'
+  }
+  finally {
+    coverPending.value = false
+  }
+}
+
+const saveSchedule = async (payload: WeeklySchedulePayload) => {
+  if (!accessToken.value || !isOwner.value) return
+  schedulePending.value = true
+  actionError.value = ''
+  try {
+    await replaceCommunitySchedule(accessToken.value, id.value, payload)
+    await details.refresh()
+    scheduleSaveVersion.value += 1
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось сохранить недельное расписание'
+  }
+  finally {
+    schedulePending.value = false
+  }
+}
+
+useSeoMeta({
+  title: () => `${details.data.value?.community.name ?? 'Сообщество'} — Молитва Воина`,
+  description: () => details.data.value?.community.description || undefined,
+})
+</script>
+
+<template>
+  <CommunityView
+    v-if="viewModel"
+    :community="viewModel"
+    :is-owner="isOwner"
+    :can-post="canPost"
+    :is-member="isMember"
+    :authenticated="authenticated"
+    :membership-label="membershipLabel"
+    :posts="details.data.value?.posts || []"
+    :action-pending="actionPending"
+    :post-pending="postPending"
+    :cover-pending="coverPending"
+    :schedule-pending="schedulePending"
+    :schedule-save-version="scheduleSaveVersion"
+    :schedule-load-error="details.data.value?.scheduleError || ''"
+    :action-error="actionError"
+    @join="join"
+    @leave="leave"
+    @finish-live="finishLive"
+    @publish-post="publishPost"
+    @upload-cover="uploadCover"
+    @save-schedule="saveSchedule"
+  />
+  <AppShell v-else title="Сообщество" active="communities" mobile-back-to="/communities">
+    <div v-if="details.pending.value" class="product-state"><span class="product-spinner" /> Загружаем сообщество…</div>
+    <div v-else class="product-state product-state--error">
+      <strong>Не удалось открыть сообщество</strong>
+      <span>{{ details.error.value?.message || 'Сообщество не найдено или временно недоступно.' }}</span>
+      <div class="product-state__actions">
+        <AppButton variant="secondary" to="/communities">К каталогу</AppButton>
+        <AppButton @click="details.refresh">Повторить</AppButton>
+      </div>
+    </div>
+  </AppShell>
+</template>

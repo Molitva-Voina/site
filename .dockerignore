@@ -1,0 +1,12 @@
+.git
+.github
+.idea
+.codebase-memory
+.nuxt
+.output
+.pnpm-store
+node_modules
+*.log
+tz*.md
+frontend_acceptance.md
+email_templates_seed.sql

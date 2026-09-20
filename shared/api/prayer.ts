@@ -1,0 +1,166 @@
+import { apiRequest, authHeaders } from './client'
+import type { PrayerSessionDto } from './types'
+
+export interface CreatePrayerSessionPayload {
+  communityId: string
+  name: string
+  description?: string
+  visibility: 'public'
+  format: 'regular'
+  urgency: 'normal'
+  clientRequestKey: string
+}
+
+const withPrayerCover = async (session: PrayerSessionDto, accessToken?: string | null): Promise<PrayerSessionDto> => {
+  if (!session.coverAssetId || session.coverUrl) return session
+  try {
+    const response = await apiRequest<{ url: string }>(`/api/v1/assets/${session.coverAssetId}/url`, {
+      headers: authHeaders(accessToken || null),
+    })
+    return { ...session, coverUrl: response.data.url }
+  }
+  catch {
+    return { ...session, coverUrl: null }
+  }
+}
+
+const withPrayerCovers = (sessions: PrayerSessionDto[], accessToken?: string | null) =>
+  Promise.all(sessions.map(session => withPrayerCover(session, accessToken)))
+
+export const getPrayerSessions = async (query: {
+  limit?: number
+  status?: 'live' | 'scheduled' | 'live,scheduled'
+  communityId?: string
+  q?: string
+  cursor?: string
+  from?: string
+  to?: string
+} = {}, accessToken?: string | null) => {
+  const response = await apiRequest<PrayerSessionDto[]>('/api/v1/sessions', {
+    query,
+    headers: authHeaders(accessToken || null),
+  })
+  return withPrayerCovers(response.data, accessToken)
+}
+
+export const getAllPrayerSessions = async (query: {
+  status?: 'live' | 'scheduled' | 'live,scheduled'
+  communityId?: string
+  q?: string
+  from?: string
+  to?: string
+} = {}, accessToken?: string | null) => {
+  const sessions: PrayerSessionDto[] = []
+  let cursor: string | undefined
+
+  do {
+    const response = await apiRequest<PrayerSessionDto[]>('/api/v1/sessions', {
+      query: { ...query, limit: 100, ...(cursor ? { cursor } : {}) },
+      headers: authHeaders(accessToken || null),
+    })
+    sessions.push(...response.data)
+    cursor = response.meta?.nextCursor || undefined
+  } while (cursor)
+
+  return withPrayerCovers(sessions, accessToken)
+}
+
+export const getMyPrayerSessions = async (accessToken: string, limit = 50) => {
+  const response = await apiRequest<PrayerSessionDto[]>('/api/v1/sessions/mine', {
+    query: { limit },
+    headers: authHeaders(accessToken),
+  })
+  return withPrayerCovers(response.data, accessToken)
+}
+
+export const getPrayerSession = async (id: string, accessToken?: string | null) => {
+  const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}`, {
+    headers: authHeaders(accessToken || null),
+  })
+  return withPrayerCover(response.data, accessToken)
+}
+
+export const createPrayerSession = async (accessToken: string, payload: CreatePrayerSessionPayload) => {
+  const response = await apiRequest<PrayerSessionDto>('/api/v1/sessions', {
+    method: 'POST',
+    headers: {
+      ...authHeaders(accessToken),
+      'idempotency-key': payload.clientRequestKey,
+    },
+    body: payload,
+  })
+  return response.data
+}
+
+export const updatePrayerSession = async (
+  accessToken: string,
+  id: string,
+  payload: {
+    expectedRevision: number
+    name: string
+    description?: string
+    plannedAt: string
+    plannedEndAt: string
+  },
+) => {
+  const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const schedulePrayerSession = async (
+  accessToken: string,
+  id: string,
+  payload: { expectedRevision: number, plannedAt: string, plannedEndAt: string },
+) => {
+  const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}/schedule`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const startPrayerSession = async (accessToken: string, id: string, expectedRevision: number) => {
+  const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}/start`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { expectedRevision },
+  })
+  return response.data
+}
+
+export const finishPrayerSession = async (accessToken: string, id: string, reason = 'Завершено ведущим') => {
+  const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}/finish`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { reason },
+  })
+  return response.data
+}
+
+export const setPrayerSessionInterest = async (accessToken: string, id: string, interested: boolean) => {
+  const response = await apiRequest<{ interestCount: number, interested: boolean }>(`/api/v1/sessions/${id}/interest`, {
+    method: interested ? 'PUT' : 'DELETE',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const joinPrayerSession = async (accessToken: string, id: string) => {
+  const response = await apiRequest(`/api/v1/sessions/${id}/join`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const leavePrayerSession = async (accessToken: string, id: string) => {
+  await apiRequest(`/api/v1/sessions/${id}/leave`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+}

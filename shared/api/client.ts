@@ -1,0 +1,87 @@
+import { $fetch, type FetchOptions } from 'ofetch'
+import { ApiError, type ApiEnvelope, type ApiErrorBody } from './types'
+
+const apiBase = () => {
+  const config = useRuntimeConfig()
+  return import.meta.server ? config.apiBase : config.public.apiBase
+}
+
+type AuthRecovery = () => Promise<string | null>
+
+let authRecovery: AuthRecovery | null = null
+let authRecoveryPromise: Promise<string | null> | null = null
+
+export const configureAuthRecovery = (recovery: AuthRecovery) => {
+  authRecovery = recovery
+}
+
+const recoverAccessToken = async () => {
+  if (!authRecovery) return null
+  authRecoveryPromise ??= authRecovery().finally(() => {
+    authRecoveryPromise = null
+  })
+  return await authRecoveryPromise
+}
+
+const normalizeApiError = (error: unknown) => {
+  if (error instanceof ApiError) return error
+
+  const value = error as {
+    status?: number
+    statusCode?: number
+    data?: ApiErrorBody
+    response?: { status?: number, _data?: ApiErrorBody }
+    message?: string
+  }
+  const body = value.data ?? value.response?._data
+  const h3Body = body as ApiErrorBody & { message?: string, data?: ApiErrorBody }
+  const apiError = typeof h3Body?.error === 'object' ? h3Body.error : h3Body?.data?.error
+  const status = value.statusCode ?? value.status ?? value.response?.status ?? 0
+  return new ApiError({
+    status,
+    code: apiError?.code ?? (status ? `HTTP_${status}` : 'NETWORK_ERROR'),
+    message: apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером'),
+    details: apiError?.details ?? [],
+    requestId: apiError?.requestId,
+  })
+}
+
+export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> = {}) => {
+  const headers = new Headers(options.headers)
+  if (!headers.has('accept')) headers.set('accept', 'application/json')
+  const request = () => $fetch<ApiEnvelope<T>>(path, {
+    baseURL: apiBase() || undefined,
+    credentials: 'include',
+    retry: 0,
+    timeout: 12_000,
+    ...options,
+    headers,
+  })
+
+  try {
+    return await request()
+  }
+  catch (error) {
+    const normalized = normalizeApiError(error)
+    const mayRecover = normalized.status === 401
+      && headers.has('authorization')
+      && path !== '/api/v1/auth/refresh'
+
+    if (!mayRecover) throw normalized
+
+    const token = await recoverAccessToken()
+    if (!token) throw normalized
+    headers.set('authorization', `Bearer ${token}`)
+
+    try {
+      return await request()
+    }
+    catch (retryError) {
+      throw normalizeApiError(retryError)
+    }
+  }
+}
+
+export const authHeaders = (token: string | null): Record<string, string> => token
+  ? { authorization: `Bearer ${token}` }
+  : {}

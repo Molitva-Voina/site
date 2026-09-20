@@ -1,0 +1,6 @@
+services:
+  frontend:
+    environment:
+      NUXT_API_BASE: ${NUXT_API_BASE:-https://api.molitvavoina.ru}
+      NUXT_API_PROXY_ORIGIN: ${NUXT_API_PROXY_ORIGIN:-https://molitvavoina.ru}
+      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-}

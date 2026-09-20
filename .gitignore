@@ -1,0 +1,15 @@
+node_modules/
+.pnpm-store/
+.nuxt/
+.output/
+dist/
+.idea/
+.codebase-memory/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+Thumbs.db
