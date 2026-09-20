@@ -11,6 +11,7 @@ import {
   leaveCommunity,
   replaceCommunitySchedule,
   setCommunityMemberPublishing,
+  updateCommunity,
 } from '~/shared/api/community'
 import {
   finishPrayerSession,
@@ -36,6 +37,8 @@ const actionError = ref('')
 const communityMembers = ref<CommunityMemberDto[]>([])
 const membersPending = ref(false)
 const publishingMemberPendingId = ref('')
+const communityPending = ref(false)
+const communitySaveVersion = ref(0)
 
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -64,7 +67,7 @@ const viewModel = computed<CommunityDetail | null>(() => {
   return {
     id: community.id,
     title: community.name,
-    description: community.description || 'Описание сообщества пока не заполнено.',
+    description: community.description || '',
     membersLabel: new Intl.NumberFormat('ru-RU').format(community.memberCount || 0),
     city: schedule.timezone || community.timezone || 'Часовой пояс не указан',
     isLive: Boolean(live),
@@ -202,6 +205,26 @@ const uploadCover = async (file: File) => {
   }
 }
 
+const saveCommunity = async (payload: { name: string, description: string }) => {
+  if (!accessToken.value || !isOwner.value) return
+  communityPending.value = true
+  actionError.value = ''
+  try {
+    await updateCommunity(accessToken.value, id.value, {
+      name: payload.name,
+      description: payload.description || null,
+    })
+    await details.refresh()
+    communitySaveVersion.value += 1
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось сохранить сообщество'
+  }
+  finally {
+    communityPending.value = false
+  }
+}
+
 const saveSchedule = async (payload: WeeklySchedulePayload) => {
   if (!accessToken.value || !isOwner.value) return
   schedulePending.value = true
@@ -242,6 +265,8 @@ useSeoMeta({
     :post-pending="postPending"
     :post-save-version="postSaveVersion"
     :cover-pending="coverPending"
+    :community-pending="communityPending"
+    :community-save-version="communitySaveVersion"
     :schedule-pending="schedulePending"
     :schedule-save-version="scheduleSaveVersion"
     :schedule-load-error="details.data.value?.scheduleError || ''"
@@ -251,6 +276,7 @@ useSeoMeta({
     @finish-live="finishLive"
     @publish-post="publishPost"
     @upload-cover="uploadCover"
+    @save-community="saveCommunity"
     @save-schedule="saveSchedule"
     @change-publishing-permission="changePublishingPermission"
   />

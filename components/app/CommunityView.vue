@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
   postPending?: boolean
   postSaveVersion?: number
   coverPending?: boolean
+  communityPending?: boolean
+  communitySaveVersion?: number
   actionError?: string
   schedulePending?: boolean
   scheduleSaveVersion?: number
@@ -40,6 +42,8 @@ const props = withDefaults(defineProps<{
   postPending: false,
   postSaveVersion: 0,
   coverPending: false,
+  communityPending: false,
+  communitySaveVersion: 0,
   actionError: '',
   schedulePending: false,
   scheduleSaveVersion: 0,
@@ -52,6 +56,7 @@ const emit = defineEmits<{
   finishLive: [sessionId: string]
   publishPost: [payload: { title: string, body: string, image?: File }]
   uploadCover: [file: File]
+  saveCommunity: [payload: { name: string, description: string }]
   saveSchedule: [payload: WeeklySchedulePayload]
   changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
 }>()
@@ -61,12 +66,14 @@ const confirmDialog = ref<HTMLDialogElement | null>(null)
 const scheduleDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
 const publishingDialog = ref<HTMLDialogElement | null>(null)
+const communityDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
 const scheduleForm = reactive<{
   timezone: string
   windows: Array<{ key: string, weekday: number, start: string, end: string, label: string }>
 }>({ timezone: 'Europe/Moscow', windows: [] })
 const postForm = reactive({ title: '', body: '' })
+const communityForm = reactive({ name: '', description: '' })
 const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
 let scheduleWindowSequence = 0
@@ -155,6 +162,25 @@ const openScheduleEditor = () => {
   scheduleFormError.value = ''
   scheduleDialog.value?.showModal()
 }
+
+const openCommunityEditor = () => {
+  if (!props.isOwner) return
+  communityForm.name = props.community.title
+  communityForm.description = props.community.description
+  communityDialog.value?.showModal()
+}
+
+const closeCommunityEditor = () => {
+  if (!props.communityPending) communityDialog.value?.close()
+}
+
+const submitCommunity = () => {
+  const name = communityForm.name.trim()
+  if (!props.isOwner || props.communityPending || !name) return
+  emit('saveCommunity', { name, description: communityForm.description.trim() })
+}
+
+watch(() => props.communitySaveVersion, () => communityDialog.value?.close())
 
 const removeScheduleWindow = (key: string) => {
   scheduleForm.windows = scheduleForm.windows.filter(window => window.key !== key)
@@ -287,21 +313,48 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </div>
         <label v-if="props.isOwner" class="community-cover__action" :class="{ 'community-cover__action--pending': props.coverPending }">
           <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.coverPending" @change="setCoverImage">
-          {{ props.coverPending ? 'Загружаем…' : props.community.coverUrl ? 'Заменить обложку' : 'Добавить обложку' }}
+          {{ props.coverPending ? 'Загружаем…' : props.community.coverUrl ? 'Изменить фото' : 'Добавить фото' }}
         </label>
       </section>
       <header class="community-profile">
         <p class="community-breadcrumbs"><NuxtLink to="/communities">Сообщества</NuxtLink> / {{ props.community.title }}</p>
         <h2>{{ props.community.title }}</h2>
-        <p>{{ props.community.description }}</p>
+        <p>{{ props.community.description || 'Описание сообщества пока не заполнено.' }}</p>
         <strong>{{ props.community.membersLabel }} участников · {{ props.community.city }} · {{ props.membershipLabel }}</strong>
         <div class="community-profile__actions">
+          <AppButton v-if="props.isOwner" variant="secondary" @click="openCommunityEditor">Изменить сообщество</AppButton>
           <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
           <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Отписаться</AppButton>
         </div>
         <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
       </header>
+
+      <dialog v-if="props.isOwner" ref="communityDialog" class="product-dialog" aria-labelledby="community-dialog-title">
+        <form class="product-form" @submit.prevent="submitCommunity">
+          <header>
+            <div>
+              <p>настройки сообщества</p>
+              <h2 id="community-dialog-title">Название и описание</h2>
+            </div>
+            <button type="button" aria-label="Закрыть" :disabled="props.communityPending" @click="closeCommunityEditor">×</button>
+          </header>
+          <label for="community-name">
+            <span>Название</span>
+            <input id="community-name" v-model="communityForm.name" required maxlength="100" autofocus>
+          </label>
+          <label for="community-description">
+            <span>Описание</span>
+            <textarea id="community-description" v-model="communityForm.description" maxlength="5000" rows="7" placeholder="Расскажите о сообществе" />
+          </label>
+          <p class="product-message">Фото сообщества можно изменить кнопкой на обложке.</p>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <footer>
+            <AppButton variant="secondary" :disabled="props.communityPending" @click="closeCommunityEditor">Отмена</AppButton>
+            <AppButton type="submit" :disabled="props.communityPending || !communityForm.name.trim()">{{ props.communityPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+          </footer>
+        </form>
+      </dialog>
 
       <section v-if="props.community.live" class="community-live" aria-labelledby="live-title">
         <span class="status-badge"><i /> Идёт сейчас</span>

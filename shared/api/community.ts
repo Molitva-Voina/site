@@ -110,6 +110,19 @@ export const createCommunity = async (accessToken: string, payload: CreateCommun
   return response.data
 }
 
+export const updateCommunity = async (
+  accessToken: string,
+  id: string,
+  payload: { name: string, description: string | null },
+) => {
+  const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
 export const joinCommunity = async (accessToken: string, id: string) => {
   const response = await apiRequest(`/v1/groups/${id}/join`, {
     method: 'POST',
