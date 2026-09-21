@@ -112,6 +112,13 @@ const descendantIds = (categoryId: string) => {
   return result
 }
 
+const nextCategorySortOrder = (parentId: string) => Math.max(
+  -10,
+  ...(byParent.value.get(parentId) || []).map(category => category.sortOrder),
+) + 10
+
+const nextPrayerSortOrder = () => Math.max(-10, ...prayers.value.map(prayer => prayer.sortOrder)) + 10
+
 const availableParents = computed(() => {
   if (categoryMode.value !== 'edit' || !categoryForm.id) return allTreeRows.value
   const forbidden = descendantIds(categoryForm.id)
@@ -138,6 +145,10 @@ const slugify = (value: string) => value.toLocaleLowerCase('ru')
 
 watch(() => categoryForm.name, (name) => {
   if (categoryMode.value === 'create' && !slugEdited.value) categoryForm.slug = slugify(name)
+})
+
+watch(() => categoryForm.parentId, (parentId) => {
+  if (categoryMode.value === 'create') categoryForm.sortOrder = nextCategorySortOrder(parentId)
 })
 
 const showMessage = (message: string, error = false) => {
@@ -196,7 +207,7 @@ const toggleExpanded = (categoryId: string) => {
 }
 
 const resetCategoryForm = (parentId = '') => Object.assign(categoryForm, {
-  id: '', parentId, name: '', slug: '', description: '', sortOrder: 0, expectedUpdatedAt: '',
+  id: '', parentId, name: '', slug: '', description: '', sortOrder: nextCategorySortOrder(parentId), expectedUpdatedAt: '',
 })
 
 const openCreateCategory = (parentId = '') => {
@@ -268,7 +279,7 @@ const removeCategory = async (category: AdminPrayerCategoryDto) => {
 }
 
 const resetPrayerForm = (categoryId: string) => Object.assign(prayerForm, {
-  id: '', categoryId, name: '', body: '', sortOrder: 0, expectedUpdatedAt: '',
+  id: '', categoryId, name: '', body: '', sortOrder: nextPrayerSortOrder(), expectedUpdatedAt: '',
 })
 
 const openCreatePrayer = () => {
@@ -370,7 +381,7 @@ const reject = async (
   <section class="prayer-admin" aria-labelledby="prayer-admin-title">
     <header class="prayer-admin__header">
       <div><p>структура молитвослова</p><h3 id="prayer-admin-title">Категории и молитвы</h3></div>
-      <AppButton @click="openCreateCategory()">Добавить категорию</AppButton>
+      <AppButton @click="openCreateCategory()">Добавить основную категорию</AppButton>
     </header>
     <p class="prayer-admin__intro">Создавайте ветви любой глубины. Молитву можно добавить в любую выбранную категорию.</p>
     <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
@@ -429,9 +440,9 @@ const reject = async (
             </AppButton>
             <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayer-categories', selectedCategory)">Отклонить</AppButton>
             <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</AppButton>
-            <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">В архив</AppButton>
+            <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</AppButton>
             <AppButton v-if="selectedCategory.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</AppButton>
-            <button v-if="selectedCategory.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">Удалить</button>
+            <button v-if="selectedCategory.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию' : 'Удалить основную категорию' }}</button>
           </div>
 
           <div v-if="prayersPending" class="product-state"><span class="product-spinner" /> Загружаем молитвы…</div>
@@ -466,7 +477,6 @@ const reject = async (
         <label><span>Название</span><input v-model="categoryForm.name" required maxlength="150" placeholder="Например, Утренние молитвы"></label>
         <label><span>Адрес в ссылке</span><input v-model="categoryForm.slug" required maxlength="160" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="utrennie-molitvy" @input="slugEdited = true"></label>
         <label><span>Описание</span><textarea v-model="categoryForm.description" rows="3" maxlength="5000" /></label>
-        <label><span>Порядок внутри ветки</span><input v-model.number="categoryForm.sortOrder" type="number" min="0" max="1000000"></label>
         <footer><AppButton type="button" variant="secondary" @click="categoryDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !categoryForm.name.trim() || !categoryForm.slug.trim()">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
@@ -477,7 +487,6 @@ const reject = async (
         <label><span>Категория</span><select v-model="prayerForm.categoryId" required><option v-for="row in allTreeRows" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
         <label><span>Текст молитвы</span><textarea v-model="prayerForm.body" required rows="12" maxlength="100000" /></label>
-        <label><span>Порядок внутри категории</span><input v-model.number="prayerForm.sortOrder" type="number" min="0" max="1000000"></label>
         <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerForm.body.trim()">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
