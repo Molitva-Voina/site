@@ -239,7 +239,11 @@ const initialize = async () => {
   ])
 }
 
-watch(accessToken, initialize, { immediate: true })
+watch(
+  [accessToken, canAccessModeration, canReadUsers, canReviewAccounts, canManageRoles, canManagePrayerCatalog],
+  initialize,
+  { immediate: true },
+)
 
 useSeoMeta({ title: 'Администрирование — Молитва Воина' })
 </script>
