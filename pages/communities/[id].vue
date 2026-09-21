@@ -11,6 +11,7 @@ import {
   joinCommunity,
   leaveCommunity,
   replaceCommunitySchedule,
+  setCommunityMemberPrayerPermission,
   setCommunityMemberPublishing,
   setCommunityPostCommentsHidden,
   updateCommunity,
@@ -39,6 +40,7 @@ const actionError = ref('')
 const communityMembers = ref<CommunityMemberDto[]>([])
 const membersPending = ref(false)
 const publishingMemberPendingId = ref('')
+const prayerMemberPendingId = ref('')
 const communityPending = ref(false)
 const communitySaveVersion = ref(0)
 const deletingPostId = ref('')
@@ -103,9 +105,16 @@ const canPost = computed(() => {
   const membership = details.data.value?.community.membership
   return membership?.status === 'ACTIVE' && (membership.role === 'OWNER' || membership.canPublish === true)
 })
+const canCreatePrayer = computed(() => {
+  const membership = details.data.value?.community.membership
+  return membership?.status === 'ACTIVE'
+    && (membership.role === 'OWNER' || membership.canCreatePrayer === true)
+})
 const isMember = computed(() => Boolean(details.data.value?.community.membership?.status === 'ACTIVE'))
 const membershipLabel = computed(() => {
   if (isOwner.value) return 'Вы владелец'
+  if (canCreatePrayer.value && canPost.value) return 'Вам разрешены публикации и проведение молитв'
+  if (canCreatePrayer.value) return 'Вам разрешено проводить молитвы'
   if (canPost.value) return 'Вам разрешены публикации'
   if (isMember.value) return 'Вы участник'
   return 'Открытое сообщество'
@@ -153,6 +162,23 @@ const changePublishingPermission = async (payload: { userId: string, canPublish:
   }
   finally {
     publishingMemberPendingId.value = ''
+  }
+}
+
+const changePrayerPermission = async (payload: { userId: string, canCreatePrayer: boolean }) => {
+  if (!accessToken.value || !isOwner.value) return
+  prayerMemberPendingId.value = payload.userId
+  actionError.value = ''
+  try {
+    await setCommunityMemberPrayerPermission(accessToken.value, id.value, payload.userId, payload.canCreatePrayer)
+    const member = communityMembers.value.find(item => item.user.id === payload.userId)
+    if (member) member.canCreatePrayer = payload.canCreatePrayer
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить право проведения молитв'
+  }
+  finally {
+    prayerMemberPendingId.value = ''
   }
 }
 
@@ -312,6 +338,7 @@ useSeoMeta({
     :community="viewModel"
     :is-owner="isOwner"
     :can-post="canPost"
+    :can-create-prayer="canCreatePrayer"
     :is-member="isMember"
     :authenticated="authenticated"
     :membership-label="membershipLabel"
@@ -319,6 +346,7 @@ useSeoMeta({
     :members="communityMembers"
     :members-pending="membersPending"
     :publishing-member-pending-id="publishingMemberPendingId"
+    :prayer-member-pending-id="prayerMemberPendingId"
     :action-pending="actionPending"
     :post-pending="postPending"
     :post-save-version="postSaveVersion"
@@ -346,6 +374,7 @@ useSeoMeta({
     @save-community="saveCommunity"
     @save-schedule="saveSchedule"
     @change-publishing-permission="changePublishingPermission"
+    @change-prayer-permission="changePrayerPermission"
   />
   <AppShell v-else title="Сообщество" active="communities" mobile-back-to="/communities">
     <div v-if="details.pending.value" class="product-state"><span class="product-spinner" /> Загружаем сообщество…</div>

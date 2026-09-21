@@ -62,6 +62,7 @@ export interface CommunityDto {
     role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
     status: 'ACTIVE' | string
     canPublish: boolean
+    canCreatePrayer: boolean
   } | null
 }
 
@@ -69,6 +70,25 @@ export interface CommunityMemberDto {
   user: { id: string, displayName: string, avatarUrl: string | null }
   role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
   canPublish: boolean
+  canCreatePrayer: boolean
+}
+
+export interface PrayerSessionMemberDto {
+  userId: string
+  role: 'host' | 'moderator' | 'member' | string
+  voiceRole: 'speaker' | 'listener' | string
+  status: 'active' | 'invited' | 'left' | 'banned' | string
+  online: boolean
+  joinedAt: string | null
+  profile?: { id?: string, displayName?: string, avatarUrl?: string | null } | null
+}
+
+export interface PrayerSpeakerRequestDto {
+  id: string
+  sessionId: string
+  userId: string
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | string
+  createdAt?: string
 }
 
 export interface CommunityPostDto {

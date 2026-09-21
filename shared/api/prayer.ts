@@ -1,5 +1,5 @@
 import { apiRequest, authHeaders } from './client'
-import type { PrayerSessionDto } from './types'
+import type { PrayerSessionDto, PrayerSessionMemberDto, PrayerSpeakerRequestDto } from './types'
 
 export interface CreatePrayerSessionPayload {
   communityId: string
@@ -8,6 +8,7 @@ export interface CreatePrayerSessionPayload {
   visibility: 'public'
   format: 'regular'
   urgency: 'normal'
+  startImmediately?: boolean
   clientRequestKey: string
 }
 
@@ -163,4 +164,45 @@ export const leavePrayerSession = async (accessToken: string, id: string) => {
     method: 'POST',
     headers: authHeaders(accessToken),
   })
+}
+
+export const getPrayerSessionMembers = async (accessToken: string, id: string) => {
+  const response = await apiRequest<PrayerSessionMemberDto[]>(`/api/v1/sessions/${id}/members`, {
+    query: { limit: 100, status: 'active' },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const setPrayerMemberVoiceRole = async (
+  accessToken: string,
+  sessionId: string,
+  userId: string,
+  voiceRole: 'speaker' | 'listener',
+) => {
+  const response = await apiRequest<PrayerSessionMemberDto>(
+    `/api/v1/moderation/sessions/${sessionId}/members/${userId}/voice-role`,
+    {
+      method: 'PUT',
+      headers: authHeaders(accessToken),
+      body: { voiceRole, reason: 'Изменено ведущим молитвы' },
+    },
+  )
+  return response.data
+}
+
+export const requestPrayerSpeakerAccess = async (accessToken: string, sessionId: string) => {
+  const response = await apiRequest<PrayerSpeakerRequestDto>(`/api/v1/sessions/${sessionId}/speaker-requests`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const getMyPrayerSpeakerRequests = async (accessToken: string, sessionId: string) => {
+  const response = await apiRequest<PrayerSpeakerRequestDto[]>(
+    `/api/v1/sessions/${sessionId}/speaker-requests/mine`,
+    { headers: authHeaders(accessToken) },
+  )
+  return response.data
 }

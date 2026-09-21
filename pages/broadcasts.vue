@@ -5,7 +5,8 @@ import type { CommunityDto, PrayerSessionDto } from '~/shared/api/types'
 import { uploadPrayerCover } from '~/shared/api/media'
 
 const { accessToken, authenticated } = useAuth()
-const { canCreateBroadcasts } = useProductAccess()
+const route = useRoute()
+const router = useRouter()
 const filter = ref<'all' | 'live' | 'scheduled'>('all')
 const search = ref('')
 const ownedCommunities = ref<CommunityDto[]>([])
@@ -19,6 +20,8 @@ const createdSession = ref<PrayerSessionDto | null>(null)
 const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
+const createMode = ref<'now' | 'schedule'>('now')
+const deepLinkHandled = ref(false)
 const createForm = reactive({ communityId: '', name: '', description: '' })
 
 const sessions = await useAsyncData('broadcasts-catalog', () => getPrayerSessions({ limit: 50, status: 'live,scheduled' }), {
@@ -27,7 +30,7 @@ const sessions = await useAsyncData('broadcasts-catalog', () => getPrayerSession
 })
 
 const loadOwnedCommunities = async () => {
-  if (!accessToken.value || !canCreateBroadcasts.value) {
+  if (!accessToken.value) {
     ownedCommunities.value = []
     return
   }
@@ -38,7 +41,8 @@ const loadOwnedCommunities = async () => {
       getMyCommunities(accessToken.value),
       getMyPrayerSessions(accessToken.value),
     ])
-    ownedCommunities.value = memberships.filter(item => item.membership?.role === 'OWNER' && item.membership.status === 'ACTIVE')
+    ownedCommunities.value = memberships.filter(item => item.membership?.status === 'ACTIVE'
+      && (item.membership.role === 'OWNER' || item.membership.canCreatePrayer === true))
     managedSessions.value = mine
     if (!createForm.communityId && ownedCommunities.value[0]) createForm.communityId = ownedCommunities.value[0].id
   }
@@ -52,7 +56,25 @@ const loadOwnedCommunities = async () => {
   }
 }
 
-watch([accessToken, canCreateBroadcasts], loadOwnedCommunities, { immediate: true })
+watch(accessToken, loadOwnedCommunities, { immediate: true })
+
+watch([ownedCommunities, ownersPending], async () => {
+  if (deepLinkHandled.value || ownersPending.value || route.query.create !== '1') return
+  const requestedCommunityId = typeof route.query.community === 'string' ? route.query.community : ''
+  const community = ownedCommunities.value.find(item => item.id === requestedCommunityId) ?? ownedCommunities.value[0]
+  deepLinkHandled.value = true
+  if (community) {
+    createForm.communityId = community.id
+    createMode.value = route.query.mode === 'schedule' ? 'schedule' : 'now'
+    await nextTick()
+    openCreate()
+  }
+  const query = { ...route.query }
+  delete query.create
+  delete query.mode
+  delete query.community
+  void router.replace({ query })
+}, { immediate: true })
 
 const visibleSessions = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('ru')
@@ -93,7 +115,8 @@ const clientRequestKey = () => {
 }
 
 const submitCreate = async () => {
-  if (!accessToken.value || !canCreateBroadcasts.value || !createForm.communityId) return
+  if (!accessToken.value || !createForm.communityId
+    || !ownedCommunities.value.some(item => item.id === createForm.communityId)) return
   createPending.value = true
   createError.value = ''
   createNotice.value = ''
@@ -105,6 +128,7 @@ const submitCreate = async () => {
       visibility: 'public',
       format: 'regular',
       urgency: 'normal',
+      startImmediately: createMode.value === 'now',
       clientRequestKey: clientRequestKey(),
     })
     let coverWarning = ''
@@ -128,7 +152,12 @@ const submitCreate = async () => {
     createForm.description = ''
     clearCreateCover()
     closeCreate()
-    createNotice.value = coverWarning ? `Черновик создан, но обложка не сохранилась: ${coverWarning}` : ''
+    if (createMode.value === 'now') {
+      await navigateTo(`/sessions/${created.id}`)
+    }
+    else {
+      createNotice.value = coverWarning ? `Черновик создан, но обложка не сохранилась: ${coverWarning}` : ''
+    }
   }
   catch (error) {
     createError.value = error instanceof Error ? error.message : 'Не удалось создать трансляцию'
@@ -167,12 +196,11 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           <h2 id="broadcasts-title">Прямые эфиры и расписание</h2>
           <span>Подключайтесь к действующим молитвам или сохраните предстоящее событие в своём расписании.</span>
         </div>
-        <AppButton v-if="canCreateBroadcasts && ownedCommunities.length" @click="openCreate">Создать трансляцию</AppButton>
-        <span v-else-if="canCreateBroadcasts && ownersPending" class="product-access-note">Проверяем ваши сообщества…</span>
-        <button v-else-if="canCreateBroadcasts && ownersError" class="product-access-link" type="button" @click="loadOwnedCommunities">{{ ownersError }} — повторить</button>
-        <span v-else-if="canCreateBroadcasts" class="product-access-note">Для эфира сначала нужно стать владельцем сообщества.</span>
+        <AppButton v-if="ownedCommunities.length" @click="openCreate">Создать трансляцию</AppButton>
+        <span v-else-if="authenticated && ownersPending" class="product-access-note">Проверяем ваши сообщества…</span>
+        <button v-else-if="authenticated && ownersError" class="product-access-link" type="button" @click="loadOwnedCommunities">{{ ownersError }} — повторить</button>
         <NuxtLink v-else-if="!authenticated" class="product-access-link" to="/login">Войдите, чтобы управлять эфирами</NuxtLink>
-        <span v-else class="product-access-note">У аккаунта нет права создавать эфиры.</span>
+        <span v-else class="product-access-note">Владелец сообщества может выдать вам право проводить молитвы.</span>
       </header>
 
       <p v-if="createdSession" class="product-message product-message--success" role="status">
@@ -238,6 +266,11 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           <span>Сообщество</span>
           <CommunitySelect v-model="createForm.communityId" :communities="ownedCommunities" />
         </div>
+        <fieldset class="product-form__field broadcast-create-mode">
+          <legend>Когда начать</legend>
+          <label><input v-model="createMode" type="radio" value="now"> Начать сразу</label>
+          <label><input v-model="createMode" type="radio" value="schedule"> Запланировать</label>
+        </fieldset>
         <label>
           <span>Название молитвы</span>
           <input v-model="createForm.name" required maxlength="150" autofocus placeholder="Молитва о мире и укреплении веры">
@@ -258,11 +291,11 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           </label>
           <small>Если фотографии нет, будет показан православный крест.</small>
         </div>
-        <p class="product-form__hint">Сначала будет создан черновик. Запустить эфир можно после заполнения молитвы и расписания.</p>
+        <p class="product-form__hint">{{ createMode === 'now' ? 'Медиакомната будет подготовлена сразу, и эфир начнётся автоматически.' : 'После создания укажите дату начала и окончания. В назначенное время эфир запустится автоматически.' }}</p>
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
           <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId">{{ createPending ? 'Создаём…' : 'Создать черновик' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Создать и запланировать' }}</AppButton>
         </footer>
       </form>
     </dialog>

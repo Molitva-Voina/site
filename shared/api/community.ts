@@ -177,6 +177,23 @@ export const setCommunityMemberPublishing = async (
   return response.data
 }
 
+export const setCommunityMemberPrayerPermission = async (
+  accessToken: string,
+  groupId: string,
+  userId: string,
+  canCreatePrayer: boolean,
+) => {
+  const response = await apiRequest<{ canCreatePrayer: boolean }>(
+    `/v1/groups/${groupId}/members/${userId}/prayer-permission`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: { canCreatePrayer },
+    },
+  )
+  return response.data
+}
+
 export const getCommunityPosts = async (id: string, accessToken?: string | null, limit = 30) => {
   const response = await apiRequest<CommunityPostDto[]>(`/v1/groups/${id}/posts`, {
     query: { limit },

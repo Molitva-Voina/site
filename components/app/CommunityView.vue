@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   community: CommunityDetail
   isOwner?: boolean
   canPost?: boolean
+  canCreatePrayer?: boolean
   isMember?: boolean
   authenticated?: boolean
   membershipLabel?: string
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
   members?: CommunityMemberDto[]
   membersPending?: boolean
   publishingMemberPendingId?: string
+  prayerMemberPendingId?: string
   actionPending?: boolean
   postPending?: boolean
   postSaveVersion?: number
@@ -38,6 +40,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   isOwner: false,
   canPost: false,
+  canCreatePrayer: false,
   isMember: false,
   authenticated: false,
   membershipLabel: 'Открытое сообщество',
@@ -45,6 +48,7 @@ const props = withDefaults(defineProps<{
   members: () => [],
   membersPending: false,
   publishingMemberPendingId: '',
+  prayerMemberPendingId: '',
   actionPending: false,
   postPending: false,
   postSaveVersion: 0,
@@ -75,6 +79,7 @@ const emit = defineEmits<{
   saveCommunity: [payload: { name: string, description: string }]
   saveSchedule: [payload: WeeklySchedulePayload]
   changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
+  changePrayerPermission: [payload: { userId: string, canCreatePrayer: boolean }]
 }>()
 
 const confirmEndOpen = ref(false)
@@ -277,7 +282,7 @@ const openPublishingEditor = () => {
 }
 
 const closePublishingEditor = () => {
-  if (!props.publishingMemberPendingId) publishingDialog.value?.close()
+  if (!props.publishingMemberPendingId && !props.prayerMemberPendingId) publishingDialog.value?.close()
 }
 
 const publishPost = () => {
@@ -425,6 +430,10 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
       <section v-else class="community-no-live" aria-labelledby="no-live-title">
         <h2 id="no-live-title">Сейчас нет действующей молитвы</h2>
         <p>{{ props.community.scheduleWindows.length ? 'Регулярные часы молитвы указаны в недельном расписании ниже.' : 'Владелец сообщества пока не указал регулярные часы молитвы.' }}</p>
+        <AppButton
+          v-if="props.canCreatePrayer"
+          :to="`/broadcasts?community=${props.community.id}&create=1&mode=now`"
+        >Начать молитву</AppButton>
       </section>
 
       <section class="community-schedule" aria-labelledby="schedule-title">
@@ -459,7 +468,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <header>
           <h2 id="feed-title">Лента сообщества</h2>
           <div class="community-feed__actions">
-            <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права публикации</AppButton>
+            <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права участников</AppButton>
             <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
           </div>
         </header>
@@ -528,24 +537,31 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <section class="publishing-permissions">
           <header>
             <div>
-              <p>авторы сообщества</p>
-              <h2 id="publishing-dialog-title">Права публикации</h2>
+              <p>участники сообщества</p>
+              <h2 id="publishing-dialog-title">Права участников</h2>
             </div>
-            <button type="button" aria-label="Закрыть" :disabled="Boolean(props.publishingMemberPendingId)" @click="closePublishingEditor">×</button>
+            <button type="button" aria-label="Закрыть" :disabled="Boolean(props.publishingMemberPendingId || props.prayerMemberPendingId)" @click="closePublishingEditor">×</button>
           </header>
-          <p class="publishing-permissions__intro">Разрешите выбранным участникам создавать записи в ленте. Обычные подписчики остаются читателями.</p>
+          <p class="publishing-permissions__intro">Владелец отдельно назначает авторов ленты и ведущих молитв. Право создать молитву также даёт право вести созданный эфир.</p>
           <div v-if="props.membersPending" class="product-state"><span class="product-spinner" /> Загружаем участников…</div>
           <div v-else-if="props.members.filter(member => member.role !== 'OWNER').length" class="publishing-permissions__list">
             <article v-for="member in props.members.filter(item => item.role !== 'OWNER')" :key="member.user.id">
               <div>
                 <strong>{{ member.user.displayName }}</strong>
-                <span>{{ member.canPublish ? 'Может публиковать' : 'Читатель' }}</span>
+                <span>{{ member.canPublish ? 'Публикации' : 'Без публикаций' }} · {{ member.canCreatePrayer ? 'Может проводить молитвы' : 'Без права на молитвы' }}</span>
               </div>
-              <AppButton
-                :variant="member.canPublish ? 'secondary' : 'primary'"
-                :disabled="Boolean(props.publishingMemberPendingId)"
-                @click="emit('changePublishingPermission', { userId: member.user.id, canPublish: !member.canPublish })"
-              >{{ props.publishingMemberPendingId === member.user.id ? 'Сохраняем…' : member.canPublish ? 'Запретить' : 'Разрешить' }}</AppButton>
+              <div class="publishing-permissions__actions">
+                <AppButton
+                  :variant="member.canPublish ? 'secondary' : 'primary'"
+                  :disabled="Boolean(props.publishingMemberPendingId || props.prayerMemberPendingId)"
+                  @click="emit('changePublishingPermission', { userId: member.user.id, canPublish: !member.canPublish })"
+                >{{ props.publishingMemberPendingId === member.user.id ? 'Сохраняем…' : member.canPublish ? 'Запретить публикации' : 'Разрешить публикации' }}</AppButton>
+                <AppButton
+                  :variant="member.canCreatePrayer ? 'secondary' : 'primary'"
+                  :disabled="Boolean(props.publishingMemberPendingId || props.prayerMemberPendingId)"
+                  @click="emit('changePrayerPermission', { userId: member.user.id, canCreatePrayer: !member.canCreatePrayer })"
+                >{{ props.prayerMemberPendingId === member.user.id ? 'Сохраняем…' : member.canCreatePrayer ? 'Отозвать молитвы' : 'Разрешить молитвы' }}</AppButton>
+              </div>
             </article>
           </div>
           <div v-else class="product-state">
@@ -553,7 +569,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <span>После подписки участники появятся здесь.</span>
           </div>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
-          <footer><AppButton variant="secondary" :disabled="Boolean(props.publishingMemberPendingId)" @click="closePublishingEditor">Готово</AppButton></footer>
+          <footer><AppButton variant="secondary" :disabled="Boolean(props.publishingMemberPendingId || props.prayerMemberPendingId)" @click="closePublishingEditor">Готово</AppButton></footer>
         </section>
       </dialog>
 
