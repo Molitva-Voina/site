@@ -80,7 +80,7 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
           <div><dt>Доступ</dt><dd>{{ canCreateCommunities ? 'Создание сообществ и эфиров' : 'Участие и просмотр' }}</dd></div>
         </dl>
         <div class="profile-card__actions">
-          <AppButton v-if="canAccessModeration" to="/" variant="secondary">Перейти на лендинг</AppButton>
+          <AppButton v-if="canAccessModeration" to="/landing" variant="secondary">Перейти на лендинг</AppButton>
           <button class="profile-logout" type="button" @click="logout">Выйти из аккаунта</button>
         </div>
       </aside>
