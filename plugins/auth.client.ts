@@ -1,3 +1,7 @@
-export default defineNuxtPlugin(async () => {
-  await useAuth().bootstrap()
+export default defineNuxtPlugin(() => {
+  const { bootstrap } = useAuth()
+
+  onNuxtReady(() => {
+    void bootstrap()
+  })
 })
