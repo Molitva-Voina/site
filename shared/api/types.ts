@@ -169,7 +169,7 @@ export interface PrayerSessionDto {
   approval?: { status: string, reason?: string | null } | null
   integration?: { provider: string, status: string, updatedAt: string } | null
   me?: { role: string, voiceRole: string, status: string, mediaAccessVersion: string } | null
-  capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, guestListen?: boolean }
+  capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, guestListen?: boolean }
 }
 
 export interface LibraryBookDto {

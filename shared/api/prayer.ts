@@ -9,6 +9,8 @@ export interface CreatePrayerSessionPayload {
   format: 'regular'
   urgency: 'normal'
   startImmediately?: boolean
+  plannedAt?: string
+  plannedEndAt?: string
   clientRequestKey: string
 }
 
@@ -141,6 +143,14 @@ export const finishPrayerSession = async (accessToken: string, id: string, reaso
     body: { reason },
   })
   return response.data
+}
+
+export const deletePrayerSession = async (accessToken: string, id: string, reason: string) => {
+  await apiRequest(`/api/v1/sessions/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+    body: { reason },
+  })
 }
 
 export const setPrayerSessionInterest = async (accessToken: string, id: string, interested: boolean) => {

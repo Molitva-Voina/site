@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  deletePrayerSession,
   finishPrayerSession,
   getMyPrayerSpeakerRequests,
   getPrayerSession,
@@ -29,6 +30,9 @@ const voicePendingUserId = ref('')
 const speakerRequestPending = ref(false)
 const speakerRequestStatus = ref('')
 const schedule = reactive({ plannedAt: '', plannedEndAt: '' })
+const deleteDialog = ref<HTMLDialogElement | null>(null)
+const deleteReason = ref('')
+const deletePending = ref(false)
 let liveStatusTimer: ReturnType<typeof setInterval> | undefined
 let liveAccessTimer: ReturnType<typeof setInterval> | undefined
 
@@ -45,6 +49,7 @@ const isHost = computed(() => Boolean(
   && (session.value.createdByUserId === user.value.id || session.value.me?.role === 'host'),
 ))
 const canModerate = computed(() => Boolean(session.value?.capabilities?.moderate))
+const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
 const isActiveParticipant = computed(() => session.value?.me?.status === 'active')
 const canSpeak = computed(() => session.value?.me?.voiceRole === 'speaker')
 const canStartNow = computed(() => {
@@ -102,6 +107,34 @@ const start = () => {
 const finish = () => {
   if (!accessToken.value) return
   return runAction(() => finishPrayerSession(accessToken.value!, id.value))
+}
+
+const openDeleteDialog = () => {
+  if (!canDelete.value) return
+  deleteReason.value = ''
+  actionError.value = ''
+  deleteDialog.value?.showModal()
+}
+
+const closeDeleteDialog = () => {
+  if (!deletePending.value) deleteDialog.value?.close()
+}
+
+const remove = async () => {
+  const reason = deleteReason.value.trim()
+  if (!accessToken.value || !canDelete.value || !reason || deletePending.value) return
+  deletePending.value = true
+  actionError.value = ''
+  try {
+    await deletePrayerSession(accessToken.value, id.value, reason)
+    await navigateTo('/broadcasts')
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось удалить молитву'
+  }
+  finally {
+    deletePending.value = false
+  }
 }
 
 const setCoverImage = async (event: Event) => {
@@ -267,6 +300,7 @@ useSeoMeta({
           <AppButton v-if="isHost && session.status === 'scheduled' && canStartNow" :disabled="actionPending || session.integration?.status === 'creating'" @click="start">{{ session.integration?.status === 'creating' ? 'Подготовка эфира…' : 'Начать сейчас' }}</AppButton>
           <span v-else-if="isHost && session.status === 'scheduled'" class="product-access-note">Эфир запустится автоматически в назначенное время</span>
           <AppButton v-if="isHost && session.status === 'live'" :disabled="actionPending" variant="danger" @click="finish">Завершить эфир</AppButton>
+          <AppButton v-if="canDelete" :disabled="actionPending || deletePending" variant="danger" @click="openDeleteDialog">Удалить молитву</AppButton>
         </div>
       </header>
 
@@ -321,6 +355,22 @@ useSeoMeta({
         </div>
         <p v-else class="product-form__hint">Подключённых участников пока нет.</p>
       </section>
+
+      <dialog ref="deleteDialog" class="confirm-dialog" aria-labelledby="delete-prayer-title">
+        <form @submit.prevent="remove">
+          <h2 id="delete-prayer-title">Удалить молитву?</h2>
+          <p>Молитва исчезнет из сообщества и списка трансляций. Укажите причину — она сохранится в журнале модерации.</p>
+          <label>
+            <span>Причина удаления</span>
+            <textarea v-model="deleteReason" required maxlength="2000" rows="4" placeholder="Объясните, почему молитва удаляется" />
+          </label>
+          <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
+          <div>
+            <AppButton type="button" variant="secondary" :disabled="deletePending" @click="closeDeleteDialog">Отмена</AppButton>
+            <AppButton type="submit" variant="danger" :disabled="deletePending || !deleteReason.trim()">{{ deletePending ? 'Удаляем…' : 'Удалить молитву' }}</AppButton>
+          </div>
+        </form>
+      </dialog>
     </section>
   </AppShell>
 </template>

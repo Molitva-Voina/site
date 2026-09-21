@@ -168,6 +168,9 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .confirm-dialog form { display: flex; flex-direction: column; gap: 16px; }
 .confirm-dialog h2 { font-size: 28px; }
 .confirm-dialog p { color: var(--text-secondary); line-height: 1.5; }
+.confirm-dialog label { display: flex; flex-direction: column; gap: 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.confirm-dialog textarea { width: 100%; min-height: 110px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 8px; outline: 0; resize: vertical; background: var(--bg-surface); color: var(--text-primary); font: inherit; line-height: 1.5; }
+.confirm-dialog textarea:focus { border-color: var(--accent); }
 .confirm-dialog form > div { display: flex; justify-content: flex-end; gap: 10px; }
 
 .community-catalog { display: flex; flex-direction: column; gap: 32px; }
@@ -223,6 +226,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .product-dialog footer, .product-form__actions { display: flex; justify-content: flex-end; gap: 10px; }
 .publishing-permissions { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
 .publishing-permissions__intro { color: var(--text-secondary); line-height: 1.55; }
+.publishing-permissions__search { min-height: 46px; }
 .publishing-permissions__list { display: flex; max-height: 440px; flex-direction: column; gap: 10px; overflow: auto; }
 .publishing-permissions__list article { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
 .publishing-permissions__list article > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
@@ -232,7 +236,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .product-form label, .product-form__field { display: flex; flex-direction: column; gap: 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
 .broadcast-create-mode { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px 18px; padding: 0; border: 0; }
 .broadcast-create-mode legend { width: 100%; margin-bottom: 2px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.broadcast-create-mode label { flex-direction: row; align-items: center; color: var(--text-primary); }
+.broadcast-create-mode__options { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.broadcast-create-mode__options button { min-height: 48px; padding: 11px 16px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; transition: border-color .18s ease, background .18s ease, color .18s ease; }
+.broadcast-create-mode__options button:hover { border-color: var(--border-accent); }
+.broadcast-create-mode__options button.active { border-color: var(--accent); background: var(--accent); color: var(--bg-page); }
+.broadcast-schedule-fields { padding: 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.06); }
 .product-form input:not([type='checkbox']), .product-form textarea, .product-form select { width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 8px; outline: 0; background: var(--bg-surface); color: var(--text-primary); font: inherit; }
 .product-form textarea { resize: vertical; line-height: 1.5; }
 .product-form input:focus, .product-form textarea:focus, .product-form select:focus { border-color: var(--accent); }

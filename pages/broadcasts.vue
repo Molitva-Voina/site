@@ -22,7 +22,34 @@ const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
 const createMode = ref<'now' | 'schedule'>('now')
 const deepLinkHandled = ref(false)
-const createForm = reactive({ communityId: '', name: '', description: '' })
+const createForm = reactive({ communityId: '', name: '', description: '', plannedAt: '', plannedEndAt: '' })
+
+const toDateTimeLocal = (value: Date) => {
+  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 16)
+}
+
+const ensureScheduleTime = () => {
+  if (createForm.plannedAt && createForm.plannedEndAt) return
+  const start = new Date(Date.now() + 30 * 60 * 1000)
+  start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0)
+  const end = new Date(start.getTime() + 60 * 60 * 1000)
+  createForm.plannedAt = toDateTimeLocal(start)
+  createForm.plannedEndAt = toDateTimeLocal(end)
+}
+
+const setCreateMode = (mode: 'now' | 'schedule') => {
+  createMode.value = mode
+  if (mode === 'schedule') ensureScheduleTime()
+}
+
+const scheduleTimeValid = computed(() => {
+  if (createMode.value !== 'schedule') return true
+  if (!createForm.plannedAt || !createForm.plannedEndAt) return false
+  const start = new Date(createForm.plannedAt).getTime()
+  const end = new Date(createForm.plannedEndAt).getTime()
+  return Number.isFinite(start) && Number.isFinite(end) && end > start
+})
 
 const sessions = await useAsyncData('broadcasts-catalog', () => getPrayerSessions({ limit: 50, status: 'live,scheduled' }), {
   server: false,
@@ -65,7 +92,7 @@ watch([ownedCommunities, ownersPending], async () => {
   deepLinkHandled.value = true
   if (community) {
     createForm.communityId = community.id
-    createMode.value = route.query.mode === 'schedule' ? 'schedule' : 'now'
+    setCreateMode(route.query.mode === 'schedule' ? 'schedule' : 'now')
     await nextTick()
     openCreate()
   }
@@ -88,6 +115,7 @@ const visibleSessions = computed(() => {
 
 const openCreate = () => {
   createError.value = ''
+  if (createMode.value === 'schedule') ensureScheduleTime()
   createDialog.value?.showModal()
 }
 const closeCreate = () => createDialog.value?.close()
@@ -117,6 +145,10 @@ const clientRequestKey = () => {
 const submitCreate = async () => {
   if (!accessToken.value || !createForm.communityId
     || !ownedCommunities.value.some(item => item.id === createForm.communityId)) return
+  if (!scheduleTimeValid.value) {
+    createError.value = 'Время окончания должно быть позже времени начала.'
+    return
+  }
   createPending.value = true
   createError.value = ''
   createNotice.value = ''
@@ -129,6 +161,12 @@ const submitCreate = async () => {
       format: 'regular',
       urgency: 'normal',
       startImmediately: createMode.value === 'now',
+      ...(createMode.value === 'schedule'
+        ? {
+            plannedAt: new Date(createForm.plannedAt).toISOString(),
+            plannedEndAt: new Date(createForm.plannedEndAt).toISOString(),
+          }
+        : {}),
       clientRequestKey: clientRequestKey(),
     })
     let coverWarning = ''
@@ -204,8 +242,8 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
       </header>
 
       <p v-if="createdSession" class="product-message product-message--success" role="status">
-        Черновик «{{ createdSession.name }}» создан.
-        <NuxtLink :to="`/sessions/${createdSession.id}`">Указать расписание</NuxtLink>
+        {{ createdSession.status === 'live' ? 'Эфир' : 'Молитва' }} «{{ createdSession.name }}» {{ createdSession.status === 'live' ? 'запущен' : 'запланирована' }}.
+        <NuxtLink :to="`/sessions/${createdSession.id}`">Открыть</NuxtLink>
       </p>
       <p v-if="createNotice" class="product-message product-message--error" role="status">{{ createNotice }}</p>
 
@@ -268,9 +306,21 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
         </div>
         <fieldset class="product-form__field broadcast-create-mode">
           <legend>Когда начать</legend>
-          <label><input v-model="createMode" type="radio" value="now"> Начать сразу</label>
-          <label><input v-model="createMode" type="radio" value="schedule"> Запланировать</label>
+          <div class="broadcast-create-mode__options" role="group" aria-label="Режим запуска трансляции">
+            <button type="button" :class="{ active: createMode === 'now' }" :aria-pressed="createMode === 'now'" @click="setCreateMode('now')">Начать сразу</button>
+            <button type="button" :class="{ active: createMode === 'schedule' }" :aria-pressed="createMode === 'schedule'" @click="setCreateMode('schedule')">Запланировать</button>
+          </div>
         </fieldset>
+        <div v-if="createMode === 'schedule'" class="product-form__row broadcast-schedule-fields">
+          <label>
+            <span>Начало</span>
+            <input v-model="createForm.plannedAt" type="datetime-local" required>
+          </label>
+          <label>
+            <span>Окончание</span>
+            <input v-model="createForm.plannedEndAt" type="datetime-local" required>
+          </label>
+        </div>
         <label>
           <span>Название молитвы</span>
           <input v-model="createForm.name" required maxlength="150" autofocus placeholder="Молитва о мире и укреплении веры">
@@ -291,11 +341,11 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           </label>
           <small>Если фотографии нет, будет показан православный крест.</small>
         </div>
-        <p class="product-form__hint">{{ createMode === 'now' ? 'Медиакомната будет подготовлена сразу, и эфир начнётся автоматически.' : 'После создания укажите дату начала и окончания. В назначенное время эфир запустится автоматически.' }}</p>
+        <p class="product-form__hint">{{ createMode === 'now' ? 'Медиакомната будет подготовлена сразу, и эфир начнётся автоматически.' : 'В назначенное время эфир запустится автоматически.' }}</p>
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
           <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Создать и запланировать' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId || !scheduleTimeValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
         </footer>
       </form>
     </dialog>

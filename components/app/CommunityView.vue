@@ -108,9 +108,17 @@ const scheduleForm = reactive<{
 const postForm = reactive({ title: '', body: '' })
 const communityForm = reactive({ name: '', description: '' })
 const settingsForm = reactive({ allowComments: true, autoPrayerSchedule: false })
+const memberSearch = ref('')
 const memberPermissionPending = computed(() => Boolean(
   props.publishingMemberPendingId || props.prayerMemberPendingId || props.settingsMemberPendingId,
 ))
+const permissionMembers = computed(() => {
+  const query = memberSearch.value.trim().toLocaleLowerCase('ru')
+  return props.members.filter((member) => {
+    if (member.role === 'OWNER') return false
+    return !query || member.user.displayName.toLocaleLowerCase('ru').includes(query)
+  })
+})
 const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
 const postToDelete = ref<CommunityPostDto | null>(null)
@@ -314,7 +322,9 @@ const closePostEditor = () => {
 }
 
 const openPublishingEditor = () => {
-  if (props.isOwner) publishingDialog.value?.showModal()
+  if (!props.isOwner) return
+  memberSearch.value = ''
+  publishingDialog.value?.showModal()
 }
 
 const closePublishingEditor = () => {
@@ -607,9 +617,13 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <button type="button" aria-label="Закрыть" :disabled="memberPermissionPending" @click="closePublishingEditor">×</button>
           </header>
           <p class="publishing-permissions__intro">Владелец отдельно назначает авторов ленты, ведущих молитв и доверенных управляющих настройками.</p>
+          <label class="product-search publishing-permissions__search">
+            <span aria-hidden="true">⌕</span>
+            <input v-model="memberSearch" type="search" placeholder="Найти участника по имени" aria-label="Поиск участника по имени">
+          </label>
           <div v-if="props.membersPending" class="product-state"><span class="product-spinner" /> Загружаем участников…</div>
-          <div v-else-if="props.members.filter(member => member.role !== 'OWNER').length" class="publishing-permissions__list">
-            <article v-for="member in props.members.filter(item => item.role !== 'OWNER')" :key="member.user.id">
+          <div v-else-if="permissionMembers.length" class="publishing-permissions__list">
+            <article v-for="member in permissionMembers" :key="member.user.id">
               <div>
                 <strong>{{ member.user.displayName }}</strong>
                 <span>{{ member.canPublish ? 'Публикации' : 'Без публикаций' }} · {{ member.canCreatePrayer ? 'Молитвы' : 'Без молитв' }} · {{ member.canManageSettings ? 'Настройки' : 'Без настроек' }}</span>
@@ -634,8 +648,8 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             </article>
           </div>
           <div v-else class="product-state">
-            <strong>Участников пока нет</strong>
-            <span>После подписки участники появятся здесь.</span>
+            <strong>{{ memberSearch ? 'Участник не найден' : 'Участников пока нет' }}</strong>
+            <span>{{ memberSearch ? 'Проверьте имя или измените поисковый запрос.' : 'После подписки участники появятся здесь.' }}</span>
           </div>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <footer><AppButton variant="secondary" :disabled="memberPermissionPending" @click="closePublishingEditor">Готово</AppButton></footer>
