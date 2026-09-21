@@ -24,11 +24,25 @@ export const useProductAccess = () => {
       || hasPermission('identity.roles.manage')
     ),
   ))
+  const canManagePrayerCatalog = computed(() => Boolean(
+    authenticated.value && hasPermission('content.catalog.manage'),
+  ))
+  const canAccessModeration = computed(() => Boolean(
+    canModerateUsers.value || canManagePrayerCatalog.value,
+  ))
   const accountKindLabel = computed(() => {
     if (user.value?.accountKind === 'CLERGY') return 'Священнослужитель'
     if (user.value?.accountKind === 'CHURCH') return 'Храм'
     return 'Участник'
   })
 
-  return { hasPermission, canCreateCommunities, canCreateBroadcasts, canModerateUsers, accountKindLabel }
+  return {
+    hasPermission,
+    canCreateCommunities,
+    canCreateBroadcasts,
+    canModerateUsers,
+    canManagePrayerCatalog,
+    canAccessModeration,
+    accountKindLabel,
+  }
 }

@@ -3,6 +3,7 @@ import { getMyCommunities } from '~/shared/api/community'
 import { createPrayerSession, getMyPrayerSessions, getPrayerSessions } from '~/shared/api/prayer'
 import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
+import type { PrayerCategoryDto } from '~/shared/api/types'
 import { uploadPrayerCover } from '~/shared/api/media'
 
 const { accessToken, authenticated } = useAuth()
@@ -75,6 +76,31 @@ const prayerCategories = await useAsyncData('prayer-catalog-categories', getPray
   default: () => [],
 })
 
+const prayerCategoryOptions = computed(() => {
+  const result: Array<{ category: PrayerCategoryDto, depth: number }> = []
+  const children = new Map<string, PrayerCategoryDto[]>()
+  for (const category of prayerCategories.data.value) {
+    const key = category.parentId || ''
+    children.set(key, [...(children.get(key) || []), category])
+  }
+  const walk = (parentId: string, depth: number, visited: Set<string>) => {
+    for (const category of children.get(parentId) || []) {
+      if (visited.has(category.id)) continue
+      const branch = new Set(visited).add(category.id)
+      result.push({ category, depth })
+      walk(category.id, depth + 1, branch)
+    }
+  }
+  walk('', 0, new Set())
+  for (const category of prayerCategories.data.value) {
+    if (!result.some(item => item.category.id === category.id)) result.push({ category, depth: 0 })
+  }
+  return result
+})
+
+const categoryOptionLabel = (category: PrayerCategoryDto, depth: number) =>
+  `${depth ? `${'— '.repeat(depth)}` : ''}${category.name}${category.prayersCount ? ` · ${category.prayersCount}` : ''}`
+
 let categoryRequest = 0
 const loadCategoryPrayers = async (slug: string) => {
   const request = ++categoryRequest
@@ -97,8 +123,8 @@ const loadCategoryPrayers = async (slug: string) => {
   }
 }
 
-watch(() => prayerCategories.data.value, (categories) => {
-  if (!createForm.prayerCategorySlug && categories[0]) createForm.prayerCategorySlug = categories[0].slug
+watch(prayerCategoryOptions, (categories) => {
+  if (!createForm.prayerCategorySlug && categories[0]) createForm.prayerCategorySlug = categories[0].category.slug
 }, { immediate: true })
 
 watch(() => createForm.prayerCategorySlug, slug => { void loadCategoryPrayers(slug) }, { immediate: true })
@@ -429,8 +455,8 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
             <label>
               <span>Раздел молитвослова</span>
               <select v-model="createForm.prayerCategorySlug" :disabled="prayerCategories.pending.value || !prayerCategories.data.value.length">
-                <option v-for="category in prayerCategories.data.value" :key="category.id" :value="category.slug">
-                  {{ category.name }}{{ category.prayersCount ? ` · ${category.prayersCount}` : '' }}
+                <option v-for="item in prayerCategoryOptions" :key="item.category.id" :value="item.category.slug">
+                  {{ categoryOptionLabel(item.category, item.depth) }}
                 </option>
               </select>
             </label>

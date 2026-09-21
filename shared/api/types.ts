@@ -174,11 +174,13 @@ export interface PrayerSessionDto {
 
 export interface PrayerCategoryDto {
   id: string
+  parentId: string | null
   name: string
   slug: string
   description: string | null
   sortOrder: number
   prayersCount: number
+  childrenCount: number
 }
 
 export interface PrayerCatalogItemDto {

@@ -19,9 +19,9 @@ import {
 import type { AccountKind } from '~/shared/api/types'
 
 const { accessToken } = useAuth()
-const { hasPermission, canModerateUsers } = useProductAccess()
+const { hasPermission, canModerateUsers, canManagePrayerCatalog, canAccessModeration } = useProductAccess()
 
-const activeSection = ref<'users' | 'reviews'>('users')
+const activeSection = ref<'users' | 'reviews' | 'prayers'>('users')
 const users = ref<AdminUserDto[]>([])
 const reviews = ref<AccountReviewDto[]>([])
 const roles = ref<AdminRoleDto[]>([])
@@ -229,8 +229,9 @@ const decideReview = async (review: AccountReviewDto, decision: 'APPROVE' | 'REJ
 }
 
 const initialize = async () => {
-  if (!accessToken.value || !canModerateUsers.value) return
-  if (!canReadUsers.value && canReviewAccounts.value) activeSection.value = 'reviews'
+  if (!accessToken.value || !canAccessModeration.value) return
+  if (!canModerateUsers.value && canManagePrayerCatalog.value) activeSection.value = 'prayers'
+  else if (!canReadUsers.value && canReviewAccounts.value) activeSection.value = 'reviews'
   await Promise.all([
     canReadUsers.value ? loadUsers() : Promise.resolve(),
     canReviewAccounts.value ? loadReviews() : Promise.resolve(),
@@ -240,27 +241,27 @@ const initialize = async () => {
 
 watch(accessToken, initialize, { immediate: true })
 
-useSeoMeta({ title: 'Модерация пользователей — Молитва Воина' })
+useSeoMeta({ title: 'Администрирование — Молитва Воина' })
 </script>
 
 <template>
   <AppShell title="Модерация" active="moderation">
-    <section v-if="!canModerateUsers" class="product-empty-state">
+    <section v-if="!canAccessModeration" class="product-empty-state">
       <span aria-hidden="true">⚙</span>
       <p>служебный раздел</p>
       <h2>Недостаточно прав</h2>
-      <p>Панель доступна только аккаунтам с административными permissions Identity.</p>
+      <p>Панель доступна только аккаунтам с административными правами.</p>
       <AppButton to="/profile">Вернуться в профиль</AppButton>
     </section>
 
     <section v-else class="moderation-page" aria-labelledby="moderation-title">
       <header class="moderation-hero">
         <div>
-          <p>управление доступом</p>
-          <h2 id="moderation-title">Люди и полномочия</h2>
-          <span>Находите пользователей, назначайте роли и подтверждайте аккаунты священнослужителей и храмов.</span>
+          <p>управление и модерация</p>
+          <h2 id="moderation-title">Администраторская</h2>
+          <span>Управляйте пользователями, полномочиями и древовидным молитвословом.</span>
         </div>
-        <dl>
+        <dl v-if="canModerateUsers">
           <div><dt>Пользователей</dt><dd>{{ usersMeta.total }}</dd></div>
           <div><dt>Ждут проверки</dt><dd>{{ pendingReviewCount }}</dd></div>
           <div><dt>Активных ролей</dt><dd>{{ roles.length }}</dd></div>
@@ -273,6 +274,9 @@ useSeoMeta({ title: 'Модерация пользователей — Моли�
         </button>
         <button v-if="canReviewAccounts" type="button" :class="{ active: activeSection === 'reviews' }" @click="activeSection = 'reviews'">
           Подтверждения <span v-if="pendingReviewCount">{{ pendingReviewCount }}</span>
+        </button>
+        <button v-if="canManagePrayerCatalog" type="button" :class="{ active: activeSection === 'prayers' }" @click="activeSection = 'prayers'">
+          Молитвослов
         </button>
       </nav>
 
@@ -415,6 +419,7 @@ useSeoMeta({ title: 'Модерация пользователей — Моли�
           <p>Когда зарегистрируется священнослужитель или храм, заявка появится здесь.</p>
         </div>
       </section>
+      <PrayerCatalogAdmin v-else-if="activeSection === 'prayers' && canManagePrayerCatalog" />
     </section>
   </AppShell>
 </template>

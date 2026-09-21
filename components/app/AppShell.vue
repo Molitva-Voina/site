@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
 
 const appTheme = useLandingTheme()
 const { user, authenticated } = useAuth()
-const { accountKindLabel, canModerateUsers } = useProductAccess()
+const { accountKindLabel, canAccessModeration } = useProductAccess()
 const route = useRoute()
 
 const mainNavItems = [
@@ -25,7 +25,7 @@ const mainNavItems = [
 
 const navItems = computed(() => [
   ...mainNavItems,
-  ...(canModerateUsers.value
+  ...(canAccessModeration.value
     ? [{ id: 'moderation', symbol: '⚙', label: 'Модерация', to: '/admin/moderation', available: true } as const]
     : []),
 ])
@@ -200,7 +200,7 @@ watch(() => route.fullPath, () => {
             <div class="app-mobile-hub__dots" aria-hidden="true">
               <i v-for="(_, index) in hubItems" :key="index" :class="{ active: mobileHubIndex === index }" />
             </div>
-            <NuxtLink v-if="canModerateUsers" class="app-mobile-hub__moderation" to="/admin/moderation">
+            <NuxtLink v-if="canAccessModeration" class="app-mobile-hub__moderation" to="/admin/moderation">
               <span aria-hidden="true">⚙</span> Открыть панель модерации
             </NuxtLink>
           </div>
