@@ -172,6 +172,22 @@ export interface PrayerSessionDto {
   capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, guestListen?: boolean }
 }
 
+export interface PrayerCategoryDto {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  sortOrder: number
+  prayersCount: number
+}
+
+export interface PrayerCatalogItemDto {
+  id: string
+  name: string
+  body: string
+  sortOrder: number
+}
+
 export interface PrayerConnectionDto {
   connectionId: string
   heartbeatIntervalSeconds: number

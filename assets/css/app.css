@@ -240,6 +240,10 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .broadcast-create-mode__options button { min-height: 48px; padding: 11px 16px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; transition: border-color .18s ease, background .18s ease, color .18s ease; }
 .broadcast-create-mode__options button:hover { border-color: var(--border-accent); }
 .broadcast-create-mode__options button.active { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); box-shadow: 0 8px 22px rgba(0,0,0,.18); }
+.prayer-content-mode__options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prayer-catalog-preview { max-height: 220px; overflow: auto; padding: 16px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); }
+.prayer-catalog-preview strong { display: block; margin-bottom: 8px; color: var(--text-primary); }
+.prayer-catalog-preview p { margin: 0; color: var(--text-secondary); line-height: 1.65; white-space: pre-line; }
 .product-dialog footer .app-button--primary { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); font-weight: 800; }
 .product-dialog footer .app-button--primary:disabled { opacity: .68; color: var(--accent-contrast); }
 .broadcast-schedule-fields { padding: 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.06); }
@@ -802,6 +806,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .product-dialog footer, .product-form__actions { flex-direction: column-reverse; }
   .product-dialog footer .app-button, .product-form__actions .app-button { width: 100%; }
   .product-form__row { grid-template-columns: 1fr; }
+  .prayer-content-mode__options { grid-template-columns: 1fr; }
   dialog.schedule-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
   .schedule-dialog .schedule-form { max-height: calc(100dvh - 16px); }
   .schedule-form__header { padding: 18px 18px 16px !important; }

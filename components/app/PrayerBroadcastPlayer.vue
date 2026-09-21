@@ -284,13 +284,14 @@ const heartbeat = async () => {
   if (!connectionId || manualDisconnect) return
   try {
     const current = await heartbeatPrayerConnection(props.accessToken, props.sessionId, connectionId)
+    const roleChanged = current.voiceRole !== role.value
     const versionChanged = Boolean(mediaAccessVersion && current.mediaAccessVersion !== mediaAccessVersion)
     mediaAccessVersion = current.mediaAccessVersion
-    if (current.voiceRole !== role.value) {
+    if (roleChanged) {
       role.value = current.voiceRole
       emit('roleChange', current.voiceRole)
     }
-    if (versionChanged) await openMedia()
+    if (roleChanged || versionChanged) await openMedia()
   }
   catch (error) {
     handleFailure(error)

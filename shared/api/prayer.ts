@@ -18,6 +18,11 @@ export interface CreatePrayerSessionPayload {
   startImmediately?: boolean
   plannedAt?: string
   plannedEndAt?: string
+  prayerSource?: 'catalog' | 'custom'
+  prayerTextId?: string
+  prayerCategoryId?: string
+  customPrayerName?: string
+  customPrayerText?: string
   clientRequestKey: string
 }
 

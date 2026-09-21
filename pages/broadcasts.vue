@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { getMyCommunities } from '~/shared/api/community'
 import { createPrayerSession, getMyPrayerSessions, getPrayerSessions } from '~/shared/api/prayer'
-import type { CommunityDto, PrayerSessionDto } from '~/shared/api/types'
+import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
+import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
 import { uploadPrayerCover } from '~/shared/api/media'
 
 const { accessToken, authenticated } = useAuth()
@@ -21,8 +22,21 @@ const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
 const createMode = ref<'now' | 'schedule'>('now')
+const prayerContentMode = ref<'catalog' | 'custom' | 'none'>('catalog')
+const catalogPrayers = ref<PrayerCatalogItemDto[]>([])
+const catalogPrayersPending = ref(false)
+const catalogPrayersError = ref('')
 const deepLinkHandled = ref(false)
-const createForm = reactive({ communityId: '', name: '', description: '', plannedAt: '', plannedEndAt: '' })
+const createForm = reactive({
+  communityId: '',
+  name: '',
+  description: '',
+  plannedAt: '',
+  plannedEndAt: '',
+  prayerCategorySlug: '',
+  prayerTextId: '',
+  customPrayerText: '',
+})
 
 const toDateTimeLocal = (value: Date) => {
   const local = new Date(value.getTime() - value.getTimezoneOffset() * 60000)
@@ -54,6 +68,57 @@ const scheduleTimeValid = computed(() => {
 const sessions = await useAsyncData('broadcasts-catalog', () => getPrayerSessions({ limit: 50, status: 'live,scheduled' }), {
   server: false,
   default: () => [],
+})
+
+const prayerCategories = await useAsyncData('prayer-catalog-categories', getPrayerCategories, {
+  server: false,
+  default: () => [],
+})
+
+let categoryRequest = 0
+const loadCategoryPrayers = async (slug: string) => {
+  const request = ++categoryRequest
+  createForm.prayerTextId = ''
+  catalogPrayers.value = []
+  catalogPrayersError.value = ''
+  if (!slug) return
+  catalogPrayersPending.value = true
+  try {
+    const prayers = await getPrayersByCategory(slug)
+    if (request === categoryRequest) catalogPrayers.value = prayers
+  }
+  catch (error) {
+    if (request === categoryRequest) {
+      catalogPrayersError.value = error instanceof Error ? error.message : 'Не удалось загрузить молитвы'
+    }
+  }
+  finally {
+    if (request === categoryRequest) catalogPrayersPending.value = false
+  }
+}
+
+watch(() => prayerCategories.data.value, (categories) => {
+  if (!createForm.prayerCategorySlug && categories[0]) createForm.prayerCategorySlug = categories[0].slug
+}, { immediate: true })
+
+watch(() => createForm.prayerCategorySlug, slug => { void loadCategoryPrayers(slug) }, { immediate: true })
+
+const selectedPrayer = computed(() => catalogPrayers.value.find(item => item.id === createForm.prayerTextId) ?? null)
+
+watch(selectedPrayer, (prayer) => {
+  if (prayer && !createForm.name.trim()) createForm.name = prayer.name
+})
+
+const setPrayerContentMode = (mode: 'catalog' | 'custom' | 'none') => {
+  prayerContentMode.value = mode
+  if (mode !== 'catalog') createForm.prayerTextId = ''
+  if (mode !== 'custom') createForm.customPrayerText = ''
+}
+
+const prayerContentValid = computed(() => {
+  if (prayerContentMode.value === 'catalog') return Boolean(createForm.prayerTextId)
+  if (prayerContentMode.value === 'custom') return Boolean(createForm.customPrayerText.trim())
+  return true
 })
 
 const loadOwnedCommunities = async () => {
@@ -149,6 +214,12 @@ const submitCreate = async () => {
     createError.value = 'Время окончания должно быть позже времени начала.'
     return
   }
+  if (!prayerContentValid.value) {
+    createError.value = prayerContentMode.value === 'custom'
+      ? 'Введите текст своей молитвы.'
+      : 'Выберите молитву из молитвослова или переключитесь на вариант без текста.'
+    return
+  }
   createPending.value = true
   createError.value = ''
   createNotice.value = ''
@@ -167,6 +238,19 @@ const submitCreate = async () => {
             plannedEndAt: new Date(createForm.plannedEndAt).toISOString(),
           }
         : {}),
+      ...(prayerContentMode.value === 'catalog'
+        ? {
+            prayerSource: 'catalog' as const,
+            prayerTextId: createForm.prayerTextId,
+            prayerCategoryId: prayerCategories.data.value.find(item => item.slug === createForm.prayerCategorySlug)?.id,
+          }
+        : prayerContentMode.value === 'custom'
+          ? {
+              prayerSource: 'custom' as const,
+              customPrayerName: createForm.name.trim(),
+              customPrayerText: createForm.customPrayerText.trim(),
+            }
+          : { prayerSource: 'catalog' as const }),
       clientRequestKey: clientRequestKey(),
     })
     let coverWarning = ''
@@ -188,6 +272,9 @@ const submitCreate = async () => {
     managedSessions.value = [createdSession.value, ...managedSessions.value.filter(item => item.id !== createdSession.value?.id)]
     createForm.name = ''
     createForm.description = ''
+    createForm.prayerTextId = ''
+    createForm.customPrayerText = ''
+    prayerContentMode.value = 'catalog'
     clearCreateCover()
     closeCreate()
     if (createMode.value === 'now') {
@@ -329,6 +416,45 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           <span>Описание</span>
           <textarea v-model="createForm.description" maxlength="10000" rows="4" placeholder="Коротко расскажите участникам о молитве" />
         </label>
+        <fieldset class="product-form__field broadcast-create-mode prayer-content-mode">
+          <legend>Текст молитвы</legend>
+          <div class="broadcast-create-mode__options prayer-content-mode__options" role="group" aria-label="Источник текста молитвы">
+            <button type="button" :class="{ active: prayerContentMode === 'catalog' }" :aria-pressed="prayerContentMode === 'catalog'" @click="setPrayerContentMode('catalog')">Выбрать молитву</button>
+            <button type="button" :class="{ active: prayerContentMode === 'custom' }" :aria-pressed="prayerContentMode === 'custom'" @click="setPrayerContentMode('custom')">Написать свою</button>
+            <button type="button" :class="{ active: prayerContentMode === 'none' }" :aria-pressed="prayerContentMode === 'none'" @click="setPrayerContentMode('none')">Без текста</button>
+          </div>
+        </fieldset>
+        <template v-if="prayerContentMode === 'catalog'">
+          <div class="product-form__row">
+            <label>
+              <span>Раздел молитвослова</span>
+              <select v-model="createForm.prayerCategorySlug" :disabled="prayerCategories.pending.value || !prayerCategories.data.value.length">
+                <option v-for="category in prayerCategories.data.value" :key="category.id" :value="category.slug">
+                  {{ category.name }}{{ category.prayersCount ? ` · ${category.prayersCount}` : '' }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span>Молитва</span>
+              <select v-model="createForm.prayerTextId" :disabled="catalogPrayersPending || !catalogPrayers.length" required>
+                <option value="" disabled>{{ catalogPrayersPending ? 'Загружаем…' : 'Выберите молитву' }}</option>
+                <option v-for="prayer in catalogPrayers" :key="prayer.id" :value="prayer.id">{{ prayer.name }}</option>
+              </select>
+            </label>
+          </div>
+          <p v-if="prayerCategories.error.value || catalogPrayersError" class="product-message product-message--error" role="alert">
+            {{ catalogPrayersError || prayerCategories.error.value?.message }}
+          </p>
+          <div v-if="selectedPrayer" class="prayer-catalog-preview">
+            <strong>{{ selectedPrayer.name }}</strong>
+            <p>{{ selectedPrayer.body }}</p>
+          </div>
+        </template>
+        <label v-else-if="prayerContentMode === 'custom'">
+          <span>Ваш текст молитвы</span>
+          <textarea v-model="createForm.customPrayerText" maxlength="100000" rows="8" required placeholder="Введите текст молитвы, который будет показан участникам трансляции" />
+        </label>
+        <p v-else class="product-form__hint">Трансляция будет создана без закреплённого текста молитвы.</p>
         <div class="product-image-field">
           <span>Обложка трансляции <small>необязательно</small></span>
           <div v-if="createCoverPreview" class="product-image-field__preview">
@@ -345,7 +471,7 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
           <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId || !scheduleTimeValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId || !scheduleTimeValid || !prayerContentValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
         </footer>
       </form>
     </dialog>
