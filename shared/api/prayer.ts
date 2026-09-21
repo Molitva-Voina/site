@@ -241,7 +241,7 @@ export const setPrayerMemberVoiceRole = async (
   voiceRole: 'speaker' | 'listener',
 ) => {
   const response = await apiRequest<PrayerSessionMemberDto>(
-    `/api/v1/moderation/sessions/${sessionId}/members/${userId}/voice-role`,
+    `/api/v1/sessions/${sessionId}/members/${userId}/voice-role`,
     {
       method: 'PUT',
       headers: authHeaders(accessToken),

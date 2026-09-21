@@ -28,6 +28,9 @@ const errorMessage = ref('')
 const role = ref<'speaker' | 'listener'>(props.initialRole === 'speaker' ? 'speaker' : 'listener')
 const microphoneMuted = ref(false)
 const metronomeMuted = ref(false)
+const audioBlocked = ref(false)
+const volume = ref(0.85)
+const elapsedSeconds = ref(0)
 
 let connectionId = ''
 let mediaAccessVersion = props.initialMediaAccessVersion || ''
@@ -42,8 +45,14 @@ let metronomeAudio: HTMLAudioElement | null = null
 let reconnectAttempt = 0
 let manualDisconnect = false
 let mediaGeneration = 0
+let elapsedTimer: ReturnType<typeof setInterval> | undefined
 
 const active = computed(() => !['idle', 'error'].includes(status.value))
+const elapsedLabel = computed(() => {
+  const minutes = Math.floor(elapsedSeconds.value / 60)
+  const seconds = elapsedSeconds.value % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+})
 const statusText = computed(() => {
   if (status.value === 'connecting') return 'Подключаемся к медиакомнате…'
   if (status.value === 'negotiating') return 'Настраиваем защищённый аудиоканал…'
@@ -57,9 +66,11 @@ const clearTimers = () => {
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   if (pingTimer) clearInterval(pingTimer)
   if (reconnectTimer) clearTimeout(reconnectTimer)
+  if (elapsedTimer) clearInterval(elapsedTimer)
   heartbeatTimer = undefined
   pingTimer = undefined
   reconnectTimer = undefined
+  elapsedTimer = undefined
 }
 
 const stopPeer = () => {
@@ -113,10 +124,13 @@ const iceServers = (access: PrayerMediaAccessDto): RTCIceServer[] => {
 
 const play = async (element: HTMLMediaElement) => {
   try {
+    element.volume = volume.value
     await element.play()
+    audioBlocked.value = false
   }
   catch {
-    errorMessage.value = 'Браузер остановил автоматическое воспроизведение. Нажмите кнопку Play в плеере.'
+    audioBlocked.value = true
+    errorMessage.value = 'Браузер приостановил звук. Нажмите «Включить звук».'
   }
 }
 
@@ -326,6 +340,27 @@ const toggleMetronome = () => {
   if (metronomeAudio) metronomeAudio.muted = metronomeMuted.value
 }
 
+const changeVolume = (event: Event) => {
+  volume.value = Number((event.target as HTMLInputElement).value)
+  if (remoteAudio.value) remoteAudio.value.volume = volume.value
+}
+
+const resumeAudio = async () => {
+  if (!remoteAudio.value) return
+  await play(remoteAudio.value)
+}
+
+watch(status, value => {
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer)
+    elapsedTimer = undefined
+  }
+  if (value === 'connected') {
+    elapsedSeconds.value = 0
+    elapsedTimer = setInterval(() => { elapsedSeconds.value += 1 }, 1000)
+  }
+})
+
 watch(() => props.initialRole, (value) => {
   if (!connectionId) role.value = value === 'speaker' ? 'speaker' : 'listener'
 })
@@ -342,34 +377,61 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="broadcast-player" :class="`broadcast-player--${status}`">
-    <div class="broadcast-player__status">
-      <span class="broadcast-player__signal" aria-hidden="true"><i /><i /><i /></span>
+  <section class="broadcast-player" :class="[`broadcast-player--${status}`, { 'broadcast-player--speaker': role === 'speaker' }]">
+    <header class="broadcast-player__status">
+      <span class="broadcast-player__live-dot" aria-hidden="true" />
       <div>
-        <strong>{{ role === 'speaker' ? 'Вещание' : 'Прямой эфир' }}</strong>
+        <strong>{{ role === 'speaker' ? 'Студия ведущего' : 'Прямой эфир' }}</strong>
         <span>{{ statusText }}</span>
       </div>
+      <time v-if="status === 'connected'">{{ elapsedLabel }}</time>
+    </header>
+
+    <div class="broadcast-player__stage" aria-hidden="true">
+      <span class="broadcast-player__halo broadcast-player__halo--outer" />
+      <span class="broadcast-player__halo broadcast-player__halo--inner" />
+      <span class="broadcast-player__emblem"><img src="/icons/logo-cross.svg" alt="" width="38" height="50"></span>
+      <span class="broadcast-player__wave">
+        <i v-for="bar in 17" :key="bar" :style="{ '--bar': bar }" />
+      </span>
     </div>
 
-    <audio ref="remoteAudio" class="broadcast-player__audio" autoplay controls playsinline />
+    <audio ref="remoteAudio" class="visually-hidden" autoplay playsinline />
 
-    <div class="broadcast-player__actions">
-      <AppButton v-if="!active" :disabled="status === 'connecting'" @click="connect">
-        {{ role === 'speaker' ? 'Начать вещание' : 'Слушать эфир' }}
+    <div class="broadcast-player__console">
+      <AppButton v-if="!active" class="broadcast-player__connect" :disabled="status === 'connecting'" @click="connect">
+        <span aria-hidden="true">{{ role === 'speaker' ? '●' : '▶' }}</span>
+        {{ role === 'speaker' ? 'Выйти в эфир' : 'Слушать трансляцию' }}
       </AppButton>
       <template v-else>
-        <AppButton v-if="role === 'speaker'" variant="secondary" @click="toggleMicrophone">
-          {{ microphoneMuted ? 'Включить микрофон' : 'Выключить микрофон' }}
-        </AppButton>
-        <AppButton v-if="role === 'speaker'" variant="secondary" @click="toggleMetronome">
-          {{ metronomeMuted ? 'Включить метроном' : 'Выключить метроном' }}
-        </AppButton>
-        <AppButton variant="danger" @click="disconnect()">Отключиться</AppButton>
+        <button
+          v-if="role === 'speaker'"
+          class="broadcast-player__control"
+          :class="{ active: !microphoneMuted }"
+          type="button"
+          :aria-pressed="!microphoneMuted"
+          @click="toggleMicrophone"
+        ><span aria-hidden="true">◉</span>{{ microphoneMuted ? 'Включить микрофон' : 'Микрофон включён' }}</button>
+        <button
+          v-if="role === 'speaker'"
+          class="broadcast-player__control"
+          :class="{ active: !metronomeMuted }"
+          type="button"
+          :aria-pressed="!metronomeMuted"
+          @click="toggleMetronome"
+        ><span aria-hidden="true">♩</span>{{ metronomeMuted ? 'Включить метроном' : 'Метроном включён' }}</button>
+        <button v-if="audioBlocked" class="broadcast-player__control active" type="button" @click="resumeAudio"><span aria-hidden="true">▶</span>Включить звук</button>
+        <label class="broadcast-player__volume">
+          <span aria-hidden="true">◖</span>
+          <span class="visually-hidden">Громкость</span>
+          <input :value="volume" type="range" min="0" max="1" step="0.05" @input="changeVolume">
+        </label>
+        <button class="broadcast-player__leave" type="button" @click="disconnect()">Завершить подключение</button>
       </template>
     </div>
 
     <p v-if="errorMessage" class="broadcast-player__message" :class="{ 'broadcast-player__message--error': status === 'error' }">
       {{ errorMessage }}
     </p>
-  </div>
+  </section>
 </template>

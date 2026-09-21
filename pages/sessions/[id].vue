@@ -2,19 +2,14 @@
 import {
   deletePrayerSession,
   finishPrayerSession,
-  getMyPrayerSpeakerRequests,
   getPrayerSession,
-  getPrayerSessionMembers,
   joinPrayerSession,
   leavePrayerSession,
-  requestPrayerSpeakerAccess,
   schedulePrayerSession,
   setPrayerSessionInterest,
-  setPrayerMemberVoiceRole,
   startPrayerSession,
 } from '~/shared/api/prayer'
 import { uploadPrayerCover } from '~/shared/api/media'
-import type { PrayerSessionMemberDto } from '~/shared/api/types'
 
 const route = useRoute()
 const { accessToken, authenticated, user } = useAuth()
@@ -24,18 +19,11 @@ const actionError = ref('')
 const coverPending = ref(false)
 const interested = ref(false)
 const joined = ref(false)
-const liveVoiceRole = ref<'speaker' | 'listener' | ''>('')
-const members = ref<PrayerSessionMemberDto[]>([])
-const membersPending = ref(false)
-const voicePendingUserId = ref('')
-const speakerRequestPending = ref(false)
-const speakerRequestStatus = ref('')
 const schedule = reactive({ plannedAt: '', plannedEndAt: '' })
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteReason = ref('')
 const deletePending = ref(false)
 let liveStatusTimer: ReturnType<typeof setInterval> | undefined
-let liveAccessTimer: ReturnType<typeof setInterval> | undefined
 let statusCheckPending = false
 
 const request = await useAsyncData(
@@ -50,10 +38,7 @@ const isHost = computed(() => Boolean(
   && user.value
   && (session.value.createdByUserId === user.value.id || session.value.me?.role === 'host'),
 ))
-const canModerate = computed(() => Boolean(session.value?.capabilities?.moderate))
 const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
-const isActiveParticipant = computed(() => session.value?.me?.status === 'active')
-const canSpeak = computed(() => (liveVoiceRole.value || session.value?.me?.voiceRole) === 'speaker')
 const canStartNow = computed(() => {
   if (!session.value?.plannedAt || !session.value.plannedEndAt) return false
   const current = Date.now()
@@ -178,63 +163,6 @@ const toggleJoin = async () => {
   })
 }
 
-const loadLiveAccess = async () => {
-  if (!accessToken.value || session.value?.status !== 'live') {
-    members.value = []
-    speakerRequestStatus.value = ''
-    return
-  }
-  membersPending.value = true
-  try {
-    const [activeMembers, myRequests] = await Promise.all([
-      canModerate.value ? getPrayerSessionMembers(accessToken.value, id.value) : Promise.resolve([]),
-      getMyPrayerSpeakerRequests(accessToken.value, id.value),
-    ])
-    members.value = activeMembers
-    speakerRequestStatus.value = myRequests.find(item => item.status === 'pending')?.status
-      || myRequests[0]?.status
-      || ''
-  }
-  catch (error) {
-    actionError.value = error instanceof Error ? error.message : 'Не удалось загрузить права участников'
-  }
-  finally {
-    membersPending.value = false
-  }
-}
-
-const requestToSpeak = async () => {
-  if (!accessToken.value || speakerRequestPending.value) return
-  speakerRequestPending.value = true
-  actionError.value = ''
-  try {
-    const result = await requestPrayerSpeakerAccess(accessToken.value, id.value)
-    speakerRequestStatus.value = result.status
-  }
-  catch (error) {
-    actionError.value = error instanceof Error ? error.message : 'Не удалось запросить право вещания'
-  }
-  finally {
-    speakerRequestPending.value = false
-  }
-}
-
-const changeVoiceRole = async (member: PrayerSessionMemberDto, voiceRole: 'speaker' | 'listener') => {
-  if (!accessToken.value || !canModerate.value || voicePendingUserId.value) return
-  voicePendingUserId.value = member.userId
-  actionError.value = ''
-  try {
-    const updated = await setPrayerMemberVoiceRole(accessToken.value, id.value, member.userId, voiceRole)
-    member.voiceRole = updated.voiceRole
-  }
-  catch (error) {
-    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить право вещания'
-  }
-  finally {
-    voicePendingUserId.value = ''
-  }
-}
-
 const refreshWhenStatusChanges = async () => {
   if (statusCheckPending || !session.value) return
   statusCheckPending = true
@@ -253,27 +181,17 @@ const refreshWhenStatusChanges = async () => {
 
 watch(session, (value) => {
   joined.value = value?.me?.status === 'active'
-  liveVoiceRole.value = value?.me?.voiceRole === 'speaker' ? 'speaker' : value?.me?.voiceRole === 'listener' ? 'listener' : ''
   if (liveStatusTimer) {
     clearInterval(liveStatusTimer)
     liveStatusTimer = undefined
   }
-  if (liveAccessTimer) {
-    clearInterval(liveAccessTimer)
-    liveAccessTimer = undefined
-  }
   if (value?.status === 'scheduled' && value.plannedAt && new Date(value.plannedAt).getTime() <= Date.now()) {
     liveStatusTimer = setInterval(() => { void refreshWhenStatusChanges() }, 2500)
-  }
-  void loadLiveAccess()
-  if (value?.status === 'live' && accessToken.value) {
-    liveAccessTimer = setInterval(() => { void loadLiveAccess() }, 10000)
   }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
   if (liveStatusTimer) clearInterval(liveStatusTimer)
-  if (liveAccessTimer) clearInterval(liveAccessTimer)
 })
 
 useSeoMeta({
@@ -344,47 +262,11 @@ useSeoMeta({
           <span aria-hidden="true">◉</span>
           <div>
             <h3>Трансляция идёт</h3>
-            <p v-if="canSpeak">У вас есть право вещания в этой молитве.</p>
-            <p v-else>{{ joined || isHost ? 'Вы участвуете в молитве как слушатель.' : 'Подключитесь, чтобы слушать молитву.' }}</p>
-            <AppButton
-              v-if="(joined || isHost || isActiveParticipant) && !canSpeak && !canModerate"
-              variant="secondary"
-              :disabled="speakerRequestPending || speakerRequestStatus === 'pending'"
-              @click="requestToSpeak"
-            >{{ speakerRequestStatus === 'pending' ? 'Запрос отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
+            <p>Эфир, звук и управление участниками теперь открываются на отдельной странице.</p>
           </div>
         </div>
-        <PrayerBroadcastPlayer
-          v-if="authenticated && accessToken"
-          :session-id="id"
-          :access-token="accessToken"
-          :initial-role="liveVoiceRole || session.me?.voiceRole"
-          :initial-media-access-version="session.me?.mediaAccessVersion"
-          @joined="joined = true"
-          @role-change="liveVoiceRole = $event"
-        />
+        <AppButton v-if="authenticated" :to="`/live/${id}`">Открыть прямой эфир</AppButton>
         <AppButton v-else to="/login">Войти и слушать эфир</AppButton>
-      </section>
-
-      <section v-if="session.status === 'live' && canModerate" class="session-panel session-speakers">
-        <header><p>ведение молитвы</p><h3>Право вещания</h3></header>
-        <p>Ведущий может временно дать слово любому подключённому участнику и вернуть его в режим слушателя.</p>
-        <div v-if="membersPending" class="product-state"><span class="product-spinner" /> Загружаем участников…</div>
-        <div v-else-if="members.length" class="session-speakers__list">
-          <article v-for="member in members" :key="member.userId">
-            <div>
-              <strong>{{ member.profile?.displayName || `Участник ${member.userId}` }}</strong>
-              <span>{{ member.voiceRole === 'speaker' ? 'Может вещать' : 'Слушатель' }}{{ member.online ? ' · в эфире' : '' }}</span>
-            </div>
-            <AppButton
-              v-if="member.role !== 'host'"
-              :variant="member.voiceRole === 'speaker' ? 'secondary' : 'primary'"
-              :disabled="Boolean(voicePendingUserId)"
-              @click="changeVoiceRole(member, member.voiceRole === 'speaker' ? 'listener' : 'speaker')"
-            >{{ voicePendingUserId === member.userId ? 'Сохраняем…' : member.voiceRole === 'speaker' ? 'Вернуть в слушатели' : 'Дать слово' }}</AppButton>
-          </article>
-        </div>
-        <p v-else class="product-form__hint">Подключённых участников пока нет.</p>
       </section>
 
       <dialog ref="deleteDialog" class="confirm-dialog" aria-labelledby="delete-prayer-title">

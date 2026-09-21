@@ -493,7 +493,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <p>{{ props.community.live.time }} · {{ props.community.live.participants }} участников</p>
         <strong>Связь стабильна · текст синхронизирован</strong>
         <div class="community-live__actions">
-          <AppButton :to="`/sessions/${props.community.live.id}`">Перейти в эфир</AppButton>
+          <AppButton :to="`/live/${props.community.live.id}`">Перейти в эфир</AppButton>
           <details v-if="props.isOwner" class="live-management">
             <summary>Управление эфиром</summary>
             <button type="button" aria-label="Завершить эфир" @click="openFinishConfirm">Завершить эфир</button>

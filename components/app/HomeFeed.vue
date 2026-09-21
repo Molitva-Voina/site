@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
         <section class="home-rail__section">
           <header><div><p>общая молитва</p><h3>{{ liveSessions.length ? 'Сейчас в эфире' : 'Ближайшие эфиры' }}</h3></div><NuxtLink to="/broadcasts">Все</NuxtLink></header>
           <div class="home-session-list">
-            <NuxtLink v-for="session in (liveSessions.length ? liveSessions : upcomingSessions)" :key="session.id" :to="`/sessions/${session.id}`">
+            <NuxtLink v-for="session in (liveSessions.length ? liveSessions : upcomingSessions)" :key="session.id" :to="session.status === 'live' ? `/live/${session.id}` : `/sessions/${session.id}`">
               <span :class="{ live: session.status === 'live' }" aria-hidden="true">{{ session.status === 'live' ? '●' : '◷' }}</span>
               <div><strong>{{ session.name }}</strong><small>{{ sessionDate(session) }}</small></div>
             </NuxtLink>

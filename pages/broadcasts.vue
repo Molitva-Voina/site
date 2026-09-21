@@ -285,7 +285,7 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
             <span>{{ session.description || 'Описание молитвы будет добавлено позже.' }}</span>
             <footer>
               <span>{{ session.status === 'live' ? `${session.guestOnlineCount || 0} слушателей` : `${session.interestCount || 0} ждут начала` }}</span>
-              <AppButton :to="`/sessions/${session.id}`" :variant="session.status === 'live' ? 'primary' : 'secondary'">
+              <AppButton :to="session.status === 'live' ? `/live/${session.id}` : `/sessions/${session.id}`" :variant="session.status === 'live' ? 'primary' : 'secondary'">
                 {{ session.status === 'live' ? 'Подключиться' : session.status === 'draft' ? 'Настроить' : 'Подробнее' }}
               </AppButton>
             </footer>
