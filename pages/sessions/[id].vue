@@ -35,6 +35,7 @@ const deleteReason = ref('')
 const deletePending = ref(false)
 let liveStatusTimer: ReturnType<typeof setInterval> | undefined
 let liveAccessTimer: ReturnType<typeof setInterval> | undefined
+let statusCheckPending = false
 
 const request = await useAsyncData(
   () => `prayer-session-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -233,6 +234,22 @@ const changeVoiceRole = async (member: PrayerSessionMemberDto, voiceRole: 'speak
   }
 }
 
+const refreshWhenStatusChanges = async () => {
+  if (statusCheckPending || !session.value) return
+  statusCheckPending = true
+  try {
+    const currentStatus = session.value.status
+    const latest = await getPrayerSession(id.value, accessToken.value)
+    if (latest.status !== currentStatus) request.data.value = latest
+  }
+  catch {
+    // A background status check must not interrupt moderation or other page actions.
+  }
+  finally {
+    statusCheckPending = false
+  }
+}
+
 watch(session, (value) => {
   joined.value = value?.me?.status === 'active'
   if (liveStatusTimer) {
@@ -244,7 +261,7 @@ watch(session, (value) => {
     liveAccessTimer = undefined
   }
   if (value?.status === 'scheduled' && value.plannedAt && new Date(value.plannedAt).getTime() <= Date.now()) {
-    liveStatusTimer = setInterval(() => { void request.refresh() }, 2500)
+    liveStatusTimer = setInterval(() => { void refreshWhenStatusChanges() }, 2500)
   }
   void loadLiveAccess()
   if (value?.status === 'live' && accessToken.value) {
