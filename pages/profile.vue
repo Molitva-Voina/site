@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { user, authenticated, pending, updateProfile, logout } = useAuth()
-const { accountKindLabel, canCreateCommunities } = useProductAccess()
+const { accountKindLabel, canCreateCommunities, canAccessModeration } = useProductAccess()
 
 const form = reactive({
   displayName: '',
@@ -79,7 +79,10 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
           <div><dt>Статус</dt><dd>{{ user.status === 'ACTIVE' ? 'Активен' : user.status }}</dd></div>
           <div><dt>Доступ</dt><dd>{{ canCreateCommunities ? 'Создание сообществ и эфиров' : 'Участие и просмотр' }}</dd></div>
         </dl>
-        <button class="profile-logout" type="button" @click="logout">Выйти из аккаунта</button>
+        <div class="profile-card__actions">
+          <AppButton v-if="canAccessModeration" to="/" variant="secondary">Перейти на лендинг</AppButton>
+          <button class="profile-logout" type="button" @click="logout">Выйти из аккаунта</button>
+        </div>
       </aside>
 
       <section class="profile-editor" aria-labelledby="profile-editor-title">

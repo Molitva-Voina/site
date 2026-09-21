@@ -477,6 +477,8 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .profile-card dl div { display: flex; flex-direction: column; gap: 5px; padding: 13px 0; border-top: 1px solid var(--border-default); }
 .profile-card dt { color: var(--text-secondary); font-size: 11px; text-transform: uppercase; }
 .profile-card dd { margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+.profile-card__actions { display: flex; flex-direction: column; gap: 9px; }
+.profile-card__actions .app-button, .profile-card__actions .profile-logout { width: 100%; }
 .profile-logout { min-height: 44px; border: 1px solid var(--border-default); border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .profile-logout:hover { border-color: var(--status-live); color: var(--status-live); }
 .profile-editor { padding: 28px; }
