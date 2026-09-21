@@ -1,6 +1,8 @@
 import type { H3Event } from 'h3'
 
 const contentPrefixes = [
+  '/api/v1/prayer-categories',
+  '/api/v1/prayers',
   '/api/v1/legal-documents',
   '/api/v1/library',
   '/api/v1/pages',
