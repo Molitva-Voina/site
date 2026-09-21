@@ -6,7 +6,7 @@ import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/sha
 import type { PrayerCategoryDto } from '~/shared/api/types'
 import { uploadPrayerCover } from '~/shared/api/media'
 
-const { accessToken, authenticated } = useAuth()
+const { accessToken, authenticated, bootstrapped } = useAuth()
 const route = useRoute()
 const router = useRouter()
 const filter = ref<'all' | 'live' | 'scheduled'>('all')
@@ -27,6 +27,7 @@ const prayerContentMode = ref<'catalog' | 'custom' | 'none'>('catalog')
 const catalogPrayers = ref<PrayerCatalogItemDto[]>([])
 const catalogPrayersPending = ref(false)
 const catalogPrayersError = ref('')
+const requestedPrayerTextId = ref('')
 const deepLinkHandled = ref(false)
 const createForm = reactive({
   communityId: '',
@@ -111,7 +112,13 @@ const loadCategoryPrayers = async (slug: string) => {
   catalogPrayersPending.value = true
   try {
     const prayers = await getPrayersByCategory(slug)
-    if (request === categoryRequest) catalogPrayers.value = prayers
+    if (request === categoryRequest) {
+      catalogPrayers.value = prayers
+      if (requestedPrayerTextId.value && prayers.some(prayer => prayer.id === requestedPrayerTextId.value)) {
+        createForm.prayerTextId = requestedPrayerTextId.value
+        requestedPrayerTextId.value = ''
+      }
+    }
   }
   catch (error) {
     if (request === categoryRequest) {
@@ -176,13 +183,22 @@ const loadOwnedCommunities = async () => {
 
 watch(accessToken, loadOwnedCommunities, { immediate: true })
 
-watch([ownedCommunities, ownersPending], async () => {
-  if (deepLinkHandled.value || ownersPending.value || route.query.create !== '1') return
+watch([ownedCommunities, ownersPending, bootstrapped], async () => {
+  if (deepLinkHandled.value || !bootstrapped.value || ownersPending.value || route.query.create !== '1') return
   const requestedCommunityId = typeof route.query.community === 'string' ? route.query.community : ''
+  const requestedCategorySlug = typeof route.query.category === 'string' ? route.query.category : ''
+  const requestedPrayerId = typeof route.query.prayer === 'string' ? route.query.prayer : ''
   const community = ownedCommunities.value.find(item => item.id === requestedCommunityId) ?? ownedCommunities.value[0]
   deepLinkHandled.value = true
   if (community) {
     createForm.communityId = community.id
+    if (requestedCategorySlug && requestedPrayerId) {
+      prayerContentMode.value = 'catalog'
+      requestedPrayerTextId.value = requestedPrayerId
+      createForm.prayerCategorySlug = requestedCategorySlug
+      await nextTick()
+      await loadCategoryPrayers(requestedCategorySlug)
+    }
     setCreateMode(route.query.mode === 'schedule' ? 'schedule' : 'now')
     await nextTick()
     openCreate()
@@ -191,6 +207,8 @@ watch([ownedCommunities, ownersPending], async () => {
   delete query.create
   delete query.mode
   delete query.community
+  delete query.category
+  delete query.prayer
   void router.replace({ query })
 }, { immediate: true })
 

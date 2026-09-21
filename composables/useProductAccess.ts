@@ -40,6 +40,7 @@ export const useProductAccess = () => {
     hasPermission,
     canCreateCommunities,
     canCreateBroadcasts,
+    hasApprovedReligiousAccount,
     canModerateUsers,
     canManagePrayerCatalog,
     canAccessModeration,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   title?: string
-  active?: 'home' | 'prayers' | 'broadcasts' | 'communities' | 'profile' | 'moderation' | 'more'
+  active?: 'home' | 'prayers' | 'prayerbook' | 'broadcasts' | 'communities' | 'profile' | 'moderation' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -17,6 +17,7 @@ const route = useRoute()
 const mainNavItems = [
   { id: 'home', symbol: '⌂', label: 'Главная', to: '/', available: true },
   { id: 'prayers', symbol: '◷', label: 'Расписание', to: '/schedule', available: true },
+  { id: 'prayerbook', symbol: '☦', label: 'Молитвослов', to: '/prayer-book', available: true },
   { id: 'broadcasts', symbol: '◉', label: 'Эфиры', to: '/broadcasts', available: true },
   { id: 'communities', symbol: '♙', label: 'Сообщества', to: '/communities', available: true },
   { id: 'library', symbol: '▤', label: 'Библиотека', to: '/library', available: true },
@@ -32,6 +33,7 @@ const navItems = computed(() => [
 
 const hubItems = [
   { id: 'prayers', symbol: '◷', label: 'Расписание', to: '/schedule', description: 'Молитвенные часы сообществ, на которые вы подписаны.' },
+  { id: 'prayerbook', symbol: '☦', label: 'Молитвослов', to: '/prayer-book', description: 'Собрание молитв по темам и случаям жизни.' },
   { id: 'broadcasts', symbol: '◉', label: 'Эфиры', to: '/broadcasts', description: 'Действующие и предстоящие молитвенные трансляции.' },
   { id: 'communities', symbol: '♙', label: 'Сообщества', to: '/communities', description: 'Ваши общины, храмы и новые пространства для молитвы.' },
 ] as const

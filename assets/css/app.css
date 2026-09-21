@@ -244,6 +244,36 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .prayer-catalog-preview { max-height: 220px; overflow: auto; padding: 16px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); }
 .prayer-catalog-preview strong { display: block; margin-bottom: 8px; color: var(--text-primary); }
 .prayer-catalog-preview p { margin: 0; color: var(--text-secondary); line-height: 1.65; white-space: pre-line; }
+.prayerbook-page { gap: 22px; }
+.prayerbook-hero { padding: 28px; border: 1px solid var(--border-default); border-radius: 14px; background: radial-gradient(circle at 0 0, rgba(197,165,90,.14), transparent 48%), var(--bg-surface); }
+.prayerbook-layout { min-height: 680px; display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); gap: 16px; }
+.prayerbook-tree, .prayerbook-content { min-width: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); }
+.prayerbook-tree > header { min-height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border-default); }
+.prayerbook-tree > header span { min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); color: var(--accent); font-size: 11px; }
+.prayerbook-tree__list { max-height: 760px; overflow: auto; padding: 7px; }
+.prayerbook-tree-row { min-width: max-content; width: 100%; display: grid; grid-template-columns: 28px minmax(180px, 1fr); align-items: center; padding-left: calc(var(--tree-depth) * 18px); border-radius: 8px; }
+.prayerbook-tree-row:hover { background: var(--bg-raised); }
+.prayerbook-tree-row.active { background: rgba(197,165,90,.11); box-shadow: inset 3px 0 var(--accent); }
+.prayerbook-tree-row__toggle { width: 26px; height: 40px; border: 0; background: transparent; color: var(--accent); font-size: 18px; cursor: pointer; }
+.prayerbook-tree-row__spacer { width: 26px; }
+.prayerbook-tree-row__main { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 9px 10px 3px; border: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
+.prayerbook-tree-row__main strong { overflow: hidden; max-width: 225px; text-overflow: ellipsis; white-space: nowrap; }
+.prayerbook-tree-row__main small { color: var(--text-secondary); font-size: 10px; }
+.prayerbook-content { padding: 24px; }
+.prayerbook-content__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 22px; padding-bottom: 20px; border-bottom: 1px solid var(--border-default); }
+.prayerbook-content__header > div { min-width: 0; }
+.prayerbook-content__header p, .prayerbook-prayer header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.prayerbook-content__header h3 { margin-top: 5px; font-size: 32px; }
+.prayerbook-content__header div > span { display: block; margin-top: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.prayerbook-content__header .product-search { width: min(280px, 100%); flex: none; }
+.prayerbook-list { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; }
+.prayerbook-prayer { padding: clamp(20px, 3.5vw, 36px); border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-raised); }
+.prayerbook-prayer h3 { margin-top: 5px; font-size: clamp(28px, 3vw, 38px); }
+.prayerbook-prayer__text { margin-top: 22px; color: var(--text-primary); font-family: 'EB Garamond', Georgia, serif; font-size: clamp(19px, 2vw, 23px); line-height: 1.72; white-space: pre-line; }
+.prayerbook-prayer footer { display: flex; justify-content: flex-end; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-default); }
+.prayerbook-empty { min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-secondary); text-align: center; }
+.prayerbook-empty span { color: var(--accent); font-size: 44px; }
+.prayerbook-empty strong { color: var(--text-primary); font-size: 20px; }
 .product-dialog footer .app-button--primary { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); font-weight: 800; }
 .product-dialog footer .app-button--primary:disabled { opacity: .68; color: var(--accent-contrast); }
 .broadcast-schedule-fields { padding: 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.06); }
@@ -745,7 +775,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .app-mobile-hub__panel > header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .app-mobile-hub__panel > header h2 { margin-top: 3px; font-size: 28px; }
   .app-mobile-hub__panel > header > button { width: 44px; height: 44px; flex: none; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-raised); color: var(--text-primary); font-size: 26px; cursor: pointer; }
-  .app-mobile-hub__tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 18px 14px; padding: 4px; border-radius: 12px; background: var(--bg-interactive); }
+  .app-mobile-hub__tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 18px 14px; padding: 4px; border-radius: 12px; background: var(--bg-interactive); }
   .app-mobile-hub__tabs button { min-width: 0; min-height: 38px; overflow: hidden; padding: 0 7px; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   .app-mobile-hub__tabs button.active { background: var(--bg-surface); color: var(--accent); box-shadow: 0 4px 12px rgba(0,0,0,.18); }
   .app-mobile-hub__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -850,6 +880,15 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .product-dialog footer, .product-form__actions { flex-direction: column-reverse; }
   .product-dialog footer .app-button, .product-form__actions .app-button { width: 100%; }
   .product-form__row { grid-template-columns: 1fr; }
+  .prayerbook-hero { padding: 20px; }
+  .prayerbook-layout { min-height: 0; grid-template-columns: 1fr; }
+  .prayerbook-tree__list { max-height: 320px; }
+  .prayerbook-tree-row { padding-left: calc(var(--tree-depth) * 14px); }
+  .prayerbook-content { padding: 17px; }
+  .prayerbook-content__header { align-items: stretch; flex-direction: column; }
+  .prayerbook-content__header .product-search { width: 100%; }
+  .prayerbook-prayer { padding: 20px; }
+  .prayerbook-prayer footer .app-button { width: 100%; justify-content: center; }
   .prayer-content-mode__options { grid-template-columns: 1fr; }
   dialog.schedule-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
   .schedule-dialog .schedule-form { max-height: calc(100dvh - 16px); }
