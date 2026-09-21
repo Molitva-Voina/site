@@ -1,5 +1,12 @@
 import { apiRequest, authHeaders } from './client'
-import type { PrayerSessionDto, PrayerSessionMemberDto, PrayerSpeakerRequestDto } from './types'
+import type {
+  PrayerConnectionDto,
+  PrayerConnectionHeartbeatDto,
+  PrayerMediaAccessDto,
+  PrayerSessionDto,
+  PrayerSessionMemberDto,
+  PrayerSpeakerRequestDto,
+} from './types'
 
 export interface CreatePrayerSessionPayload {
   communityId: string
@@ -172,6 +179,49 @@ export const joinPrayerSession = async (accessToken: string, id: string) => {
 export const leavePrayerSession = async (accessToken: string, id: string) => {
   await apiRequest(`/api/v1/sessions/${id}/leave`, {
     method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+}
+
+export const createPrayerConnection = async (accessToken: string, sessionId: string) => {
+  const response = await apiRequest<PrayerConnectionDto>(`/api/v1/sessions/${sessionId}/connections`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const heartbeatPrayerConnection = async (
+  accessToken: string,
+  sessionId: string,
+  connectionId: string,
+) => {
+  const response = await apiRequest<PrayerConnectionHeartbeatDto>(
+    `/api/v1/sessions/${sessionId}/connections/${connectionId}/heartbeat`,
+    { method: 'PUT', headers: authHeaders(accessToken) },
+  )
+  return response.data
+}
+
+export const getPrayerMediaAccess = async (
+  accessToken: string,
+  sessionId: string,
+  connectionId: string,
+) => {
+  const response = await apiRequest<PrayerMediaAccessDto>(
+    `/api/v1/sessions/${sessionId}/connections/${connectionId}/media-token`,
+    { method: 'POST', headers: authHeaders(accessToken) },
+  )
+  return response.data
+}
+
+export const closePrayerConnection = async (
+  accessToken: string,
+  sessionId: string,
+  connectionId: string,
+) => {
+  await apiRequest(`/api/v1/sessions/${sessionId}/connections/${connectionId}`, {
+    method: 'DELETE',
     headers: authHeaders(accessToken),
   })
 }

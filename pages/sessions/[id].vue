@@ -24,6 +24,7 @@ const actionError = ref('')
 const coverPending = ref(false)
 const interested = ref(false)
 const joined = ref(false)
+const liveVoiceRole = ref<'speaker' | 'listener' | ''>('')
 const members = ref<PrayerSessionMemberDto[]>([])
 const membersPending = ref(false)
 const voicePendingUserId = ref('')
@@ -52,7 +53,7 @@ const isHost = computed(() => Boolean(
 const canModerate = computed(() => Boolean(session.value?.capabilities?.moderate))
 const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
 const isActiveParticipant = computed(() => session.value?.me?.status === 'active')
-const canSpeak = computed(() => session.value?.me?.voiceRole === 'speaker')
+const canSpeak = computed(() => (liveVoiceRole.value || session.value?.me?.voiceRole) === 'speaker')
 const canStartNow = computed(() => {
   if (!session.value?.plannedAt || !session.value.plannedEndAt) return false
   const current = Date.now()
@@ -252,6 +253,7 @@ const refreshWhenStatusChanges = async () => {
 
 watch(session, (value) => {
   joined.value = value?.me?.status === 'active'
+  liveVoiceRole.value = value?.me?.voiceRole === 'speaker' ? 'speaker' : value?.me?.voiceRole === 'listener' ? 'listener' : ''
   if (liveStatusTimer) {
     clearInterval(liveStatusTimer)
     liveStatusTimer = undefined
@@ -312,7 +314,7 @@ useSeoMeta({
           <AppButton v-if="!authenticated" to="/login">Войти для участия</AppButton>
           <template v-else-if="!isHost">
             <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" variant="secondary" @click="toggleInterest">{{ interested ? 'Не ждать' : 'Буду участвовать' }}</AppButton>
-            <AppButton v-if="session.status === 'scheduled' || session.status === 'live'" :disabled="actionPending" @click="toggleJoin">{{ joined ? 'Покинуть' : session.status === 'live' ? 'Присоединиться' : 'Вступить' }}</AppButton>
+            <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" @click="toggleJoin">{{ joined ? 'Покинуть' : 'Вступить' }}</AppButton>
           </template>
           <AppButton v-if="isHost && session.status === 'scheduled' && canStartNow" :disabled="actionPending || session.integration?.status === 'creating'" @click="start">{{ session.integration?.status === 'creating' ? 'Подготовка эфира…' : 'Начать сейчас' }}</AppButton>
           <span v-else-if="isHost && session.status === 'scheduled'" class="product-access-note">Эфир запустится автоматически в назначенное время</span>
@@ -338,18 +340,30 @@ useSeoMeta({
       </section>
 
       <section v-if="session.status === 'live'" class="session-panel session-on-air">
-        <span aria-hidden="true">◉</span>
-        <div>
-          <h3>Трансляция идёт</h3>
-          <p v-if="canSpeak">У вас есть право вещания в этой молитве.</p>
-          <p v-else>{{ joined || isHost ? 'Вы подключены к молитвенной сессии как слушатель.' : 'Присоединитесь, чтобы участвовать в молитве.' }}</p>
-          <AppButton
-            v-if="isActiveParticipant && !canSpeak && !canModerate"
-            variant="secondary"
-            :disabled="speakerRequestPending || speakerRequestStatus === 'pending'"
-            @click="requestToSpeak"
-          >{{ speakerRequestStatus === 'pending' ? 'Запрос отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
+        <div class="session-on-air__intro">
+          <span aria-hidden="true">◉</span>
+          <div>
+            <h3>Трансляция идёт</h3>
+            <p v-if="canSpeak">У вас есть право вещания в этой молитве.</p>
+            <p v-else>{{ joined || isHost ? 'Вы участвуете в молитве как слушатель.' : 'Подключитесь, чтобы слушать молитву.' }}</p>
+            <AppButton
+              v-if="(joined || isHost || isActiveParticipant) && !canSpeak && !canModerate"
+              variant="secondary"
+              :disabled="speakerRequestPending || speakerRequestStatus === 'pending'"
+              @click="requestToSpeak"
+            >{{ speakerRequestStatus === 'pending' ? 'Запрос отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
+          </div>
         </div>
+        <PrayerBroadcastPlayer
+          v-if="authenticated && accessToken"
+          :session-id="id"
+          :access-token="accessToken"
+          :initial-role="liveVoiceRole || session.me?.voiceRole"
+          :initial-media-access-version="session.me?.mediaAccessVersion"
+          @joined="joined = true"
+          @role-change="liveVoiceRole = $event"
+        />
+        <AppButton v-else to="/login">Войти и слушать эфир</AppButton>
       </section>
 
       <section v-if="session.status === 'live' && canModerate" class="session-panel session-speakers">

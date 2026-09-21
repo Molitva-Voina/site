@@ -172,6 +172,30 @@ export interface PrayerSessionDto {
   capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, guestListen?: boolean }
 }
 
+export interface PrayerConnectionDto {
+  connectionId: string
+  heartbeatIntervalSeconds: number
+  presenceTtlSeconds: number
+}
+
+export interface PrayerConnectionHeartbeatDto {
+  connectionId: string
+  status: 'active'
+  voiceRole: 'speaker' | 'listener'
+  mediaAccessVersion: string
+}
+
+export interface PrayerMediaAccessDto {
+  websocketUrl: string
+  roomID: number
+  pin: string
+  coturn_user: string
+  coturn_pass: string
+  role: 'speaker' | 'listener'
+  capabilities: { subscribe: boolean, publish: boolean }
+  expiresAt: string
+}
+
 export interface LibraryBookDto {
   id: string
   name: string
