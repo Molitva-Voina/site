@@ -19,4 +19,6 @@ export interface CommunityDetail extends CommunitySummary {
   }
   scheduleTimezone: string
   scheduleWindows: CommunityScheduleWindowDto[]
+  allowComments: boolean
+  autoPrayerSchedule: boolean
 }

@@ -13,8 +13,10 @@ import {
   replaceCommunitySchedule,
   setCommunityMemberPrayerPermission,
   setCommunityMemberPublishing,
+  setCommunityMemberSettingsPermission,
   setCommunityPostCommentsHidden,
   updateCommunity,
+  updateCommunitySettings,
 } from '~/shared/api/community'
 import {
   finishPrayerSession,
@@ -41,8 +43,11 @@ const communityMembers = ref<CommunityMemberDto[]>([])
 const membersPending = ref(false)
 const publishingMemberPendingId = ref('')
 const prayerMemberPendingId = ref('')
+const settingsMemberPendingId = ref('')
 const communityPending = ref(false)
 const communitySaveVersion = ref(0)
+const settingsPending = ref(false)
+const settingsSaveVersion = ref(0)
 const deletingPostId = ref('')
 const postDeleteVersion = ref(0)
 const commentVisibilityPendingId = ref('')
@@ -91,6 +96,8 @@ const viewModel = computed<CommunityDetail | null>(() => {
       : null,
     scheduleTimezone: schedule.timezone,
     scheduleWindows: schedule.windows,
+    allowComments: community.allowComments,
+    autoPrayerSchedule: community.autoPrayerSchedule,
   }
 })
 
@@ -110,9 +117,15 @@ const canCreatePrayer = computed(() => {
   return membership?.status === 'ACTIVE'
     && (membership.role === 'OWNER' || membership.canCreatePrayer === true)
 })
+const canManageSettings = computed(() => {
+  const membership = details.data.value?.community.membership
+  return membership?.status === 'ACTIVE'
+    && (membership.role === 'OWNER' || membership.canManageSettings === true)
+})
 const isMember = computed(() => Boolean(details.data.value?.community.membership?.status === 'ACTIVE'))
 const membershipLabel = computed(() => {
   if (isOwner.value) return 'Вы владелец'
+  if (canManageSettings.value) return 'Вам доверено управление настройками'
   if (canCreatePrayer.value && canPost.value) return 'Вам разрешены публикации и проведение молитв'
   if (canCreatePrayer.value) return 'Вам разрешено проводить молитвы'
   if (canPost.value) return 'Вам разрешены публикации'
@@ -179,6 +192,23 @@ const changePrayerPermission = async (payload: { userId: string, canCreatePrayer
   }
   finally {
     prayerMemberPendingId.value = ''
+  }
+}
+
+const changeSettingsPermission = async (payload: { userId: string, canManageSettings: boolean }) => {
+  if (!accessToken.value || !isOwner.value) return
+  settingsMemberPendingId.value = payload.userId
+  actionError.value = ''
+  try {
+    await setCommunityMemberSettingsPermission(accessToken.value, id.value, payload.userId, payload.canManageSettings)
+    const member = communityMembers.value.find(item => item.user.id === payload.userId)
+    if (member) member.canManageSettings = payload.canManageSettings
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить право управления настройками'
+  }
+  finally {
+    settingsMemberPendingId.value = ''
   }
 }
 
@@ -309,8 +339,25 @@ const saveCommunity = async (payload: { name: string, description: string }) => 
   }
 }
 
+const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedule: boolean }) => {
+  if (!accessToken.value || !canManageSettings.value) return
+  settingsPending.value = true
+  actionError.value = ''
+  try {
+    await updateCommunitySettings(accessToken.value, id.value, payload)
+    await details.refresh()
+    settingsSaveVersion.value += 1
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось сохранить настройки сообщества'
+  }
+  finally {
+    settingsPending.value = false
+  }
+}
+
 const saveSchedule = async (payload: WeeklySchedulePayload) => {
-  if (!accessToken.value || !isOwner.value) return
+  if (!accessToken.value || !canManageSettings.value) return
   schedulePending.value = true
   actionError.value = ''
   try {
@@ -339,6 +386,7 @@ useSeoMeta({
     :is-owner="isOwner"
     :can-post="canPost"
     :can-create-prayer="canCreatePrayer"
+    :can-manage-settings="canManageSettings"
     :is-member="isMember"
     :authenticated="authenticated"
     :membership-label="membershipLabel"
@@ -347,6 +395,7 @@ useSeoMeta({
     :members-pending="membersPending"
     :publishing-member-pending-id="publishingMemberPendingId"
     :prayer-member-pending-id="prayerMemberPendingId"
+    :settings-member-pending-id="settingsMemberPendingId"
     :action-pending="actionPending"
     :post-pending="postPending"
     :post-save-version="postSaveVersion"
@@ -360,6 +409,8 @@ useSeoMeta({
     :cover-pending="coverPending"
     :community-pending="communityPending"
     :community-save-version="communitySaveVersion"
+    :settings-pending="settingsPending"
+    :settings-save-version="settingsSaveVersion"
     :schedule-pending="schedulePending"
     :schedule-save-version="scheduleSaveVersion"
     :schedule-load-error="details.data.value?.scheduleError || ''"
@@ -372,9 +423,11 @@ useSeoMeta({
     @toggle-post-comments="togglePostComments"
     @upload-cover="uploadCover"
     @save-community="saveCommunity"
+    @save-settings="saveSettings"
     @save-schedule="saveSchedule"
     @change-publishing-permission="changePublishingPermission"
     @change-prayer-permission="changePrayerPermission"
+    @change-settings-permission="changeSettingsPermission"
   />
   <AppShell v-else title="Сообщество" active="communities" mobile-back-to="/communities">
     <div v-if="details.pending.value" class="product-state"><span class="product-spinner" /> Загружаем сообщество…</div>

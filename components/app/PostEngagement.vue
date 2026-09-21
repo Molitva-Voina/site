@@ -90,7 +90,7 @@ const toggleLike = async () => {
 
 const submitComment = async () => {
   const body = commentBody.value.trim()
-  if (!props.accessToken || !props.canComment || !body || commentsPending.value) return
+  if (!props.accessToken || !props.canComment || !props.post.commentsAllowed || !body || commentsPending.value) return
   commentsPending.value = true
   errorMessage.value = ''
   try {
@@ -168,7 +168,7 @@ if (props.expanded) void loadComments()
 
     <p v-if="props.post.commentsHidden" class="post-engagement__notice">Комментарии скрыты модератором.</p>
     <div v-else-if="commentsOpen" class="post-comments">
-      <form v-if="props.canComment && props.accessToken" class="post-comment-form" @submit.prevent="submitComment">
+      <form v-if="props.canComment && props.accessToken && props.post.commentsAllowed" class="post-comment-form" @submit.prevent="submitComment">
         <label :for="`comment-${props.post.id}`">Ваш комментарий</label>
         <textarea
           :id="`comment-${props.post.id}`"
@@ -182,6 +182,7 @@ if (props.expanded) void loadComments()
           {{ commentsPending ? 'Отправляем…' : 'Отправить' }}
         </AppButton>
       </form>
+      <p v-else-if="!props.post.commentsAllowed" class="post-engagement__notice">В этом сообществе новые комментарии отключены.</p>
       <p v-else-if="!props.accessToken" class="post-engagement__notice">
         <NuxtLink to="/login">Войдите</NuxtLink>, чтобы оставить комментарий.
       </p>

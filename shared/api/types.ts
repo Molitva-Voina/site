@@ -51,6 +51,8 @@ export interface CommunityDto {
   description: string | null
   groupType: string
   timezone: string | null
+  allowComments: boolean
+  autoPrayerSchedule: boolean
   isChurchCommunity: boolean
   avatarUrl: string | null
   coverUrl: string | null
@@ -63,6 +65,7 @@ export interface CommunityDto {
     status: 'ACTIVE' | string
     canPublish: boolean
     canCreatePrayer: boolean
+    canManageSettings: boolean
   } | null
 }
 
@@ -71,6 +74,7 @@ export interface CommunityMemberDto {
   role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
   canPublish: boolean
   canCreatePrayer: boolean
+  canManageSettings: boolean
 }
 
 export interface PrayerSessionMemberDto {
@@ -98,6 +102,7 @@ export interface CommunityPostDto {
   title: string
   body: string
   commentsHidden: boolean
+  commentsAllowed: boolean
   createdAt: string
   updatedAt: string
   editedAt?: string | null

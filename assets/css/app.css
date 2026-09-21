@@ -78,6 +78,12 @@
 .live-management button { min-height: 48px; margin-top: 8px; padding: 0 18px; border: 1px solid var(--status-live); border-radius: 8px; background: transparent; color: var(--status-live); cursor: pointer; }
 
 .community-schedule, .community-feed { display: flex; flex-direction: column; gap: 14px; }
+.community-settings-form { gap: 14px !important; }
+.community-setting-option { display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px !important; padding: 16px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); cursor: pointer; }
+.community-setting-option input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+.community-setting-option span { display: flex; flex-direction: column; gap: 4px; }
+.community-setting-option strong { color: var(--text-primary); font-size: 14px; }
+.community-setting-option small { color: var(--text-secondary); font-size: 12px; font-weight: 400; line-height: 1.5; }
 .community-feed > header { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .community-feed__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .community-schedule > header { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }

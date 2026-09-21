@@ -129,6 +129,19 @@ export const updateCommunity = async (
   return response.data
 }
 
+export const updateCommunitySettings = async (
+  accessToken: string,
+  id: string,
+  payload: { allowComments: boolean, autoPrayerSchedule: boolean },
+) => {
+  const response = await apiRequest<CommunityDto>(`/v1/groups/${id}/settings`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
 export const joinCommunity = async (accessToken: string, id: string) => {
   const response = await apiRequest(`/v1/groups/${id}/join`, {
     method: 'POST',
@@ -189,6 +202,23 @@ export const setCommunityMemberPrayerPermission = async (
       method: 'PATCH',
       headers: authHeaders(accessToken),
       body: { canCreatePrayer },
+    },
+  )
+  return response.data
+}
+
+export const setCommunityMemberSettingsPermission = async (
+  accessToken: string,
+  groupId: string,
+  userId: string,
+  canManageSettings: boolean,
+) => {
+  const response = await apiRequest<{ canManageSettings: boolean }>(
+    `/v1/groups/${groupId}/members/${userId}/settings-permission`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: { canManageSettings },
     },
   )
   return response.data
