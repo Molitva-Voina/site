@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   title?: string
-  active?: 'home' | 'prayers' | 'prayerbook' | 'broadcasts' | 'communities' | 'profile' | 'moderation' | 'more'
+  active?: 'home' | 'prayers' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',

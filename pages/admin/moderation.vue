@@ -19,9 +19,9 @@ import {
 import type { AccountKind } from '~/shared/api/types'
 
 const { accessToken } = useAuth()
-const { hasPermission, canModerateUsers, canManagePrayerCatalog, canAccessModeration } = useProductAccess()
+const { hasPermission, canModerateUsers, canManagePrayerCatalog, canManageLibrary, canAccessModeration } = useProductAccess()
 
-const activeSection = ref<'users' | 'reviews' | 'prayers'>('users')
+const activeSection = ref<'users' | 'reviews' | 'prayers' | 'library'>('users')
 const users = ref<AdminUserDto[]>([])
 const reviews = ref<AccountReviewDto[]>([])
 const roles = ref<AdminRoleDto[]>([])
@@ -240,7 +240,7 @@ const initialize = async () => {
 }
 
 watch(
-  [accessToken, canAccessModeration, canReadUsers, canReviewAccounts, canManageRoles, canManagePrayerCatalog],
+  [accessToken, canAccessModeration, canReadUsers, canReviewAccounts, canManageRoles, canManagePrayerCatalog, canManageLibrary],
   initialize,
   { immediate: true },
 )
@@ -263,7 +263,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         <div>
           <p>управление и модерация</p>
           <h2 id="moderation-title">Администраторская</h2>
-          <span>Управляйте пользователями, полномочиями и древовидным молитвословом.</span>
+          <span>Управляйте пользователями, полномочиями, молитвословом и электронной библиотекой.</span>
         </div>
         <dl v-if="canModerateUsers">
           <div><dt>Пользователей</dt><dd>{{ usersMeta.total }}</dd></div>
@@ -281,6 +281,9 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         </button>
         <button v-if="canManagePrayerCatalog" type="button" :class="{ active: activeSection === 'prayers' }" @click="activeSection = 'prayers'">
           Молитвослов
+        </button>
+        <button v-if="canManageLibrary" type="button" :class="{ active: activeSection === 'library' }" @click="activeSection = 'library'">
+          Библиотека
         </button>
       </nav>
 
@@ -424,6 +427,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         </div>
       </section>
       <PrayerCatalogAdmin v-else-if="activeSection === 'prayers' && canManagePrayerCatalog" />
+      <LibraryAdmin v-else-if="activeSection === 'library' && canManageLibrary" />
     </section>
   </AppShell>
 </template>

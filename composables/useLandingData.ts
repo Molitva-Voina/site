@@ -30,6 +30,7 @@ export interface CommunityCard {
 
 export interface LibraryBook {
   id: string
+  href: string
   category: string
   title: string
   image: string
@@ -124,6 +125,7 @@ export const useLandingData = () => {
     .slice(0, 4)
     .map((book, index) => ({
       id: book.id,
+      href: `/library/${book.id}`,
       category: 'Библиотека',
       title: textValue(book.name),
       image: book.cover

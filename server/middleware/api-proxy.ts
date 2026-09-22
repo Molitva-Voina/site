@@ -12,6 +12,7 @@ const contentPrefixes = [
   '/api/v1/admin/page-revisions',
   '/api/v1/admin/prayer-categories',
   '/api/v1/admin/prayers',
+  '/api/v1/admin/library',
 ]
 
 const identityAdminPrefixes = [

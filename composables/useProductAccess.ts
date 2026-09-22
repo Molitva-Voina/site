@@ -27,8 +27,11 @@ export const useProductAccess = () => {
   const canManagePrayerCatalog = computed(() => Boolean(
     authenticated.value && hasPermission('content.catalog.manage'),
   ))
+  const canManageLibrary = computed(() => Boolean(
+    authenticated.value && hasPermission('content.catalog.manage'),
+  ))
   const canAccessModeration = computed(() => Boolean(
-    canModerateUsers.value || canManagePrayerCatalog.value,
+    canModerateUsers.value || canManagePrayerCatalog.value || canManageLibrary.value,
   ))
   const accountKindLabel = computed(() => {
     if (user.value?.accountKind === 'CLERGY') return 'Священнослужитель'
@@ -43,6 +46,7 @@ export const useProductAccess = () => {
     hasApprovedReligiousAccount,
     canModerateUsers,
     canManagePrayerCatalog,
+    canManageLibrary,
     canAccessModeration,
     accountKindLabel,
   }

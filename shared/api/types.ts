@@ -221,7 +221,7 @@ export interface LibraryBookDto {
   publishedAt: string | null
   updatedAt: string
   cover: null | { id: string, mimeType: string, sizeBytes: number }
-  document: null | { id: string, mimeType: string, sizeBytes: number }
+  document: null | { id: string, originalFilename: string, mimeType: string, sizeBytes: number }
 }
 
 export interface LegalDocumentDto {

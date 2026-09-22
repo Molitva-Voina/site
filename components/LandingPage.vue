@@ -357,7 +357,7 @@ const stats = [
         <SectionHeader eyebrow="слово божие и святые тексты" title="Библиотека богослужебных текстов" action="Вся библиотека" href="/library" />
         <LandingSectionSkeleton v-if="booksPending" variant="books" :count="4" label="Загружаем библиотеку…" />
         <div v-else-if="books.length" class="library-grid">
-          <article v-for="(book, bookIndex) in books" :key="book.id" class="book-card" data-editor-dynamic="book">
+          <NuxtLink v-for="(book, bookIndex) in books" :key="book.id" :to="book.href" class="book-card" data-editor-dynamic="book">
             <LandingMedia
               :src="book.image"
               :fallback="`/images/book-${(bookIndex % 4) + 1}.png`"
@@ -366,7 +366,7 @@ const stats = [
               :height="380"
             />
             <div><p>{{ book.category }}</p><h3>{{ book.title }}</h3></div>
-          </article>
+          </NuxtLink>
         </div>
         <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': booksError }">
           <img src="/icons/book-open.svg" alt="" width="30" height="30">

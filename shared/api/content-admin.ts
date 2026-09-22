@@ -27,6 +27,27 @@ export interface AdminPrayerTextDto {
   category: AdminPrayerCategoryDto
 }
 
+export interface AdminLibraryAssetDto {
+  id: string
+  kind: 'BOOK_COVER' | 'BOOK_DOCUMENT'
+  originalFilename: string
+  mimeType: string
+  sizeBytes: number
+}
+
+export interface AdminLibraryBookDto {
+  id: string
+  name: string
+  description: string | null
+  coverAssetId: string | null
+  documentAssetId: string | null
+  status: ContentStatus
+  publishedAt: string | null
+  updatedAt: string
+  cover: AdminLibraryAssetDto | null
+  document: AdminLibraryAssetDto | null
+}
+
 interface AdminPage<T> {
   items: T[]
   meta: ApiMeta
@@ -130,14 +151,59 @@ export const deleteAdminPrayer = async (accessToken: string, prayerId: string) =
   })
 }
 
+export const listAdminLibraryBooks = (accessToken: string, query?: string) =>
+  listAll<AdminLibraryBookDto>(accessToken, '/api/v1/admin/library/books', {
+    q: query,
+    sort: 'updatedAt',
+    order: 'desc',
+  })
+
+export const createAdminLibraryBook = async (
+  accessToken: string,
+  payload: { name: string, description?: string, coverAssetId?: string | null, documentAssetId: string },
+) => {
+  const response = await apiRequest<AdminLibraryBookDto>('/api/v1/admin/library/books', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const updateAdminLibraryBook = async (
+  accessToken: string,
+  bookId: string,
+  payload: {
+    name: string
+    description?: string | null
+    coverAssetId?: string | null
+    documentAssetId?: string | null
+    expectedUpdatedAt: string
+  },
+) => {
+  const response = await apiRequest<AdminLibraryBookDto>(`/api/v1/admin/library/books/${bookId}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const deleteAdminLibraryBook = async (accessToken: string, bookId: string) => {
+  await apiRequest(`/api/v1/admin/library/books/${bookId}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  })
+}
+
 export const transitionAdminContent = async (
   accessToken: string,
-  resource: 'prayer-categories' | 'prayers',
+  resource: 'prayer-categories' | 'prayers' | 'library/books',
   id: string,
   action: ContentWorkflowAction,
   comment?: string,
 ) => {
-  const response = await apiRequest<AdminPrayerCategoryDto | AdminPrayerTextDto>(
+  const response = await apiRequest<AdminPrayerCategoryDto | AdminPrayerTextDto | AdminLibraryBookDto>(
     `/api/v1/admin/${resource}/${id}/workflow`,
     {
       method: 'POST',

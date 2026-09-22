@@ -1,0 +1,51 @@
+import { apiRequest, authHeaders } from './client'
+import type { ApiMeta, CmsAssetDto, LibraryBookDto } from './types'
+
+export interface LibraryDocumentUrlDto {
+  url: string
+  expiresIn: number
+  disposition: 'inline' | 'attachment'
+  filename: string
+  mimeType: string
+}
+
+export const listLibraryBooks = async (query = '') => {
+  const response = await apiRequest<LibraryBookDto[]>('/api/v1/library/books', {
+    query: {
+      limit: 100,
+      sort: 'publishedAt',
+      order: 'desc',
+      ...(query.trim() ? { q: query.trim() } : {}),
+    },
+  })
+  return { items: response.data, meta: response.meta as ApiMeta | undefined }
+}
+
+export const getLibraryBook = async (bookId: string) => {
+  const response = await apiRequest<LibraryBookDto>(`/api/v1/library/books/${encodeURIComponent(bookId)}`)
+  return response.data
+}
+
+export const getLibraryDocumentUrl = async (bookId: string, disposition: 'inline' | 'attachment') => {
+  const response = await apiRequest<LibraryDocumentUrlDto>(
+    `/api/v1/library/books/${encodeURIComponent(bookId)}/document`,
+    { query: { disposition } },
+  )
+  return response.data
+}
+
+export const uploadLibraryAsset = async (
+  accessToken: string,
+  file: File,
+  kind: 'BOOK_DOCUMENT' | 'BOOK_COVER',
+) => {
+  const body = new FormData()
+  body.append('kind', kind)
+  body.append('file', file, file.name)
+  return await $fetch<CmsAssetDto>('/__library-upload', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body,
+    timeout: 120_000,
+  })
+}
