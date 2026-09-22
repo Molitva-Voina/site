@@ -52,7 +52,6 @@ useSeoMeta({
             <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
           </div>
           <div class="library-reader__actions">
-            <a :href="readUrl" target="_blank" rel="noopener" class="reader-action reader-action--secondary">Открыть отдельно</a>
             <a :href="downloadUrl" class="reader-action">Скачать PDF</a>
           </div>
         </header>
@@ -62,7 +61,7 @@ useSeoMeta({
           <PdfDocumentReader :src="readUrl" :title="book.name" />
           <template #fallback><div class="product-state"><span class="product-spinner" /> Подготавливаем просмотрщик…</div></template>
         </ClientOnly>
-        <p class="library-reader__hint">Переключайте страницы стрелками на панели или клавишами ← и →. Кнопка «Открыть отдельно» оставлена для системного просмотрщика.</p>
+        <p class="library-reader__hint">Переключайте страницы стрелками на панели, клавишами ← и → или свайпами на мобильном устройстве.</p>
       </template>
     </section>
   </AppShell>
@@ -79,7 +78,6 @@ useSeoMeta({
 .library-reader__header span { max-width: 720px; color: var(--text-secondary); line-height: 1.6; }
 .library-reader__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .reader-action { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0 20px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-size: 14px; font-weight: 700; cursor: pointer; }
-.reader-action--secondary { border-color: var(--border-default); background: var(--action-secondary); color: var(--text-primary); }
 .reader-action:disabled { opacity: .55; cursor: wait; }
 .library-reader__hint { color: var(--text-secondary); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 760px) {
