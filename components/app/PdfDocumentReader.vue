@@ -21,6 +21,9 @@ let renderTask: RenderTask | null = null
 let resizeObserver: ResizeObserver | null = null
 let resizeTimer: ReturnType<typeof setTimeout> | null = null
 let destroyed = false
+let swipeStartX = 0
+let swipeStartY = 0
+let swipeStartedAt = 0
 
 const pageLabel = computed(() => pageCount.value ? `${pageNumber.value} из ${pageCount.value}` : '—')
 
@@ -118,6 +121,40 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && expanded.value) void setExpanded(false)
 }
 
+const handlePointerDown = (event: PointerEvent) => {
+  if (event.pointerType !== 'touch') return
+  swipeStartX = event.clientX
+  swipeStartY = event.clientY
+  swipeStartedAt = Date.now()
+  try {
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  }
+  catch {
+    // Synthetic events and some embedded browsers do not expose pointer capture.
+  }
+}
+
+const handlePointerUp = (event: PointerEvent) => {
+  if (event.pointerType !== 'touch' || !swipeStartedAt || pending.value || rendering.value) return
+  const deltaX = event.clientX - swipeStartX
+  const deltaY = event.clientY - swipeStartY
+  const duration = Date.now() - swipeStartedAt
+  swipeStartedAt = 0
+  try {
+    ;(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId)
+  }
+  catch {
+    // The pointer may already be released by the browser.
+  }
+
+  if (duration > 800 || Math.abs(deltaX) < 54 || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return
+  void openPage(deltaX < 0 ? pageNumber.value + 1 : pageNumber.value - 1)
+}
+
+const cancelSwipe = () => {
+  swipeStartedAt = 0
+}
+
 onMounted(() => {
   void loadDocument()
   window.addEventListener('keydown', handleWindowKeydown)
@@ -159,7 +196,13 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div class="pdf-reader__viewport" :aria-busy="pending || rendering">
+    <div
+      class="pdf-reader__viewport"
+      :aria-busy="pending || rendering"
+      @pointerdown="handlePointerDown"
+      @pointerup="handlePointerUp"
+      @pointercancel="cancelSwipe"
+    >
       <div v-if="pending" class="pdf-reader__state"><span class="product-spinner" /> Загружаем страницы книги…</div>
       <div v-else-if="errorMessage" class="pdf-reader__state pdf-reader__state--error">
         <strong>Не удалось открыть книгу</strong>
@@ -194,13 +237,13 @@ onBeforeUnmount(() => {
 .pdf-reader__state--error a { min-height: 42px; display: inline-flex; align-items: center; margin-top: 8px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-weight: 700; }
 .pdf-reader__rendering { position: absolute; right: 20px; bottom: 20px; padding: 8px 11px; border-radius: 999px; background: rgba(12,13,15,.82); color: var(--text-secondary); font-size: 11px; }
 @media (max-width: 600px) {
-  .pdf-reader { border-radius: 10px; }
-  .pdf-reader--expanded { inset: 0; border: 0; border-radius: 0; }
-  .pdf-reader__toolbar { align-items: stretch; flex-direction: column; }
+  .pdf-reader { height: 76vh; display: flex; flex-direction: column; border-radius: 10px; }
+  .pdf-reader--expanded { height: auto; inset: 0; border: 0; border-radius: 0; }
+  .pdf-reader__toolbar { position: relative; top: auto; bottom: 0; order: 2; flex: none; align-items: stretch; flex-direction: column; border-top: 1px solid var(--border-default); border-bottom: 0; }
   .pdf-reader__pagination, .pdf-reader__tools { justify-content: space-between; }
   .pdf-reader__zoom { flex: 1; justify-content: space-between; }
   .pdf-reader__expand { flex: none; }
-  .pdf-reader__viewport { min-height: 66vh; padding: 10px; }
-  .pdf-reader__state { min-height: 62vh; }
+  .pdf-reader__viewport { min-height: 0; order: 1; flex: 1; padding: 10px; touch-action: pan-y pinch-zoom; }
+  .pdf-reader__state { min-height: 100%; }
 }
 </style>
