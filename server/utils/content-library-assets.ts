@@ -69,7 +69,7 @@ export const uploadContentLibraryAsset = async ({
       method: 'PUT',
       headers: session.requiredHeaders,
       body: Uint8Array.from(data),
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(240_000),
     })
   }
   catch {
@@ -90,7 +90,7 @@ export const uploadContentLibraryAsset = async ({
           'idempotency-key': globalThis.crypto.randomUUID(),
         },
         retry: 0,
-        timeout: 60_000,
+        timeout: 180_000,
       },
     )
     return response.data

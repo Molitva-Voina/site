@@ -61,7 +61,7 @@ const importFailures = ref<LibraryImportFailure[]>([])
 const importing = ref(false)
 const importFinished = ref(false)
 const importOptions = reactive({ publish: true, skipExistingNames: false })
-const importProgress = reactive({ processed: 0, total: 0, created: 0, skipped: 0, current: '' })
+const importProgress = reactive({ processed: 0, total: 0, created: 0, skipped: 0, current: '', waiting: '' })
 
 const form = reactive({
   id: '',
@@ -124,6 +124,44 @@ const requestErrorMessage = (error: unknown, fallback: string) => {
     || fallback
 }
 
+const requestStatusCode = (error: unknown) => {
+  const value = error as {
+    status?: number
+    statusCode?: number
+    data?: { statusCode?: number }
+    response?: { status?: number, _data?: { statusCode?: number } }
+  }
+  return value.statusCode
+    || value.status
+    || value.data?.statusCode
+    || value.response?.status
+    || value.response?._data?.statusCode
+    || 0
+}
+
+const delay = (milliseconds: number) => new Promise(resolve => window.setTimeout(resolve, milliseconds))
+
+const waitForRetry = async (seconds: number) => {
+  for (let remaining = seconds; remaining > 0; remaining -= 1) {
+    importProgress.waiting = `Лимит запросов достигнут. Автоматический повтор через ${remaining} сек.`
+    await delay(1_000)
+  }
+  importProgress.waiting = ''
+}
+
+async function withRateLimitRetry<T>(operation: () => Promise<T>): Promise<T> {
+  const retryDelays = [10, 20, 35, 60]
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation()
+    }
+    catch (error) {
+      if (requestStatusCode(error) !== 429 || attempt >= retryDelays.length) throw error
+      await waitForRetry(retryDelays[attempt]!)
+    }
+  }
+}
+
 const loadBooks = async () => {
   if (!accessToken.value) return
   pending.value = true
@@ -162,7 +200,7 @@ const resetImport = () => {
   importSelectionError.value = ''
   importFailures.value = []
   importFinished.value = false
-  Object.assign(importProgress, { processed: 0, total: 0, created: 0, skipped: 0, current: '' })
+  Object.assign(importProgress, { processed: 0, total: 0, created: 0, skipped: 0, current: '', waiting: '' })
 }
 
 const openImport = () => {
@@ -305,6 +343,7 @@ const importBooks = async () => {
     created: 0,
     skipped: 0,
     current: '',
+    waiting: '',
   })
 
   try {
@@ -313,6 +352,7 @@ const importBooks = async () => {
       : []
     const existingNames = new Set(existing.map(book => book.name.normalize('NFC').trim().toLocaleLowerCase('ru-RU')))
 
+    let previousUploadStartedAt = 0
     for (const [index, row] of importRows.value.entries()) {
       importProgress.current = row.name
       const nameKey = row.name.toLocaleLowerCase('ru-RU')
@@ -322,19 +362,27 @@ const importBooks = async () => {
           continue
         }
 
-        const asset = row.source === 'remote'
-          ? await uploadLibraryAssetFromUrl(accessToken.value, row.path)
-          : await uploadLibraryAsset(accessToken.value, importFiles.value.get(row.fileKey)!, 'BOOK_DOCUMENT')
-        const created = await createAdminLibraryBook(accessToken.value, {
+        const pacingDelay = Math.max(0, 3_200 - (Date.now() - previousUploadStartedAt))
+        if (pacingDelay) {
+          importProgress.waiting = 'Готовим следующую книгу…'
+          await delay(pacingDelay)
+          importProgress.waiting = ''
+        }
+        previousUploadStartedAt = Date.now()
+
+        const asset = await withRateLimitRetry(() => row.source === 'remote'
+          ? uploadLibraryAssetFromUrl(accessToken.value!, row.path)
+          : uploadLibraryAsset(accessToken.value!, importFiles.value.get(row.fileKey)!, 'BOOK_DOCUMENT'))
+        const created = await withRateLimitRetry(() => createAdminLibraryBook(accessToken.value!, {
           name: row.name,
           description: row.description || undefined,
           documentAssetId: asset.id,
-        })
+        }))
         existingNames.add(nameKey)
         importProgress.created += 1
         if (importOptions.publish) {
-          await transitionAdminContent(accessToken.value, 'library/books', created.id, 'submit')
-          await transitionAdminContent(accessToken.value, 'library/books', created.id, 'publish')
+          await withRateLimitRetry(() => transitionAdminContent(accessToken.value!, 'library/books', created.id, 'submit'))
+          await withRateLimitRetry(() => transitionAdminContent(accessToken.value!, 'library/books', created.id, 'publish'))
         }
       }
       catch (error) {
@@ -350,6 +398,7 @@ const importBooks = async () => {
     }
     importFinished.value = true
     importProgress.current = ''
+    importProgress.waiting = ''
     const result = `Импорт завершён: добавлено ${importProgress.created}, пропущено ${importProgress.skipped}, ошибок ${importFailures.value.length}.`
     showMessage(result, false)
     await loadBooks()
@@ -361,6 +410,7 @@ const importBooks = async () => {
   finally {
     importing.value = false
     importProgress.current = ''
+    importProgress.waiting = ''
   }
 }
 
@@ -542,7 +592,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         <label class="library-file-field">
           <span>PDF-файл <em>обязательно</em></span>
           <input type="file" accept="application/pdf,.pdf" :required="mode === 'create' && !form.documentAssetId" @change="pickDocument">
-          <strong>{{ form.documentName || 'Выберите PDF до 50 МБ' }}</strong>
+          <strong>{{ form.documentName || 'Выберите PDF до 100 МБ' }}</strong>
         </label>
         <label class="library-file-field">
           <span>Обложка <em>необязательно</em></span>
@@ -622,6 +672,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         <section v-if="importing || importFinished" class="library-import-progress" aria-live="polite">
           <div><strong>{{ importing ? `Импортируем ${Math.min(importProgress.processed + 1, importProgress.total)} из ${importProgress.total}` : 'Импорт завершён' }}</strong><span>{{ importProgress.current }}</span></div>
           <progress :value="importProgress.processed" :max="Math.max(importProgress.total, 1)" />
+          <p v-if="importProgress.waiting" class="library-import-wait"><span class="product-spinner" /> {{ importProgress.waiting }}</p>
           <p>Добавлено: {{ importProgress.created }} · Пропущено: {{ importProgress.skipped }} · Ошибок: {{ importFailures.length }}</p>
         </section>
 
@@ -702,6 +753,7 @@ const remove = async (book: AdminLibraryBookDto) => {
 .library-import-progress progress::-webkit-progress-value { border-radius: 999px; background: var(--accent); }
 .library-import-progress progress::-moz-progress-bar { border-radius: 999px; background: var(--accent); }
 .library-import-progress p { color: var(--text-secondary); font-size: 12px; }
+.library-import-progress .library-import-wait { display: flex; align-items: center; gap: 8px; color: var(--accent-soft); }
 .library-file-field { position: relative; padding: 16px; border: 1px dashed var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.04); cursor: pointer; }
 .library-file-field span { display: flex; justify-content: space-between; gap: 10px; }
 .library-file-field em { color: var(--text-secondary); font-size: 11px; font-style: normal; font-weight: 400; }

@@ -4,9 +4,9 @@ import { request as requestHttp } from 'node:http'
 import { request as requestHttps } from 'node:https'
 import { createError } from 'h3'
 
-const MAX_PDF_BYTES = 50 * 1024 * 1024
+const MAX_PDF_BYTES = 100 * 1024 * 1024
 const MAX_REDIRECTS = 5
-const DOWNLOAD_TIMEOUT_MS = 90_000
+const DOWNLOAD_TIMEOUT_MS = 180_000
 
 interface DownloadedPdf {
   data: Buffer
@@ -133,7 +133,7 @@ const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
       const declaredLength = Number(response.headers['content-length'] || 0)
       if (declaredLength > MAX_PDF_BYTES) {
         response.resume()
-        reject(createError({ statusCode: 413, message: 'PDF по ссылке превышает 50 МБ.' }))
+        reject(createError({ statusCode: 413, message: 'PDF по ссылке превышает 100 МБ.' }))
         return
       }
 
@@ -142,7 +142,7 @@ const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
       response.on('data', (chunk: Buffer) => {
         received += chunk.length
         if (received > MAX_PDF_BYTES) {
-          response.destroy(createError({ statusCode: 413, message: 'PDF по ссылке превышает 50 МБ.' }))
+          response.destroy(createError({ statusCode: 413, message: 'PDF по ссылке превышает 100 МБ.' }))
           return
         }
         chunks.push(chunk)

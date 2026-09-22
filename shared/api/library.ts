@@ -46,7 +46,7 @@ export const uploadLibraryAsset = async (
     method: 'POST',
     headers: authHeaders(accessToken),
     body,
-    timeout: 120_000,
+    timeout: 360_000,
   })
 }
 
@@ -55,6 +55,6 @@ export const uploadLibraryAssetFromUrl = async (accessToken: string, url: string
     method: 'POST',
     headers: authHeaders(accessToken),
     body: { url },
-    timeout: 240_000,
+    timeout: 360_000,
   })
 }

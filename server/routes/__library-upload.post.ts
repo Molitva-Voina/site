@@ -3,7 +3,7 @@ import { uploadContentLibraryAsset, type LibraryAssetKind } from '~/server/utils
 
 const rules: Record<LibraryAssetKind, { maxBytes: number, mimeTypes: Set<string>, label: string }> = {
   BOOK_DOCUMENT: {
-    maxBytes: 50 * 1024 * 1024,
+    maxBytes: 100 * 1024 * 1024,
     mimeTypes: new Set(['application/pdf']),
     label: 'PDF-книга',
   },
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
 
   const contentLength = Number(getHeader(event, 'content-length') || 0)
   if (contentLength > rules.BOOK_DOCUMENT.maxBytes + 250_000) {
-    throw createError({ statusCode: 413, message: 'PDF должен быть не больше 50 МБ.' })
+    throw createError({ statusCode: 413, message: 'PDF должен быть не больше 100 МБ.' })
   }
 
   const parts = await readMultipartFormData(event)
