@@ -12,6 +12,7 @@ const document = shallowRef<PDFDocumentProxy | null>(null)
 const pageNumber = ref(1)
 const pageCount = ref(0)
 const zoom = ref(1)
+const expanded = ref(false)
 const pending = ref(true)
 const rendering = ref(false)
 const errorMessage = ref('')
@@ -77,6 +78,15 @@ const changeZoom = async (delta: number) => {
   await renderPage()
 }
 
+const setExpanded = async (value: boolean) => {
+  expanded.value = value
+  window.document.documentElement.classList.toggle('pdf-reader-expanded', value)
+  await nextTick()
+  await renderPage()
+}
+
+const toggleExpanded = () => void setExpanded(!expanded.value)
+
 const loadDocument = async () => {
   pending.value = true
   errorMessage.value = ''
@@ -104,8 +114,13 @@ const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'ArrowRight' || event.key === 'PageDown') void openPage(pageNumber.value + 1)
 }
 
+const handleWindowKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && expanded.value) void setExpanded(false)
+}
+
 onMounted(() => {
   void loadDocument()
+  window.addEventListener('keydown', handleWindowKeydown)
   resizeObserver = new ResizeObserver(() => {
     if (resizeTimer) clearTimeout(resizeTimer)
     resizeTimer = setTimeout(() => void renderPage(), 160)
@@ -115,6 +130,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   destroyed = true
+  window.removeEventListener('keydown', handleWindowKeydown)
+  window.document.documentElement.classList.remove('pdf-reader-expanded')
   if (resizeTimer) clearTimeout(resizeTimer)
   resizeObserver?.disconnect()
   renderTask?.cancel()
@@ -123,17 +140,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="host" class="pdf-reader" tabindex="0" :aria-label="`Просмотр книги «${title}»`" @keydown="handleKeydown">
+  <section ref="host" class="pdf-reader" :class="{ 'pdf-reader--expanded': expanded }" tabindex="0" :aria-label="`Просмотр книги «${title}»`" @keydown="handleKeydown">
     <header class="pdf-reader__toolbar">
       <div class="pdf-reader__pagination">
         <button type="button" :disabled="pageNumber <= 1 || pending || rendering" aria-label="Предыдущая страница" @click="openPage(pageNumber - 1)">←</button>
         <strong>Страница {{ pageLabel }}</strong>
         <button type="button" :disabled="pageNumber >= pageCount || pending || rendering" aria-label="Следующая страница" @click="openPage(pageNumber + 1)">→</button>
       </div>
-      <div class="pdf-reader__zoom">
-        <button type="button" :disabled="zoom <= .6 || pending || rendering" aria-label="Уменьшить масштаб" @click="changeZoom(-.2)">−</button>
-        <span>{{ Math.round(zoom * 100) }}%</span>
-        <button type="button" :disabled="zoom >= 2 || pending || rendering" aria-label="Увеличить масштаб" @click="changeZoom(.2)">+</button>
+      <div class="pdf-reader__tools">
+        <div class="pdf-reader__zoom">
+          <button type="button" :disabled="zoom <= .6 || pending || rendering" aria-label="Уменьшить масштаб" @click="changeZoom(-.2)">−</button>
+          <span>{{ Math.round(zoom * 100) }}%</span>
+          <button type="button" :disabled="zoom >= 2 || pending || rendering" aria-label="Увеличить масштаб" @click="changeZoom(.2)">+</button>
+        </div>
+        <button type="button" class="pdf-reader__expand" :aria-pressed="expanded" @click="toggleExpanded">
+          <span aria-hidden="true">{{ expanded ? '×' : '⛶' }}</span>{{ expanded ? 'Свернуть' : 'На весь экран' }}
+        </button>
       </div>
     </header>
 
@@ -152,10 +174,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pdf-reader { overflow: hidden; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-interactive); box-shadow: 0 24px 70px rgba(0,0,0,.22); outline: none; }
+.pdf-reader--expanded { position: fixed; z-index: 1200; inset: 12px; display: flex; flex-direction: column; border-color: var(--border-accent); background: var(--bg-surface); box-shadow: 0 0 0 100vmax rgba(0,0,0,.78), 0 30px 100px rgba(0,0,0,.68); }
+.pdf-reader--expanded .pdf-reader__viewport { min-height: 0; flex: 1; }
+:global(html.pdf-reader-expanded) { overflow: hidden; }
 .pdf-reader:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(197,165,90,.16), 0 24px 70px rgba(0,0,0,.22); }
 .pdf-reader__toolbar { position: sticky; z-index: 2; top: 0; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; border-bottom: 1px solid var(--border-default); background: color-mix(in srgb, var(--bg-raised) 94%, transparent); backdrop-filter: blur(12px); }
-.pdf-reader__pagination, .pdf-reader__zoom { display: flex; align-items: center; gap: 9px; }
+.pdf-reader__pagination, .pdf-reader__zoom, .pdf-reader__tools { display: flex; align-items: center; gap: 9px; }
 .pdf-reader__toolbar button { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--border-default); border-radius: 9px; background: var(--action-secondary); color: var(--text-primary); font-size: 18px; font-weight: 800; cursor: pointer; }
+.pdf-reader__toolbar .pdf-reader__expand { width: auto; display: inline-flex; gap: 8px; padding: 0 14px; font-size: 12px; }
+.pdf-reader__expand > span { color: var(--accent); font-size: 20px; line-height: 1; }
 .pdf-reader__toolbar button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-soft); }
 .pdf-reader__toolbar button:disabled { cursor: default; opacity: .4; }
 .pdf-reader__pagination strong, .pdf-reader__zoom span { color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap; }
@@ -168,8 +195,11 @@ onBeforeUnmount(() => {
 .pdf-reader__rendering { position: absolute; right: 20px; bottom: 20px; padding: 8px 11px; border-radius: 999px; background: rgba(12,13,15,.82); color: var(--text-secondary); font-size: 11px; }
 @media (max-width: 600px) {
   .pdf-reader { border-radius: 10px; }
+  .pdf-reader--expanded { inset: 0; border: 0; border-radius: 0; }
   .pdf-reader__toolbar { align-items: stretch; flex-direction: column; }
-  .pdf-reader__pagination, .pdf-reader__zoom { justify-content: space-between; }
+  .pdf-reader__pagination, .pdf-reader__tools { justify-content: space-between; }
+  .pdf-reader__zoom { flex: 1; justify-content: space-between; }
+  .pdf-reader__expand { flex: none; }
   .pdf-reader__viewport { min-height: 66vh; padding: 10px; }
   .pdf-reader__state { min-height: 62vh; }
 }
