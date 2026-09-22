@@ -89,12 +89,12 @@ useSeoMeta({
           <article v-for="book in books" :key="book.id" class="library-book-card">
             <div class="library-book-card__body">
               <p>электронная книга</p>
-              <h3><NuxtLink :to="`/library/${book.id}`">{{ book.name }}</NuxtLink></h3>
+              <h3><a :href="`/library/${encodeURIComponent(book.id)}`">{{ book.name }}</a></h3>
               <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
               <small>{{ book.document ? `PDF · ${formatBytes(book.document.sizeBytes)}` : 'Документ готовится' }}</small>
             </div>
             <footer>
-              <AppButton v-if="book.document" :to="`/library/${book.id}`">Читать</AppButton>
+              <a v-if="book.document" :href="`/library/${encodeURIComponent(book.id)}`" class="app-button app-button--primary">Читать</a>
               <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="app-button app-button--secondary">Скачать</a>
             </footer>
           </article>
@@ -127,13 +127,13 @@ useSeoMeta({
 .library-grid-page { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .library-book-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-raised); transition: transform .2s ease, border-color .2s ease; }
 .library-book-card:hover { transform: translateY(-3px); border-color: var(--border-accent); }
-.library-book-card__body { min-height: 246px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 24px 22px 20px; }
+.library-book-card__body { min-height: 246px; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 24px 22px 20px; }
 .library-book-card__body > p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .library-book-card__body h3 { font-size: 27px; line-height: 1.12; }
 .library-book-card__body h3 a:hover { color: var(--accent-soft); }
 .library-book-card__body > span { display: -webkit-box; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 1.6; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .library-book-card__body > small { margin-top: auto; color: var(--accent); font-size: 11px; font-weight: 700; }
-.library-book-card footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 22px 22px; }
+.library-book-card footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: auto; padding: 0 22px 22px; }
 .library-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 28px; }
 .library-pagination button { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-raised); color: var(--text-secondary); font-weight: 700; cursor: pointer; }
 .library-pagination button:hover:not(:disabled), .library-pagination button.active { border-color: var(--accent); background: rgba(197,165,90,.12); color: var(--accent-soft); }
