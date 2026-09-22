@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
     uploadResponse = await fetch(session.uploadUrl, {
       method: 'PUT',
       headers: session.requiredHeaders,
-      body: file.data,
+      body: Uint8Array.from(file.data),
       signal: AbortSignal.timeout(30_000),
     })
   }

@@ -9,7 +9,21 @@ import {
   type ContentStatus,
   type ContentWorkflowAction,
 } from '~/shared/api/content-admin'
-import { uploadLibraryAsset } from '~/shared/api/library'
+import { uploadLibraryAsset, uploadLibraryAssetFromUrl } from '~/shared/api/library'
+
+interface LibraryImportRow {
+  name: string
+  description: string
+  path: string
+  source: 'local' | 'remote'
+  fileKey: string
+}
+
+interface LibraryImportFailure {
+  row: number
+  name: string
+  message: string
+}
 
 const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
@@ -22,9 +36,19 @@ const errorMessage = ref('')
 const notice = ref('')
 const uploadStage = ref('')
 const dialog = ref<HTMLDialogElement | null>(null)
+const importDialog = ref<HTMLDialogElement | null>(null)
 const mode = ref<'create' | 'edit'>('create')
 const documentFile = ref<File | null>(null)
 const coverFile = ref<File | null>(null)
+const importRows = ref<LibraryImportRow[]>([])
+const importFiles = ref(new Map<string, File>())
+const importJsonName = ref('')
+const importParseError = ref('')
+const importFailures = ref<LibraryImportFailure[]>([])
+const importing = ref(false)
+const importFinished = ref(false)
+const importOptions = reactive({ publish: true, skipExistingNames: false })
+const importProgress = reactive({ processed: 0, total: 0, created: 0, skipped: 0, current: '' })
 
 const form = reactive({
   id: '',
@@ -39,6 +63,19 @@ const form = reactive({
 
 const canReview = computed(() => hasPermission('content.review'))
 const canPublish = computed(() => hasPermission('content.publish'))
+const canAutoPublish = computed(() => canReview.value && canPublish.value)
+
+const normalizedFileKey = (value: string) => value
+  .split(/[\\/]/)
+  .pop()
+  ?.normalize('NFC')
+  .trim()
+  .toLocaleLowerCase('ru-RU') || ''
+
+const missingLocalRows = computed(() => importRows.value.filter(row => row.source === 'local' && !importFiles.value.has(row.fileKey)))
+const localImportCount = computed(() => importRows.value.filter(row => row.source === 'local').length)
+const remoteImportCount = computed(() => importRows.value.filter(row => row.source === 'remote').length)
+const importReady = computed(() => Boolean(importRows.value.length && !importParseError.value && !missingLocalRows.value.length))
 
 const statusLabel = (status: ContentStatus) => ({
   DRAFT: 'Черновик',
@@ -58,6 +95,20 @@ const formatBytes = (value?: number) => {
 const showMessage = (message: string, error = false) => {
   errorMessage.value = error ? message : ''
   notice.value = error ? '' : message
+}
+
+const requestErrorMessage = (error: unknown, fallback: string) => {
+  const value = error as {
+    message?: string
+    data?: { message?: string, statusMessage?: string }
+    response?: { _data?: { message?: string, statusMessage?: string } }
+  }
+  return value.data?.message
+    || value.data?.statusMessage
+    || value.response?._data?.message
+    || value.response?._data?.statusMessage
+    || value.message
+    || fallback
 }
 
 const loadBooks = async () => {
@@ -88,6 +139,162 @@ const openCreate = () => {
   })
   resetFiles()
   dialog.value?.showModal()
+}
+
+const resetImport = () => {
+  importRows.value = []
+  importFiles.value = new Map()
+  importJsonName.value = ''
+  importParseError.value = ''
+  importFailures.value = []
+  importFinished.value = false
+  Object.assign(importProgress, { processed: 0, total: 0, created: 0, skipped: 0, current: '' })
+}
+
+const openImport = () => {
+  resetImport()
+  importOptions.publish = canAutoPublish.value
+  importOptions.skipExistingNames = false
+  importDialog.value?.showModal()
+}
+
+const parseImportJson = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  importRows.value = []
+  importJsonName.value = file?.name || ''
+  importParseError.value = ''
+  importFailures.value = []
+  importFinished.value = false
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) {
+    importParseError.value = 'JSON-файл должен быть не больше 2 МБ.'
+    return
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(await file.text())
+    if (!Array.isArray(parsed) || !parsed.length) throw new Error('JSON должен содержать непустой массив книг.')
+    if (parsed.length > 2_000) throw new Error('За один раз можно импортировать не больше 2000 книг.')
+
+    importRows.value = parsed.map((raw, index) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`Строка ${index + 1}: ожидается объект книги.`)
+      const item = raw as Record<string, unknown>
+      const name = typeof item.name === 'string' ? item.name.normalize('NFC').trim() : ''
+      const description = typeof item.description === 'string' ? item.description.normalize('NFC').trim() : ''
+      const path = typeof item.path === 'string' ? item.path.trim() : ''
+      if (!name || name.length > 250) throw new Error(`Строка ${index + 1}: название обязательно и должно быть короче 250 символов.`)
+      if (description.length > 1_000) throw new Error(`Строка ${index + 1}: описание должно быть короче 1000 символов.`)
+      if (!path || path.length > 2_048) throw new Error(`Строка ${index + 1}: укажите path к PDF.`)
+
+      let source: LibraryImportRow['source'] = 'local'
+      try {
+        const url = new URL(path)
+        if (url.protocol === 'http:' || url.protocol === 'https:') source = 'remote'
+        else throw new Error()
+      }
+      catch {
+        if (/^[a-z][a-z\d+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path)) {
+          throw new Error(`Строка ${index + 1}: поддерживаются локальные пути и ссылки http/https.`)
+        }
+      }
+
+      const fileKey = source === 'local' ? normalizedFileKey(path) : ''
+      if (source === 'local' && (!fileKey || !fileKey.endsWith('.pdf'))) {
+        throw new Error(`Строка ${index + 1}: локальный path должен вести на PDF-файл.`)
+      }
+      return { name, description, path, source, fileKey }
+    })
+  }
+  catch (error) {
+    importParseError.value = error instanceof Error ? error.message : 'Не удалось прочитать JSON-файл.'
+  }
+}
+
+const selectImportFiles = (event: Event) => {
+  const selected = Array.from((event.target as HTMLInputElement).files || [])
+  const files = new Map(importFiles.value)
+  for (const file of selected) {
+    const key = normalizedFileKey(file.name)
+    if (key.endsWith('.pdf')) files.set(key, file)
+  }
+  importFiles.value = files
+  importFinished.value = false
+}
+
+const clearImportFiles = () => {
+  importFiles.value = new Map()
+  importFinished.value = false
+}
+
+const importBooks = async () => {
+  if (!accessToken.value || !importReady.value || importing.value) return
+  importing.value = true
+  importFinished.value = false
+  importFailures.value = []
+  Object.assign(importProgress, {
+    processed: 0,
+    total: importRows.value.length,
+    created: 0,
+    skipped: 0,
+    current: '',
+  })
+
+  try {
+    const existing = importOptions.skipExistingNames
+      ? (await listAdminLibraryBooks(accessToken.value)).items
+      : []
+    const existingNames = new Set(existing.map(book => book.name.normalize('NFC').trim().toLocaleLowerCase('ru-RU')))
+
+    for (const [index, row] of importRows.value.entries()) {
+      importProgress.current = row.name
+      const nameKey = row.name.toLocaleLowerCase('ru-RU')
+      try {
+        if (importOptions.skipExistingNames && existingNames.has(nameKey)) {
+          importProgress.skipped += 1
+          continue
+        }
+
+        const asset = row.source === 'remote'
+          ? await uploadLibraryAssetFromUrl(accessToken.value, row.path)
+          : await uploadLibraryAsset(accessToken.value, importFiles.value.get(row.fileKey)!, 'BOOK_DOCUMENT')
+        const created = await createAdminLibraryBook(accessToken.value, {
+          name: row.name,
+          description: row.description || undefined,
+          documentAssetId: asset.id,
+        })
+        existingNames.add(nameKey)
+        importProgress.created += 1
+        if (importOptions.publish) {
+          await transitionAdminContent(accessToken.value, 'library/books', created.id, 'submit')
+          await transitionAdminContent(accessToken.value, 'library/books', created.id, 'publish')
+        }
+      }
+      catch (error) {
+        importFailures.value.push({
+          row: index + 1,
+          name: row.name,
+          message: requestErrorMessage(error, 'Неизвестная ошибка импорта.'),
+        })
+      }
+      finally {
+        importProgress.processed += 1
+      }
+    }
+    importFinished.value = true
+    importProgress.current = ''
+    const result = `Импорт завершён: добавлено ${importProgress.created}, пропущено ${importProgress.skipped}, ошибок ${importFailures.value.length}.`
+    showMessage(result, false)
+    await loadBooks()
+  }
+  catch (error) {
+    importFailures.value.push({ row: 0, name: 'Импорт', message: requestErrorMessage(error, 'Не удалось начать импорт.') })
+    importFinished.value = true
+  }
+  finally {
+    importing.value = false
+    importProgress.current = ''
+  }
 }
 
 const openEdit = (book: AdminLibraryBookDto) => {
@@ -216,7 +423,10 @@ const remove = async (book: AdminLibraryBookDto) => {
   <section class="library-admin" aria-labelledby="library-admin-title">
     <header class="library-admin__header">
       <div><p>фонд библиотеки</p><h3 id="library-admin-title">Книги и документы</h3></div>
-      <AppButton @click="openCreate">Добавить книгу</AppButton>
+      <div class="library-admin__header-actions">
+        <AppButton variant="secondary" @click="openImport">Импортировать JSON</AppButton>
+        <AppButton @click="openCreate">Добавить книгу</AppButton>
+      </div>
     </header>
     <p class="library-admin__intro">Загрузите PDF, добавьте понятное название и краткое описание. После публикации книгу можно читать на сайте и скачивать.</p>
 
@@ -277,12 +487,87 @@ const remove = async (book: AdminLibraryBookDto) => {
         <footer><AppButton type="button" variant="secondary" :disabled="saving" @click="dialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !form.name.trim() || (!documentFile && !form.documentAssetId)">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
+
+    <dialog ref="importDialog" class="product-dialog library-import-dialog" aria-labelledby="library-import-title">
+      <form class="product-form library-import-form" @submit.prevent="importBooks">
+        <header>
+          <div><p>массовая загрузка</p><h2 id="library-import-title">Импорт книг из JSON</h2></div>
+          <button type="button" aria-label="Закрыть" :disabled="importing" @click="importDialog?.close()">×</button>
+        </header>
+
+        <div class="library-import-help">
+          <p>Формат: <code>[{"name":"…","description":"…","path":"…"}]</code></p>
+          <p>Если <code>path</code> содержит интернет-ссылку, PDF скачается автоматически. Для путей с диска, например <code>D:\книги\книга.pdf</code>, выберите ниже папку или сами PDF-файлы.</p>
+        </div>
+
+        <label class="library-file-field">
+          <span>JSON со списком книг <em>обязательно</em></span>
+          <input type="file" accept="application/json,.json" :disabled="importing" @change="parseImportJson">
+          <strong>{{ importJsonName || 'Выберите books.json' }}</strong>
+        </label>
+        <p v-if="importParseError" class="product-message product-message--error" role="alert">{{ importParseError }}</p>
+
+        <div v-if="importRows.length" class="library-import-summary">
+          <div><strong>{{ importRows.length }}</strong><span>всего книг</span></div>
+          <div><strong>{{ localImportCount }}</strong><span>с диска</span></div>
+          <div><strong>{{ remoteImportCount }}</strong><span>по ссылке</span></div>
+          <div :class="{ 'library-import-summary__warning': missingLocalRows.length }"><strong>{{ missingLocalRows.length }}</strong><span>файлов не найдено</span></div>
+        </div>
+
+        <section v-if="localImportCount" class="library-import-files" aria-labelledby="library-import-files-title">
+          <div class="library-import-files__heading">
+            <div><strong id="library-import-files-title">PDF с этого компьютера</strong><span>Выбрано: {{ importFiles.size }}</span></div>
+            <button v-if="importFiles.size" type="button" :disabled="importing" @click="clearImportFiles">Очистить</button>
+          </div>
+          <div class="library-import-file-actions">
+            <label class="library-file-field library-file-field--compact">
+              <span>Выбрать папку</span>
+              <input type="file" accept="application/pdf,.pdf" multiple webkitdirectory directory :disabled="importing" @change="selectImportFiles">
+              <strong>Все PDF внутри папки</strong>
+            </label>
+            <label class="library-file-field library-file-field--compact">
+              <span>Выбрать файлы</span>
+              <input type="file" accept="application/pdf,.pdf" multiple :disabled="importing" @change="selectImportFiles">
+              <strong>Можно выбрать сразу несколько</strong>
+            </label>
+          </div>
+          <details v-if="missingLocalRows.length" class="library-import-missing">
+            <summary>Не найдено файлов: {{ missingLocalRows.length }}</summary>
+            <ul><li v-for="row in missingLocalRows.slice(0, 20)" :key="`${row.name}-${row.path}`">{{ row.path }}</li></ul>
+            <p v-if="missingLocalRows.length > 20">И ещё {{ missingLocalRows.length - 20 }}.</p>
+          </details>
+        </section>
+
+        <div v-if="importRows.length" class="library-import-options">
+          <label><input v-model="importOptions.skipExistingNames" type="checkbox" :disabled="importing"><span>Пропускать книги, название которых уже есть в библиотеке</span></label>
+          <label :class="{ 'library-import-option--disabled': !canAutoPublish }"><input v-model="importOptions.publish" type="checkbox" :disabled="importing || !canAutoPublish"><span>Сразу отправлять на проверку и публиковать</span></label>
+          <small v-if="!canAutoPublish">Без прав проверки и публикации книги будут сохранены как черновики.</small>
+        </div>
+
+        <section v-if="importing || importFinished" class="library-import-progress" aria-live="polite">
+          <div><strong>{{ importing ? `Импортируем ${Math.min(importProgress.processed + 1, importProgress.total)} из ${importProgress.total}` : 'Импорт завершён' }}</strong><span>{{ importProgress.current }}</span></div>
+          <progress :value="importProgress.processed" :max="Math.max(importProgress.total, 1)" />
+          <p>Добавлено: {{ importProgress.created }} · Пропущено: {{ importProgress.skipped }} · Ошибок: {{ importFailures.length }}</p>
+        </section>
+
+        <details v-if="importFailures.length" class="library-import-errors" open>
+          <summary>Ошибки импорта: {{ importFailures.length }}</summary>
+          <ul><li v-for="failure in importFailures" :key="`${failure.row}-${failure.name}`"><strong>{{ failure.row ? `Строка ${failure.row}: ` : '' }}{{ failure.name }}</strong><span>{{ failure.message }}</span></li></ul>
+        </details>
+
+        <footer>
+          <AppButton type="button" variant="secondary" :disabled="importing" @click="importDialog?.close()">{{ importFinished ? 'Закрыть' : 'Отмена' }}</AppButton>
+          <AppButton type="submit" :disabled="importing || !importReady">{{ importing ? 'Импортируем…' : `Импортировать ${importRows.length || ''}` }}</AppButton>
+        </footer>
+      </form>
+    </dialog>
   </section>
 </template>
 
 <style scoped>
 .library-admin { display: flex; flex-direction: column; gap: 20px; }
 .library-admin__header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.library-admin__header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .library-admin__header p { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .library-admin__header h3 { margin-top: 5px; font-size: 30px; }
 .library-admin__intro { max-width: 760px; color: var(--text-secondary); line-height: 1.6; }
@@ -299,6 +584,42 @@ const remove = async (book: AdminLibraryBookDto) => {
 .library-admin-card dd { overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
 .library-admin-card footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border-default); }
 .library-editor-dialog { width: min(720px, calc(100vw - 32px)); }
+.library-import-dialog { width: min(820px, calc(100vw - 32px)); }
+.library-import-form { max-height: min(86vh, 920px); overflow-y: auto; }
+.library-import-help { display: grid; gap: 7px; padding: 14px 16px; border-left: 3px solid var(--accent); background: rgba(197,165,90,.06); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.library-import-help code { color: var(--accent-soft); overflow-wrap: anywhere; }
+.library-import-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.library-import-summary div { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 12px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); }
+.library-import-summary strong { color: var(--accent); font-size: 22px; }
+.library-import-summary span { color: var(--text-secondary); font-size: 11px; line-height: 1.3; }
+.library-import-summary .library-import-summary__warning { border-color: rgba(229,92,96,.55); }
+.library-import-summary__warning strong { color: var(--status-live); }
+.library-import-files { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border-default); border-radius: 11px; background: var(--bg-surface); }
+.library-import-files__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.library-import-files__heading div { display: flex; flex-direction: column; gap: 3px; }
+.library-import-files__heading span { color: var(--text-secondary); font-size: 12px; }
+.library-import-files__heading button { border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.library-import-file-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.library-file-field--compact { padding: 12px; }
+.library-import-missing, .library-import-errors { padding: 12px 14px; border: 1px solid rgba(229,92,96,.45); border-radius: 9px; background: rgba(229,92,96,.05); color: var(--text-secondary); font-size: 12px; }
+.library-import-missing summary, .library-import-errors summary { color: var(--status-live); font-weight: 700; cursor: pointer; }
+.library-import-missing ul, .library-import-errors ul { display: grid; gap: 7px; margin: 10px 0 0 18px; }
+.library-import-missing li { overflow-wrap: anywhere; }
+.library-import-errors li { display: grid; gap: 2px; }
+.library-import-errors li strong { color: var(--text-primary); }
+.library-import-options { display: grid; gap: 10px; }
+.library-import-options label { display: flex; align-items: flex-start; gap: 10px; color: var(--text-primary); line-height: 1.4; cursor: pointer; }
+.library-import-options input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--accent); }
+.library-import-options small { color: var(--text-secondary); }
+.library-import-option--disabled { opacity: .55; }
+.library-import-progress { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.06); }
+.library-import-progress div { display: flex; justify-content: space-between; gap: 12px; }
+.library-import-progress div span { max-width: 55%; overflow: hidden; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.library-import-progress progress { width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: 999px; background: var(--bg-surface); accent-color: var(--accent); }
+.library-import-progress progress::-webkit-progress-bar { background: var(--bg-surface); }
+.library-import-progress progress::-webkit-progress-value { border-radius: 999px; background: var(--accent); }
+.library-import-progress progress::-moz-progress-bar { border-radius: 999px; background: var(--accent); }
+.library-import-progress p { color: var(--text-secondary); font-size: 12px; }
 .library-file-field { position: relative; padding: 16px; border: 1px dashed var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.04); cursor: pointer; }
 .library-file-field span { display: flex; justify-content: space-between; gap: 10px; }
 .library-file-field em { color: var(--text-secondary); font-size: 11px; font-style: normal; font-weight: 400; }
@@ -309,9 +630,14 @@ const remove = async (book: AdminLibraryBookDto) => {
 @media (max-width: 1000px) { .library-admin__grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) {
   .library-admin__header, .library-admin__search { align-items: stretch; flex-direction: column; }
+  .library-admin__header-actions { display: grid; }
   .library-admin__header :deep(.app-button), .library-admin__search :deep(.app-button) { width: 100%; }
   .library-admin-card { grid-template-columns: 88px minmax(0, 1fr); padding: 14px; gap: 14px; }
   .library-admin-card__cover { min-height: 124px; font-size: 34px; }
   .library-admin-card footer :deep(.app-button), .library-admin-card footer .text-danger-button { flex: 1 1 100%; }
+  .library-import-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-import-file-actions { grid-template-columns: 1fr; }
+  .library-import-progress div { align-items: flex-start; flex-direction: column; }
+  .library-import-progress div span { max-width: 100%; }
 }
 </style>

@@ -1,8 +1,5 @@
-import { $fetch } from 'ofetch'
 import { createError, defineEventHandler, getHeader, readMultipartFormData } from 'h3'
-import type { ApiEnvelope, ApiErrorBody, CmsAssetDto, CmsUploadSessionDto } from '~/shared/api/types'
-
-type LibraryAssetKind = 'BOOK_DOCUMENT' | 'BOOK_COVER'
+import { uploadContentLibraryAsset, type LibraryAssetKind } from '~/server/utils/content-library-assets'
 
 const rules: Record<LibraryAssetKind, { maxBytes: number, mimeTypes: Set<string>, label: string }> = {
   BOOK_DOCUMENT: {
@@ -15,22 +12,6 @@ const rules: Record<LibraryAssetKind, { maxBytes: number, mimeTypes: Set<string>
     mimeTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
     label: 'обложка',
   },
-}
-
-const apiFailure = (error: unknown, fallback: string): never => {
-  const value = error as {
-    status?: number
-    statusCode?: number
-    data?: ApiErrorBody
-    response?: { status?: number, _data?: ApiErrorBody }
-  }
-  const body = value.data ?? value.response?._data
-  const upstreamStatus = value.statusCode ?? value.status ?? value.response?.status ?? 0
-  throw createError({
-    statusCode: upstreamStatus >= 400 && upstreamStatus < 500 ? upstreamStatus : 502,
-    message: body?.error?.message || fallback,
-    data: body,
-  })
 }
 
 export default defineEventHandler(async (event) => {
@@ -49,7 +30,7 @@ export default defineEventHandler(async (event) => {
   const kind = kindPart?.data.toString('utf8') as LibraryAssetKind | undefined
   const rule = kind ? rules[kind] : undefined
   const file = parts?.find(part => part.name === 'file' && part.filename)
-  if (!rule) throw createError({ statusCode: 400, message: 'Неизвестный тип файла библиотеки.' })
+  if (!kind || !rule) throw createError({ statusCode: 400, message: 'Неизвестный тип файла библиотеки.' })
   if (!file?.data?.length || !file.filename || !file.type) {
     throw createError({ statusCode: 400, message: `Файл «${rule.label}» не передан.` })
   }
@@ -63,64 +44,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', Uint8Array.from(file.data))
-  const checksumSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
   const apiBase = String(useRuntimeConfig(event).apiBase || '').replace(/\/$/, '')
-
-  let session: CmsUploadSessionDto
-  try {
-    const response = await $fetch<ApiEnvelope<CmsUploadSessionDto>>(`${apiBase}/api/v1/admin/assets/upload-sessions`, {
-      method: 'POST',
-      headers: { authorization, accept: 'application/json' },
-      body: {
-        kind,
-        originalFilename: file.filename,
-        mimeType: file.type,
-        sizeBytes: file.data.length,
-        checksumSha256,
-      },
-      retry: 0,
-      timeout: 15_000,
-    })
-    session = response.data
-  }
-  catch (error) {
-    return apiFailure(error, 'Не удалось подготовить загрузку книги.')
-  }
-
-  let uploadResponse: Response
-  try {
-    uploadResponse = await fetch(session.uploadUrl, {
-      method: 'PUT',
-      headers: session.requiredHeaders,
-      body: file.data,
-      signal: AbortSignal.timeout(90_000),
-    })
-  }
-  catch {
-    throw createError({ statusCode: 502, message: 'Не удалось передать файл в хранилище.' })
-  }
-  if (!uploadResponse.ok) {
-    throw createError({ statusCode: 502, message: `Хранилище отклонило файл (${uploadResponse.status}).` })
-  }
-
-  try {
-    const response = await $fetch<ApiEnvelope<CmsAssetDto>>(
-      `${apiBase}/api/v1/admin/assets/upload-sessions/${session.uploadId}/complete`,
-      {
-        method: 'POST',
-        headers: {
-          authorization,
-          accept: 'application/json',
-          'idempotency-key': globalThis.crypto.randomUUID(),
-        },
-        retry: 0,
-        timeout: 60_000,
-      },
-    )
-    return response.data
-  }
-  catch (error) {
-    return apiFailure(error, 'Не удалось проверить и сохранить файл книги.')
-  }
+  return await uploadContentLibraryAsset({
+    apiBase,
+    authorization,
+    kind,
+    filename: file.filename,
+    mimeType: file.type,
+    data: file.data,
+  })
 })

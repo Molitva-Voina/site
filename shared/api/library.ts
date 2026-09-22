@@ -49,3 +49,12 @@ export const uploadLibraryAsset = async (
     timeout: 120_000,
   })
 }
+
+export const uploadLibraryAssetFromUrl = async (accessToken: string, url: string) => {
+  return await $fetch<CmsAssetDto>('/__library-remote-upload', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { url },
+    timeout: 240_000,
+  })
+}
