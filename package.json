@@ -12,6 +12,7 @@
   "dependencies": {
     "@nuxtjs/color-mode": "^3.5.2",
     "nuxt": "^3.19.2",
+    "pdfjs-dist": "^6.3.289",
     "vue": "^3.5.22",
     "vue-router": "^4.6.3"
   },

@@ -58,10 +58,11 @@ useSeoMeta({
         </header>
 
         <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-        <div class="library-reader__frame">
-          <iframe :src="readUrl" :title="`Книга «${book.name}»`" loading="eager" />
-        </div>
-        <p class="library-reader__hint">Если браузер не показывает PDF внутри страницы, используйте «Открыть отдельно» или скачайте файл.</p>
+        <ClientOnly>
+          <PdfDocumentReader :src="readUrl" :title="book.name" />
+          <template #fallback><div class="product-state"><span class="product-spinner" /> Подготавливаем просмотрщик…</div></template>
+        </ClientOnly>
+        <p class="library-reader__hint">Переключайте страницы стрелками на панели или клавишами ← и →. Кнопка «Открыть отдельно» оставлена для системного просмотрщика.</p>
       </template>
     </section>
   </AppShell>
@@ -80,13 +81,9 @@ useSeoMeta({
 .reader-action { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0 20px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-size: 14px; font-weight: 700; cursor: pointer; }
 .reader-action--secondary { border-color: var(--border-default); background: var(--action-secondary); color: var(--text-primary); }
 .reader-action:disabled { opacity: .55; cursor: wait; }
-.library-reader__frame { min-height: 72vh; overflow: hidden; border: 1px solid var(--border-default); border-radius: 14px; background: #2b2b2b; box-shadow: 0 24px 70px rgba(0,0,0,.22); }
-.library-reader__frame iframe { width: 100%; height: 78vh; display: block; border: 0; background: #fff; }
 .library-reader__hint { color: var(--text-secondary); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 760px) {
   .library-reader__header { align-items: stretch; flex-direction: column; }
   .library-reader__actions, .reader-action { width: 100%; }
-  .library-reader__frame { min-height: 66vh; border-radius: 10px; }
-  .library-reader__frame iframe { height: 70vh; }
 }
 </style>

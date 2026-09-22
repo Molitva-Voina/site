@@ -1,0 +1,176 @@
+<script setup lang="ts">
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+
+const props = defineProps<{
+  src: string
+  title: string
+}>()
+
+const host = ref<HTMLElement | null>(null)
+const canvas = ref<HTMLCanvasElement | null>(null)
+const document = shallowRef<PDFDocumentProxy | null>(null)
+const pageNumber = ref(1)
+const pageCount = ref(0)
+const zoom = ref(1)
+const pending = ref(true)
+const rendering = ref(false)
+const errorMessage = ref('')
+
+let renderTask: RenderTask | null = null
+let resizeObserver: ResizeObserver | null = null
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
+let destroyed = false
+
+const pageLabel = computed(() => pageCount.value ? `${pageNumber.value} из ${pageCount.value}` : '—')
+
+const renderPage = async () => {
+  if (!document.value || !canvas.value || !host.value || destroyed) return
+  renderTask?.cancel()
+  rendering.value = true
+  errorMessage.value = ''
+
+  try {
+    const page = await document.value.getPage(pageNumber.value)
+    if (destroyed || !canvas.value || !host.value) return
+
+    const baseViewport = page.getViewport({ scale: 1 })
+    const availableWidth = Math.max(280, host.value.clientWidth - 32)
+    const fittedScale = Math.min(availableWidth / baseViewport.width, 2)
+    const viewport = page.getViewport({ scale: fittedScale * zoom.value })
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+    const context = canvas.value.getContext('2d', { alpha: false })
+    if (!context) throw new Error('Браузер не поддерживает отображение страниц PDF.')
+
+    canvas.value.width = Math.floor(viewport.width * pixelRatio)
+    canvas.value.height = Math.floor(viewport.height * pixelRatio)
+    canvas.value.style.width = `${Math.floor(viewport.width)}px`
+    canvas.value.style.height = `${Math.floor(viewport.height)}px`
+
+    renderTask = page.render({
+      canvas: canvas.value,
+      canvasContext: context,
+      viewport,
+      transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0],
+    })
+    await renderTask.promise
+  }
+  catch (error) {
+    if (error instanceof Error && error.name === 'RenderingCancelledException') return
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось показать страницу книги.'
+  }
+  finally {
+    rendering.value = false
+    renderTask = null
+  }
+}
+
+const openPage = async (nextPage: number) => {
+  if (!pageCount.value) return
+  pageNumber.value = Math.max(1, Math.min(pageCount.value, nextPage))
+  await nextTick()
+  await renderPage()
+  host.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
+
+const changeZoom = async (delta: number) => {
+  zoom.value = Math.max(.6, Math.min(2, Number((zoom.value + delta).toFixed(1))))
+  await renderPage()
+}
+
+const loadDocument = async () => {
+  pending.value = true
+  errorMessage.value = ''
+  try {
+    const pdfjs = await import('pdfjs-dist')
+    const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+    const loadingTask = pdfjs.getDocument({ url: props.src })
+    document.value = await loadingTask.promise
+    pageCount.value = document.value.numPages
+    pageNumber.value = 1
+    await nextTick()
+    await renderPage()
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить книгу.'
+  }
+  finally {
+    pending.value = false
+  }
+}
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'ArrowLeft' || event.key === 'PageUp') void openPage(pageNumber.value - 1)
+  if (event.key === 'ArrowRight' || event.key === 'PageDown') void openPage(pageNumber.value + 1)
+}
+
+onMounted(() => {
+  void loadDocument()
+  resizeObserver = new ResizeObserver(() => {
+    if (resizeTimer) clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => void renderPage(), 160)
+  })
+  if (host.value) resizeObserver.observe(host.value)
+})
+
+onBeforeUnmount(() => {
+  destroyed = true
+  if (resizeTimer) clearTimeout(resizeTimer)
+  resizeObserver?.disconnect()
+  renderTask?.cancel()
+  void document.value?.loadingTask.destroy()
+})
+</script>
+
+<template>
+  <section ref="host" class="pdf-reader" tabindex="0" :aria-label="`Просмотр книги «${title}»`" @keydown="handleKeydown">
+    <header class="pdf-reader__toolbar">
+      <div class="pdf-reader__pagination">
+        <button type="button" :disabled="pageNumber <= 1 || pending || rendering" aria-label="Предыдущая страница" @click="openPage(pageNumber - 1)">←</button>
+        <strong>Страница {{ pageLabel }}</strong>
+        <button type="button" :disabled="pageNumber >= pageCount || pending || rendering" aria-label="Следующая страница" @click="openPage(pageNumber + 1)">→</button>
+      </div>
+      <div class="pdf-reader__zoom">
+        <button type="button" :disabled="zoom <= .6 || pending || rendering" aria-label="Уменьшить масштаб" @click="changeZoom(-.2)">−</button>
+        <span>{{ Math.round(zoom * 100) }}%</span>
+        <button type="button" :disabled="zoom >= 2 || pending || rendering" aria-label="Увеличить масштаб" @click="changeZoom(.2)">+</button>
+      </div>
+    </header>
+
+    <div class="pdf-reader__viewport" :aria-busy="pending || rendering">
+      <div v-if="pending" class="pdf-reader__state"><span class="product-spinner" /> Загружаем страницы книги…</div>
+      <div v-else-if="errorMessage" class="pdf-reader__state pdf-reader__state--error">
+        <strong>Не удалось открыть книгу</strong>
+        <span>{{ errorMessage }}</span>
+        <a :href="src" target="_blank" rel="noopener">Открыть PDF отдельно</a>
+      </div>
+      <canvas v-show="!pending && !errorMessage" ref="canvas" />
+      <span v-if="rendering && !pending" class="pdf-reader__rendering">Обновляем страницу…</span>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.pdf-reader { overflow: hidden; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-interactive); box-shadow: 0 24px 70px rgba(0,0,0,.22); outline: none; }
+.pdf-reader:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(197,165,90,.16), 0 24px 70px rgba(0,0,0,.22); }
+.pdf-reader__toolbar { position: sticky; z-index: 2; top: 0; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; border-bottom: 1px solid var(--border-default); background: color-mix(in srgb, var(--bg-raised) 94%, transparent); backdrop-filter: blur(12px); }
+.pdf-reader__pagination, .pdf-reader__zoom { display: flex; align-items: center; gap: 9px; }
+.pdf-reader__toolbar button { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--border-default); border-radius: 9px; background: var(--action-secondary); color: var(--text-primary); font-size: 18px; font-weight: 800; cursor: pointer; }
+.pdf-reader__toolbar button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-soft); }
+.pdf-reader__toolbar button:disabled { cursor: default; opacity: .4; }
+.pdf-reader__pagination strong, .pdf-reader__zoom span { color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.pdf-reader__viewport { min-height: 72vh; position: relative; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 16px; background: #25272b; }
+.pdf-reader__viewport canvas { max-width: none; display: block; background: #fff; box-shadow: 0 10px 36px rgba(0,0,0,.4); }
+.pdf-reader__state { min-height: 68vh; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text-secondary); }
+.pdf-reader__state--error { flex-direction: column; text-align: center; }
+.pdf-reader__state--error strong { color: var(--text-primary); font-size: 20px; }
+.pdf-reader__state--error a { min-height: 42px; display: inline-flex; align-items: center; margin-top: 8px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-weight: 700; }
+.pdf-reader__rendering { position: absolute; right: 20px; bottom: 20px; padding: 8px 11px; border-radius: 999px; background: rgba(12,13,15,.82); color: var(--text-secondary); font-size: 11px; }
+@media (max-width: 600px) {
+  .pdf-reader { border-radius: 10px; }
+  .pdf-reader__toolbar { align-items: stretch; flex-direction: column; }
+  .pdf-reader__pagination, .pdf-reader__zoom { justify-content: space-between; }
+  .pdf-reader__viewport { min-height: 66vh; padding: 10px; }
+  .pdf-reader__state { min-height: 62vh; }
+}
+</style>
