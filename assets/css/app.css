@@ -777,20 +777,10 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .app-mobile-hub__panel > header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .app-mobile-hub__panel > header h2 { margin-top: 3px; font-size: 28px; }
   .app-mobile-hub__panel > header > button { width: 44px; height: 44px; flex: none; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-raised); color: var(--text-primary); font-size: 26px; cursor: pointer; }
-  .app-mobile-hub__tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 18px 14px; padding: 4px; border-radius: 12px; background: var(--bg-interactive); }
-  .app-mobile-hub__tabs button { min-width: 0; min-height: 38px; overflow: hidden; padding: 0 7px; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-  .app-mobile-hub__tabs button.active { background: var(--bg-surface); color: var(--accent); box-shadow: 0 4px 12px rgba(0,0,0,.18); }
-  .app-mobile-hub__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .app-mobile-hub__track::-webkit-scrollbar { display: none; }
-  .app-mobile-hub__slide { width: 100%; flex: 0 0 100%; padding: 0 18px; scroll-snap-align: start; }
-  .app-mobile-hub__card { min-height: 132px; display: grid; grid-template-columns: 52px minmax(0, 1fr) 24px; align-items: center; gap: 14px; padding: 18px; border: 1px solid var(--border-default); border-radius: 16px; background: radial-gradient(circle at 0 0, rgba(197,165,90,.14), transparent 48%), var(--bg-raised); }
-  .app-mobile-hub__card > span { width: 52px; height: 52px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 14px; background: rgba(197,165,90,.08); color: var(--accent); font-size: 28px; }
-  .app-mobile-hub__card h3 { font-size: 24px; }
-  .app-mobile-hub__card p { margin-top: 5px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
-  .app-mobile-hub__card b { color: var(--accent); font-size: 22px; }
-  .app-mobile-hub__dots { height: 28px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-  .app-mobile-hub__dots i { width: 6px; height: 6px; border-radius: 999px; background: var(--border-default); transition: width .2s ease, background-color .2s ease; }
-  .app-mobile-hub__dots i.active { width: 20px; background: var(--accent); }
+  .app-mobile-hub__tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 18px 16px; }
+  .app-mobile-hub__tabs a { min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 9px; overflow: hidden; padding: 0 13px; border: 1px solid var(--border-default); border-radius: 11px; background: var(--bg-raised); color: var(--text-secondary); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .app-mobile-hub__tabs a > span { color: var(--accent); font-size: 18px; }
+  .app-mobile-hub__tabs a.active { border-color: var(--border-accent); background: rgba(197,165,90,.12); color: var(--accent-soft); }
   .app-mobile-hub__moderation { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0 18px; border: 1px solid var(--border-default); border-radius: 11px; color: var(--text-secondary); font-size: 12px; font-weight: 700; }
   .mobile-hub-enter-active, .mobile-hub-leave-active { transition: opacity .22s ease; }
   .mobile-hub-enter-active .app-mobile-hub__panel, .mobile-hub-leave-active .app-mobile-hub__panel { transition: transform .26s cubic-bezier(.22,.75,.22,1); }

@@ -1,49 +1,30 @@
 <script setup lang="ts">
-import { getLibraryBook, getLibraryDocumentUrl } from '~/shared/api/library'
+import { getLibraryBook } from '~/shared/api/library'
 import type { LibraryBookDto } from '~/shared/api/types'
 
 const route = useRoute()
 const book = ref<LibraryBookDto | null>(null)
-const readUrl = ref('')
 const pending = ref(true)
-const downloading = ref(false)
 const errorMessage = ref('')
 
 const bookId = computed(() => String(route.params.id || ''))
+const readUrl = computed(() => `/__library-document/${encodeURIComponent(bookId.value)}?disposition=inline`)
+const downloadUrl = computed(() => `/__library-document/${encodeURIComponent(bookId.value)}?disposition=attachment`)
 
 const loadBook = async () => {
   pending.value = true
   errorMessage.value = ''
   try {
-    const [details, document] = await Promise.all([
-      getLibraryBook(bookId.value),
-      getLibraryDocumentUrl(bookId.value, 'inline'),
-    ])
+    const details = await getLibraryBook(bookId.value)
+    if (!details.document) throw new Error('PDF книги пока недоступен')
     book.value = details
-    readUrl.value = document.url
   }
   catch (error) {
     book.value = null
-    readUrl.value = ''
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось открыть книгу'
   }
   finally {
     pending.value = false
-  }
-}
-
-const downloadBook = async () => {
-  if (!book.value || downloading.value) return
-  downloading.value = true
-  try {
-    const document = await getLibraryDocumentUrl(book.value.id, 'attachment')
-    window.location.assign(document.url)
-  }
-  catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось скачать книгу'
-  }
-  finally {
-    downloading.value = false
   }
 }
 
@@ -71,15 +52,14 @@ useSeoMeta({
             <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
           </div>
           <div class="library-reader__actions">
-            <a v-if="readUrl" :href="readUrl" target="_blank" rel="noopener" class="reader-action reader-action--secondary">Открыть отдельно</a>
-            <button type="button" class="reader-action" :disabled="downloading" @click="downloadBook">{{ downloading ? 'Готовим…' : 'Скачать PDF' }}</button>
+            <a :href="readUrl" target="_blank" rel="noopener" class="reader-action reader-action--secondary">Открыть отдельно</a>
+            <a :href="downloadUrl" class="reader-action">Скачать PDF</a>
           </div>
         </header>
 
         <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
         <div class="library-reader__frame">
-          <iframe v-if="readUrl" :src="readUrl" :title="`Книга «${book.name}»`" loading="eager" />
-          <div v-else class="product-empty-state"><span aria-hidden="true">PDF</span><p>документ</p><h2>Предпросмотр недоступен</h2><p>Скачайте книгу и откройте её на устройстве.</p></div>
+          <iframe :src="readUrl" :title="`Книга «${book.name}»`" loading="eager" />
         </div>
         <p class="library-reader__hint">Если браузер не показывает PDF внутри страницы, используйте «Открыть отдельно» или скачайте файл.</p>
       </template>

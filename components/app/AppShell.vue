@@ -36,6 +36,7 @@ const hubItems = [
   { id: 'prayerbook', symbol: '☦', label: 'Молитвослов', to: '/prayer-book', description: 'Собрание молитв по темам и случаям жизни.' },
   { id: 'broadcasts', symbol: '◉', label: 'Эфиры', to: '/broadcasts', description: 'Действующие и предстоящие молитвенные трансляции.' },
   { id: 'communities', symbol: '♙', label: 'Сообщества', to: '/communities', description: 'Ваши общины, храмы и новые пространства для молитвы.' },
+  { id: 'library', symbol: '▤', label: 'Библиотека', to: '/library', description: 'Книги и богослужебные тексты для чтения и скачивания.' },
 ] as const
 
 const isActive = (id: string) => props.active === id
@@ -43,28 +44,8 @@ const hubActive = computed(() => hubItems.some(item => item.id === props.active)
 const profileName = computed(() => user.value?.profile.displayName || (authenticated.value ? 'Профиль' : 'Войти'))
 const mobileHubOpen = ref(false)
 const mobileActionsOpen = ref(false)
-const mobileHubTrack = ref<HTMLElement | null>(null)
-const mobileHubIndex = ref(Math.max(0, hubItems.findIndex(item => item.id === props.active)))
-
-const scrollHubTo = (index: number) => {
-  mobileHubIndex.value = index
-  const track = mobileHubTrack.value
-  if (!track) return
-  track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' })
-}
-
-const toggleMobileHub = async () => {
+const toggleMobileHub = () => {
   mobileHubOpen.value = !mobileHubOpen.value
-  if (!mobileHubOpen.value) return
-  mobileHubIndex.value = Math.max(0, hubItems.findIndex(item => item.id === props.active))
-  await nextTick()
-  scrollHubTo(mobileHubIndex.value)
-}
-
-const syncMobileHubIndex = () => {
-  const track = mobileHubTrack.value
-  if (!track?.clientWidth) return
-  mobileHubIndex.value = Math.max(0, Math.min(hubItems.length - 1, Math.round(track.scrollLeft / track.clientWidth)))
 }
 
 watch(() => route.fullPath, () => {
@@ -179,29 +160,15 @@ watch(() => route.fullPath, () => {
               </div>
               <button type="button" aria-label="Закрыть" @click="mobileHubOpen = false">×</button>
             </header>
-            <div class="app-mobile-hub__tabs" role="tablist" aria-label="Выбор раздела">
-              <button
-                v-for="(item, index) in hubItems"
+            <nav class="app-mobile-hub__tabs" aria-label="Выбор раздела">
+              <NuxtLink
+                v-for="item in hubItems"
                 :key="item.id"
-                type="button"
-                role="tab"
-                :aria-selected="mobileHubIndex === index"
-                :class="{ active: mobileHubIndex === index }"
-                @click="scrollHubTo(index)"
-              >{{ item.label }}</button>
-            </div>
-            <div ref="mobileHubTrack" class="app-mobile-hub__track" @scroll.passive="syncMobileHubIndex">
-              <article v-for="item in hubItems" :key="item.id" class="app-mobile-hub__slide">
-                <NuxtLink :to="item.to" class="app-mobile-hub__card">
-                  <span aria-hidden="true">{{ item.symbol }}</span>
-                  <div><h3>{{ item.label }}</h3><p>{{ item.description }}</p></div>
-                  <b aria-hidden="true">→</b>
-                </NuxtLink>
-              </article>
-            </div>
-            <div class="app-mobile-hub__dots" aria-hidden="true">
-              <i v-for="(_, index) in hubItems" :key="index" :class="{ active: mobileHubIndex === index }" />
-            </div>
+                :to="item.to"
+                :class="{ active: isActive(item.id) }"
+                :aria-current="isActive(item.id) ? 'page' : undefined"
+              ><span aria-hidden="true">{{ item.symbol }}</span>{{ item.label }}</NuxtLink>
+            </nav>
             <NuxtLink v-if="canAccessModeration" class="app-mobile-hub__moderation" to="/admin/moderation">
               <span aria-hidden="true">⚙</span> Открыть панель модерации
             </NuxtLink>

@@ -9,10 +9,11 @@ export interface LibraryDocumentUrlDto {
   mimeType: string
 }
 
-export const listLibraryBooks = async (query = '') => {
+export const listLibraryBooks = async (query = '', page = 1, limit = 12) => {
   const response = await apiRequest<LibraryBookDto[]>('/api/v1/library/books', {
     query: {
-      limit: 100,
+      page,
+      limit,
       sort: 'publishedAt',
       order: 'desc',
       ...(query.trim() ? { q: query.trim() } : {}),

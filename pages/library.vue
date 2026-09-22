@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { getLibraryDocumentUrl, listLibraryBooks } from '~/shared/api/library'
+import { listLibraryBooks } from '~/shared/api/library'
 import type { LibraryBookDto } from '~/shared/api/types'
 
 const books = ref<LibraryBookDto[]>([])
 const search = ref('')
 const pending = ref(true)
 const errorMessage = ref('')
-const downloadPendingId = ref('')
+const page = ref(1)
+const pageSize = 12
+const total = ref(0)
+const totalPages = ref(1)
+
+const visiblePages = computed(() => {
+  if (totalPages.value <= 7) return Array.from({ length: totalPages.value }, (_, index) => index + 1)
+  const values = new Set([1, totalPages.value, page.value - 1, page.value, page.value + 1])
+  return [...values].filter(value => value >= 1 && value <= totalPages.value).sort((a, b) => a - b)
+})
 
 const formatBytes = (value?: number) => {
   const bytes = Number(value || 0)
@@ -14,14 +23,20 @@ const formatBytes = (value?: number) => {
   return `${(bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`
 }
 
-const loadBooks = async () => {
+const loadBooks = async (targetPage = page.value) => {
   pending.value = true
   errorMessage.value = ''
   try {
-    books.value = (await listLibraryBooks(search.value)).items
+    const result = await listLibraryBooks(search.value, targetPage, pageSize)
+    books.value = result.items
+    page.value = Number(result.meta?.page || targetPage)
+    total.value = Number(result.meta?.total || 0)
+    totalPages.value = Math.max(1, Number(result.meta?.totalPages || 1))
   }
   catch (error) {
     books.value = []
+    total.value = 0
+    totalPages.value = 1
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось открыть библиотеку'
   }
   finally {
@@ -29,19 +44,12 @@ const loadBooks = async () => {
   }
 }
 
-const downloadBook = async (book: LibraryBookDto) => {
-  if (!book.document || downloadPendingId.value) return
-  downloadPendingId.value = book.id
-  try {
-    const document = await getLibraryDocumentUrl(book.id, 'attachment')
-    window.location.assign(document.url)
-  }
-  catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось скачать книгу'
-  }
-  finally {
-    downloadPendingId.value = ''
-  }
+const submitSearch = () => loadBooks(1)
+
+const changePage = async (targetPage: number) => {
+  if (pending.value || targetPage === page.value || targetPage < 1 || targetPage > totalPages.value) return
+  await loadBooks(targetPage)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 onMounted(loadBooks)
@@ -61,7 +69,7 @@ useSeoMeta({
           <h2 id="library-title">Книги, к которым можно вернуться</h2>
           <span>Читайте опубликованные книги прямо на сайте или скачивайте PDF, чтобы сохранить его на устройстве.</span>
         </div>
-        <form class="library-search" @submit.prevent="loadBooks">
+        <form class="library-search" @submit.prevent="submitSearch">
           <label class="product-search"><span aria-hidden="true">⌕</span><input v-model="search" type="search" placeholder="Название или описание" aria-label="Поиск по библиотеке"></label>
           <AppButton type="submit" variant="secondary" :disabled="pending">Найти</AppButton>
         </form>
@@ -76,26 +84,38 @@ useSeoMeta({
         <p>{{ search ? 'Попробуйте изменить поисковый запрос.' : 'Опубликованные администратором книги появятся здесь.' }}</p>
       </div>
 
-      <div v-else class="library-grid-page">
-        <article v-for="book in books" :key="book.id" class="library-book-card">
-          <NuxtLink :to="`/library/${book.id}`" class="library-book-card__cover" :aria-label="`Читать «${book.name}»`">
-            <img v-if="book.cover" :src="`/api/v1/library/books/${book.id}/cover`" :alt="`Обложка книги «${book.name}»`">
-            <span v-else aria-hidden="true"><i>☦</i><small>Молитва Воина</small></span>
-          </NuxtLink>
-          <div class="library-book-card__body">
-            <p>электронная книга</p>
-            <h3><NuxtLink :to="`/library/${book.id}`">{{ book.name }}</NuxtLink></h3>
-            <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
-            <small>{{ book.document ? `PDF · ${formatBytes(book.document.sizeBytes)}` : 'Документ готовится' }}</small>
-          </div>
-          <footer>
-            <AppButton v-if="book.document" :to="`/library/${book.id}`">Читать</AppButton>
-            <AppButton v-if="book.document" variant="secondary" :disabled="downloadPendingId === book.id" @click="downloadBook(book)">
-              {{ downloadPendingId === book.id ? 'Готовим…' : 'Скачать' }}
-            </AppButton>
-          </footer>
-        </article>
-      </div>
+      <template v-else>
+        <div class="library-grid-page">
+          <article v-for="book in books" :key="book.id" class="library-book-card">
+            <div class="library-book-card__body">
+              <p>электронная книга</p>
+              <h3><NuxtLink :to="`/library/${book.id}`">{{ book.name }}</NuxtLink></h3>
+              <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
+              <small>{{ book.document ? `PDF · ${formatBytes(book.document.sizeBytes)}` : 'Документ готовится' }}</small>
+            </div>
+            <footer>
+              <AppButton v-if="book.document" :to="`/library/${book.id}`">Читать</AppButton>
+              <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="app-button app-button--secondary">Скачать</a>
+            </footer>
+          </article>
+        </div>
+        <nav v-if="totalPages > 1" class="library-pagination" aria-label="Страницы библиотеки">
+          <button type="button" :disabled="page === 1 || pending" aria-label="Предыдущая страница" @click="changePage(page - 1)">←</button>
+          <template v-for="(pageNumber, index) in visiblePages" :key="pageNumber">
+            <span v-if="index > 0 && pageNumber - visiblePages[index - 1]! > 1" aria-hidden="true">…</span>
+            <button
+              type="button"
+              :class="{ active: pageNumber === page }"
+              :disabled="pending"
+              :aria-current="pageNumber === page ? 'page' : undefined"
+              :aria-label="`Страница ${pageNumber}`"
+              @click="changePage(pageNumber)"
+            >{{ pageNumber }}</button>
+          </template>
+          <button type="button" :disabled="page === totalPages || pending" aria-label="Следующая страница" @click="changePage(page + 1)">→</button>
+          <small>Показано {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, total) }} из {{ total }}</small>
+        </nav>
+      </template>
     </section>
   </AppShell>
 </template>
@@ -107,25 +127,25 @@ useSeoMeta({
 .library-grid-page { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .library-book-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-raised); transition: transform .2s ease, border-color .2s ease; }
 .library-book-card:hover { transform: translateY(-3px); border-color: var(--border-accent); }
-.library-book-card__cover { aspect-ratio: 4 / 3; display: block; overflow: hidden; border-bottom: 1px solid var(--border-default); background: var(--bg-surface); }
-.library-book-card__cover img { width: 100%; height: 100%; object-fit: cover; }
-.library-book-card__cover > span { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; background: radial-gradient(circle, rgba(197,165,90,.22), transparent 64%), linear-gradient(145deg, var(--bg-interactive), var(--bg-surface)); color: var(--accent); }
-.library-book-card__cover i { font-size: 58px; font-style: normal; filter: drop-shadow(0 0 20px rgba(197,165,90,.2)); }
-.library-book-card__cover small { color: var(--text-secondary); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.library-book-card__body { min-height: 218px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 22px; }
+.library-book-card__body { min-height: 246px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 24px 22px 20px; }
 .library-book-card__body > p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .library-book-card__body h3 { font-size: 27px; line-height: 1.12; }
 .library-book-card__body h3 a:hover { color: var(--accent-soft); }
 .library-book-card__body > span { display: -webkit-box; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 1.6; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .library-book-card__body > small { margin-top: auto; color: var(--accent); font-size: 11px; font-weight: 700; }
 .library-book-card footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 22px 22px; }
+.library-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 28px; }
+.library-pagination button { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-raised); color: var(--text-secondary); font-weight: 700; cursor: pointer; }
+.library-pagination button:hover:not(:disabled), .library-pagination button.active { border-color: var(--accent); background: rgba(197,165,90,.12); color: var(--accent-soft); }
+.library-pagination button:disabled { cursor: default; opacity: .4; }
+.library-pagination > span { color: var(--text-secondary); }
+.library-pagination small { flex-basis: 100%; color: var(--text-secondary); text-align: center; }
 @media (max-width: 1100px) { .library-grid-page { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
   .library-hero, .library-search { align-items: stretch; }
   .library-search { width: 100%; flex-direction: column; }
   .library-search .product-search, .library-search :deep(.app-button) { width: 100%; }
   .library-grid-page { grid-template-columns: 1fr; }
-  .library-book-card__cover { aspect-ratio: 16 / 10; }
 }
 @media (max-width: 420px) { .library-book-card footer { grid-template-columns: 1fr; } }
 </style>
