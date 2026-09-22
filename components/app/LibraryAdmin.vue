@@ -25,6 +25,16 @@ interface LibraryImportFailure {
   message: string
 }
 
+interface ImportFileHandle {
+  kind: 'file'
+  getFile: () => Promise<File>
+}
+
+interface ImportDirectoryHandle {
+  kind: 'directory'
+  values: () => AsyncIterableIterator<ImportFileHandle | ImportDirectoryHandle>
+}
+
 const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
 const books = ref<AdminLibraryBookDto[]>([])
@@ -37,6 +47,8 @@ const notice = ref('')
 const uploadStage = ref('')
 const dialog = ref<HTMLDialogElement | null>(null)
 const importDialog = ref<HTMLDialogElement | null>(null)
+const importDirectoryInput = ref<HTMLInputElement | null>(null)
+const importFilesInput = ref<HTMLInputElement | null>(null)
 const mode = ref<'create' | 'edit'>('create')
 const documentFile = ref<File | null>(null)
 const coverFile = ref<File | null>(null)
@@ -44,6 +56,7 @@ const importRows = ref<LibraryImportRow[]>([])
 const importFiles = ref(new Map<string, File>())
 const importJsonName = ref('')
 const importParseError = ref('')
+const importSelectionError = ref('')
 const importFailures = ref<LibraryImportFailure[]>([])
 const importing = ref(false)
 const importFinished = ref(false)
@@ -146,6 +159,7 @@ const resetImport = () => {
   importFiles.value = new Map()
   importJsonName.value = ''
   importParseError.value = ''
+  importSelectionError.value = ''
   importFailures.value = []
   importFinished.value = false
   Object.assign(importProgress, { processed: 0, total: 0, created: 0, skipped: 0, current: '' })
@@ -212,18 +226,71 @@ const parseImportJson = async (event: Event) => {
 }
 
 const selectImportFiles = (event: Event) => {
-  const selected = Array.from((event.target as HTMLInputElement).files || [])
+  const input = event.target as HTMLInputElement
+  mergeImportFiles(Array.from(input.files || []))
+  input.value = ''
+}
+
+const mergeImportFiles = (selected: File[]) => {
   const files = new Map(importFiles.value)
   for (const file of selected) {
     const key = normalizedFileKey(file.name)
     if (key.endsWith('.pdf')) files.set(key, file)
   }
   importFiles.value = files
+  importSelectionError.value = selected.length && !files.size ? 'В выбранном месте PDF-файлы не найдены.' : ''
   importFinished.value = false
+}
+
+const readDirectoryFiles = async (directory: ImportDirectoryHandle, result: File[], depth = 0): Promise<void> => {
+  if (depth > 8 || result.length >= 2_000) return
+  for await (const handle of directory.values()) {
+    if (result.length >= 2_000) return
+    if (handle.kind === 'file') {
+      const file = await handle.getFile()
+      if (normalizedFileKey(file.name).endsWith('.pdf')) result.push(file)
+    }
+    else {
+      await readDirectoryFiles(handle, result, depth + 1)
+    }
+  }
+}
+
+const pickImportDirectory = async () => {
+  if (importing.value) return
+  importSelectionError.value = ''
+  const picker = (window as typeof window & {
+    showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<ImportDirectoryHandle>
+  }).showDirectoryPicker
+  if (!picker) {
+    importDirectoryInput.value?.click()
+    return
+  }
+  try {
+    const directory = await picker.call(window, { mode: 'read' })
+    const files: File[] = []
+    await readDirectoryFiles(directory, files)
+    mergeImportFiles(files)
+    if (!files.length) importSelectionError.value = 'В выбранной папке PDF-файлы не найдены.'
+  }
+  catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    importSelectionError.value = 'Не удалось прочитать выбранную папку. Попробуйте выбрать PDF-файлы вручную.'
+  }
+}
+
+const pickImportFiles = () => {
+  if (!importing.value) importFilesInput.value?.click()
+}
+
+const dropImportFiles = (event: DragEvent) => {
+  if (importing.value) return
+  mergeImportFiles(Array.from(event.dataTransfer?.files || []))
 }
 
 const clearImportFiles = () => {
   importFiles.value = new Map()
+  importSelectionError.value = ''
   importFinished.value = false
 }
 
@@ -514,23 +581,31 @@ const remove = async (book: AdminLibraryBookDto) => {
           <div :class="{ 'library-import-summary__warning': missingLocalRows.length }"><strong>{{ missingLocalRows.length }}</strong><span>файлов не найдено</span></div>
         </div>
 
-        <section v-if="localImportCount" class="library-import-files" aria-labelledby="library-import-files-title">
+        <section
+          v-if="localImportCount"
+          class="library-import-files"
+          aria-labelledby="library-import-files-title"
+          @dragover.prevent
+          @drop.prevent="dropImportFiles"
+        >
           <div class="library-import-files__heading">
             <div><strong id="library-import-files-title">PDF с этого компьютера</strong><span>Выбрано: {{ importFiles.size }}</span></div>
             <button v-if="importFiles.size" type="button" :disabled="importing" @click="clearImportFiles">Очистить</button>
           </div>
+          <p class="library-import-local-note">Браузер не может сам открыть пути из JSON. Один раз выберите папку <strong>D:\книги</strong>, перетащите её PDF сюда или выберите все файлы вручную.</p>
           <div class="library-import-file-actions">
-            <label class="library-file-field library-file-field--compact">
+            <button class="library-file-picker" type="button" :disabled="importing" @click="pickImportDirectory">
               <span>Выбрать папку</span>
-              <input type="file" accept="application/pdf,.pdf" multiple webkitdirectory directory :disabled="importing" @change="selectImportFiles">
               <strong>Все PDF внутри папки</strong>
-            </label>
-            <label class="library-file-field library-file-field--compact">
+            </button>
+            <button class="library-file-picker" type="button" :disabled="importing" @click="pickImportFiles">
               <span>Выбрать файлы</span>
-              <input type="file" accept="application/pdf,.pdf" multiple :disabled="importing" @change="selectImportFiles">
               <strong>Можно выбрать сразу несколько</strong>
-            </label>
+            </button>
+            <input ref="importDirectoryInput" class="library-hidden-file-input" type="file" accept="application/pdf,.pdf" multiple webkitdirectory directory tabindex="-1" aria-hidden="true" @change="selectImportFiles">
+            <input ref="importFilesInput" class="library-hidden-file-input" type="file" accept="application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true" @change="selectImportFiles">
           </div>
+          <p v-if="importSelectionError" class="product-message product-message--error" role="alert">{{ importSelectionError }}</p>
           <details v-if="missingLocalRows.length" class="library-import-missing">
             <summary>Не найдено файлов: {{ missingLocalRows.length }}</summary>
             <ul><li v-for="row in missingLocalRows.slice(0, 20)" :key="`${row.name}-${row.path}`">{{ row.path }}</li></ul>
@@ -599,8 +674,15 @@ const remove = async (book: AdminLibraryBookDto) => {
 .library-import-files__heading div { display: flex; flex-direction: column; gap: 3px; }
 .library-import-files__heading span { color: var(--text-secondary); font-size: 12px; }
 .library-import-files__heading button { border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.library-import-local-note { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.library-import-local-note strong { color: var(--text-primary); }
 .library-import-file-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.library-file-field--compact { padding: 12px; }
+.library-file-picker { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px 16px; border: 1px dashed var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.04); color: var(--text-secondary); text-align: left; cursor: pointer; }
+.library-file-picker:hover { border-color: var(--accent); background: rgba(197,165,90,.09); }
+.library-file-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-file-picker:disabled { cursor: wait; opacity: .55; }
+.library-file-picker strong { color: var(--accent-soft); font-size: 13px; }
+.library-hidden-file-input { position: fixed; width: 1px; height: 1px; left: -9999px; opacity: 0; pointer-events: none; }
 .library-import-missing, .library-import-errors { padding: 12px 14px; border: 1px solid rgba(229,92,96,.45); border-radius: 9px; background: rgba(229,92,96,.05); color: var(--text-secondary); font-size: 12px; }
 .library-import-missing summary, .library-import-errors summary { color: var(--status-live); font-weight: 700; cursor: pointer; }
 .library-import-missing ul, .library-import-errors ul { display: grid; gap: 7px; margin: 10px 0 0 18px; }
