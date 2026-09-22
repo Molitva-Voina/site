@@ -253,7 +253,7 @@ const stats = [
       <p v-else>Черновик ревизии {{ editor.revision.value?.revisionNumber }} готов</p>
       <p v-if="editor.savedAt.value">Сохранено {{ editor.savedAt.value }}</p>
       <button v-if="editor.canPublish.value" type="button" :disabled="editor.saving.value || editor.publishing.value" @click="publishLanding">Записать и опубликовать</button>
-      <a href="/">Выключить</a>
+      <a href="/landing">Выключить</a>
     </div>
 
     <main id="main">

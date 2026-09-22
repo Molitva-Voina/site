@@ -80,7 +80,7 @@ const logout = async () => {
           <BaseButton
             v-if="editor.canManage.value && !editor.enabled.value"
             class="header-edit-button"
-            href="/?edit=1"
+            href="/landing?edit=1"
             aria-label="Редактировать лендинг"
             title="Редактировать лендинг"
           >
