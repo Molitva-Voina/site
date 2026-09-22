@@ -13,6 +13,14 @@ interface UploadLibraryAssetInput {
   data: Buffer
 }
 
+const wait = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds))
+
+const storageRetryDelay = (response: Response, attempt: number) => {
+  const retryAfter = Number(response.headers.get('retry-after') || 0)
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter * 1_000, 60_000)
+  return [2_000, 5_000, 10_000, 20_000][attempt] ?? 20_000
+}
+
 const apiFailure = (error: unknown, fallback: string): never => {
   const value = error as {
     status?: number
@@ -63,20 +71,37 @@ export const uploadContentLibraryAsset = async ({
     return apiFailure(error, 'Не удалось подготовить загрузку книги.')
   }
 
-  let uploadResponse: Response
-  try {
-    uploadResponse = await fetch(session.uploadUrl, {
-      method: 'PUT',
-      headers: session.requiredHeaders,
-      body: Uint8Array.from(data),
-      signal: AbortSignal.timeout(240_000),
-    })
+  let uploadResponse: Response | undefined
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      uploadResponse = await fetch(session.uploadUrl, {
+        method: 'PUT',
+        headers: session.requiredHeaders,
+        body: Uint8Array.from(data),
+        signal: AbortSignal.timeout(240_000),
+      })
+      if (![429, 502, 503, 504].includes(uploadResponse.status) || attempt === 4) break
+      await uploadResponse.body?.cancel().catch(() => undefined)
+      await wait(storageRetryDelay(uploadResponse, attempt))
+    }
+    catch {
+      if (attempt === 4) {
+        throw createError({ statusCode: 502, message: 'Не удалось передать файл в хранилище.' })
+      }
+      await wait([2_000, 5_000, 10_000, 20_000][attempt]!)
+    }
   }
-  catch {
+  if (!uploadResponse) {
     throw createError({ statusCode: 502, message: 'Не удалось передать файл в хранилище.' })
   }
   if (!uploadResponse.ok) {
-    throw createError({ statusCode: 502, message: `Хранилище отклонило файл (${uploadResponse.status}).` })
+    const overloaded = uploadResponse.status === 429 || uploadResponse.status === 503
+    throw createError({
+      statusCode: overloaded ? 429 : 502,
+      message: overloaded
+        ? 'Хранилище временно перегружено. Загрузка будет повторена.'
+        : `Хранилище отклонило файл (${uploadResponse.status}).`,
+    })
   }
 
   try {
