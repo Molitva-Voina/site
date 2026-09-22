@@ -102,7 +102,7 @@ export const forgotPasswordRequest = async (email: string) => {
 }
 
 export const resetPasswordRequest = async (token: string, password: string) => {
-  await apiRequest<{ reset: true }>('/api/v1/auth/password/reset', {
+  await apiRequest<{ changed: true }>('/api/v1/auth/password/reset', {
     method: 'POST',
     body: { token, password },
   })

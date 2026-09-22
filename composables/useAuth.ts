@@ -180,6 +180,13 @@ export const useAuth = () => {
     }
   }
 
+  const resetPassword = async (token: string, password: string) => {
+    await resetPasswordRequest(token, password)
+    clearAuth()
+    setGuest(false)
+    bootstrapped.value = false
+  }
+
   const continueAsGuest = async () => {
     clearAuth()
     setGuest(true)
@@ -215,6 +222,6 @@ export const useAuth = () => {
     confirmEmail: confirmEmailRequest,
     resendVerification: resendVerificationRequest,
     forgotPassword: forgotPasswordRequest,
-    resetPassword: resetPasswordRequest,
+    resetPassword,
   }
 }

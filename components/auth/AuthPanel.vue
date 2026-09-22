@@ -15,10 +15,19 @@ const passwordConfirm = ref('')
 const displayName = ref('')
 const accountKind = ref<'LAYPERSON' | 'CLERGY' | 'CHURCH'>('LAYPERSON')
 const token = ref(typeof route.query.token === 'string' ? route.query.token : '')
+const tokenFromLink = computed(() => (
+  props.mode === 'reset'
+  && typeof route.query.token === 'string'
+  && route.query.token.trim().length >= 20
+))
 const activatingFromLink = ref(props.mode === 'verify' && token.value.trim().length >= 20)
 const accepted = ref(false)
 const errorMessage = ref('')
-const successMessage = ref('')
+const successMessage = ref(
+  props.mode === 'login' && route.query.passwordReset === 'success'
+    ? 'Пароль изменён. Войдите с новым паролем.'
+    : '',
+)
 const submitting = ref(false)
 const showPassword = ref(false)
 const verificationRequired = computed(() => props.mode === 'login' && auth.verificationRequired.value)
@@ -167,7 +176,7 @@ const submitReset = async () => {
     return
   }
   await auth.resetPassword(token.value.trim(), password.value)
-  successMessage.value = 'Пароль изменён. Войдите с новым паролем.'
+  await navigateTo({ path: '/login', query: { passwordReset: 'success' } })
 }
 
 const submit = async () => {
@@ -256,7 +265,7 @@ watch(verificationRequired, (required) => {
           <span>Проверяем защищённую ссылку. Обычно это занимает несколько секунд.</span>
         </div>
 
-        <form v-if="!successMessage && !verificationRequired && !activatingFromLink && mode !== 'verify'" class="auth-form" @submit.prevent="submit">
+        <form v-if="(!successMessage || mode === 'login') && !verificationRequired && !activatingFromLink && mode !== 'verify'" class="auth-form" @submit.prevent="submit">
           <label v-if="mode === 'register'">
             <span>Как к вам обращаться</span>
             <input v-model="displayName" name="name" autocomplete="name" required maxlength="192" placeholder="Имя и фамилия">
@@ -277,7 +286,7 @@ watch(verificationRequired, (required) => {
             <small v-if="accountKind !== 'LAYPERSON'">После подтверждения email аккаунт пройдёт проверку.</small>
           </label>
 
-          <label v-if="mode === 'reset'">
+          <label v-if="mode === 'reset' && !tokenFromLink">
             <span>Код или токен из письма</span>
             <textarea v-model.trim="token" name="token" required rows="3" autocomplete="one-time-code" placeholder="Вставьте код полностью" />
           </label>
