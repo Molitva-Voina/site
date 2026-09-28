@@ -85,7 +85,7 @@ const currentEntries = () => Object.fromEntries(
   Object.entries(editor.entries.value).map(([key, entry]) => [key, { ...entry }]),
 )
 
-const persistCurrentContent = async (successMessage = 'Изменение сохранено в черновик') => {
+const persistCurrentContent = async (successMessage = 'Изменение опубликовано') => {
   try {
     await editor.save()
     showMessage(successMessage)
@@ -99,7 +99,7 @@ const persistCurrentContent = async (successMessage = 'Изменение сох
 
 const persistEntries = async (
   entries: Record<string, StoredEntry>,
-  successMessage = 'Изменение сохранено в черновик',
+  successMessage = 'Изменение опубликовано',
 ) => {
   editor.setEntries(entries)
   return await persistCurrentContent(successMessage)
@@ -303,7 +303,7 @@ const saveImage = async (binding: ImageBinding) => {
     editor.setEntries(entries)
     editor.setImageAsset(binding.key, binding.pendingAssetId)
     editor.markChanged(binding.key)
-    if (!await persistCurrentContent('Изображение сохранено в черновик')) return
+    if (!await persistCurrentContent('Изображение опубликовано')) return
 
     binding.savedValue = readImage(binding.element)
     binding.pendingAssetId = null

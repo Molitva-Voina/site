@@ -116,35 +116,19 @@ export const createLandingDraft = async (accessToken: string, pageId: string) =>
   return response.data
 }
 
-export const updateLandingDraft = async (
+export const publishLandingUpdate = async (
   accessToken: string,
   revision: LandingPageRevisionDto,
   document: LandingContentDocument,
 ) => {
-  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revision.id}`, {
-    method: 'PATCH',
+  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revision.id}/publish-update`, {
+    method: 'POST',
     headers: authHeaders(accessToken),
     body: {
       document,
       seo: revision.seo,
       expectedVersion: revision.version,
     },
-  })
-  return response.data
-}
-
-export const submitLandingDraft = async (accessToken: string, revisionId: string) => {
-  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revisionId}/submit`, {
-    method: 'POST',
-    headers: authHeaders(accessToken),
-  })
-  return response.data
-}
-
-export const publishLandingRevision = async (accessToken: string, revisionId: string) => {
-  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revisionId}/publish`, {
-    method: 'POST',
-    headers: authHeaders(accessToken),
   })
   return response.data
 }

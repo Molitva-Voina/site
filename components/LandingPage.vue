@@ -88,7 +88,7 @@ const publishLanding = async () => {
     inlineEditor.value?.markPendingChangesSaved()
     publishNotice.value = result.changedCount > 0
       ? `Опубликовано изменений: ${result.changedCount}.`
-      : 'Сохранённый черновик успешно опубликован.'
+      : 'Изменения успешно опубликованы.'
   }
   catch {
     // The editor toolbar renders the normalized API error.
@@ -245,14 +245,14 @@ const stats = [
     <SiteHeader />
 
     <div v-if="editingEnabled" class="editor-toolbar" role="status" data-editor-ui="true">
-      <span><i /> {{ editor.publishing.value ? 'Публикуем…' : editor.saving.value ? 'Сохраняем черновик…' : 'Редактирование включено' }}</span>
+      <span><i /> {{ editor.publishing.value ? 'Сохраняем и публикуем…' : 'Редактирование включено' }}</span>
       <p v-if="editor.error.value" class="editor-toolbar__error">{{ editor.error.value }}</p>
       <p v-else-if="publishNotice" class="editor-toolbar__success">{{ publishNotice }}</p>
-      <p v-else-if="editor.pendingChanges.value">Ожидают публикации: {{ editor.pendingChanges.value }}</p>
-      <p v-else-if="editor.hasDraftChanges.value">В черновике есть неопубликованные изменения</p>
-      <p v-else>Черновик ревизии {{ editor.revision.value?.revisionNumber }} готов</p>
-      <p v-if="editor.savedAt.value">Сохранено {{ editor.savedAt.value }}</p>
-      <button v-if="editor.canPublish.value" type="button" :disabled="editor.saving.value || editor.publishing.value" @click="publishLanding">Записать и опубликовать</button>
+      <p v-else-if="editor.pendingChanges.value">Не сохранено изменений: {{ editor.pendingChanges.value }}</p>
+      <p v-else-if="editor.hasDraftChanges.value">Найдена прежняя неопубликованная версия</p>
+      <p v-else>Опубликована ревизия {{ editor.revision.value?.revisionNumber }}</p>
+      <p v-if="editor.savedAt.value">Опубликовано {{ editor.savedAt.value }}</p>
+      <button v-if="editor.canEdit.value" type="button" :disabled="editor.saving.value || editor.publishing.value" @click="publishLanding">Сохранить и опубликовать</button>
       <a href="/landing">Выключить</a>
     </div>
 

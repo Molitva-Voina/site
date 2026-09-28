@@ -4,9 +4,7 @@ import {
   getCmsAssetPublicUrl,
   getLandingEditor,
   getPublishedLandingPage,
-  publishLandingRevision,
-  submitLandingDraft,
-  updateLandingDraft,
+  publishLandingUpdate,
   uploadLandingImage,
 } from '~/shared/api/cms'
 import { ApiError } from '~/shared/api/types'
@@ -174,7 +172,8 @@ export const useLandingEditor = () => {
     && hasPermission('content.cms.manage'),
   ))
   const canPublish = computed(() => hasPermission('content.publish'))
-  const enabled = computed(() => canManage.value && route.query.edit === '1')
+  const canEdit = computed(() => canManage.value && canPublish.value)
+  const enabled = computed(() => canEdit.value && route.query.edit === '1')
   const pendingChanges = computed(() => dirtyKeys.value.length)
 
   const markChanged = (key: string) => {
@@ -206,7 +205,19 @@ export const useLandingEditor = () => {
     if (!auth.accessToken.value) throw new Error('Сессия администратора недоступна.')
     page.value ??= await ensureAdminLandingPage(auth.accessToken.value)
     const editor = await getLandingEditor(auth.accessToken.value, page.value.id)
-    return editor.draftRevision ?? await createLandingDraft(auth.accessToken.value, page.value.id)
+    if (editor.draftRevision) return editor.draftRevision
+    try {
+      return await createLandingDraft(auth.accessToken.value, page.value.id)
+    }
+    catch (requestError) {
+      const draftCreatedConcurrently = requestError instanceof ApiError
+        && requestError.status === 409
+        && requestError.code === 'PAGE_DRAFT_EXISTS'
+      if (!draftCreatedConcurrently) throw requestError
+      const refreshed = await getLandingEditor(auth.accessToken.value, page.value.id)
+      if (!refreshed.draftRevision) throw requestError
+      return refreshed.draftRevision
+    }
   }
 
   const loadEditorContent = async () => {
@@ -214,12 +225,15 @@ export const useLandingEditor = () => {
     page.value = await ensureAdminLandingPage(auth.accessToken.value)
     const editor = await getLandingEditor(auth.accessToken.value, page.value.id)
     publishedChecksum.value = editor.publishedRevision?.checksum ?? null
-    revision.value = editor.draftRevision ?? await createLandingDraft(auth.accessToken.value, page.value.id)
+    revision.value = editor.draftRevision
+      ?? editor.publishedRevision
+      ?? await createLandingDraft(auth.accessToken.value, page.value.id)
     content.value = normalizeContent(revision.value.document)
     dirtyKeys.value = []
-    hasDraftChanges.value = publishedChecksum.value === null
-      ? Boolean(editor.draftRevision)
-      : revision.value.checksum !== publishedChecksum.value
+    hasDraftChanges.value = Boolean(editor.draftRevision) && (
+      publishedChecksum.value === null
+      || revision.value.checksum !== publishedChecksum.value
+    )
   }
 
   const bootstrap = async (force = false) => {
@@ -241,15 +255,19 @@ export const useLandingEditor = () => {
   }
 
   const save = async () => {
-    if (!canManage.value || !auth.accessToken.value || !revision.value) {
-      throw new Error('Черновик лендинга недоступен для редактирования.')
+    if (!canEdit.value || !auth.accessToken.value || !revision.value) {
+      throw new Error('Недостаточно прав для редактирования и публикации лендинга.')
     }
     saving.value = true
+    publishing.value = true
     error.value = null
-    const desiredContent = content.value
+    const desiredContent = JSON.parse(JSON.stringify(content.value)) as LandingContentDocument
     try {
+      if (!['DRAFT', 'REJECTED', 'IN_REVIEW'].includes(revision.value.status)) {
+        revision.value = await acquireEditableRevision()
+      }
       try {
-        revision.value = await updateLandingDraft(auth.accessToken.value, revision.value, desiredContent)
+        revision.value = await publishLandingUpdate(auth.accessToken.value, revision.value, desiredContent)
       }
       catch (requestError) {
         const revisionMissing = requestError instanceof ApiError
@@ -258,57 +276,32 @@ export const useLandingEditor = () => {
         if (!revisionMissing) throw requestError
 
         revision.value = await acquireEditableRevision()
-        revision.value = await updateLandingDraft(auth.accessToken.value, revision.value, desiredContent)
+        revision.value = await publishLandingUpdate(auth.accessToken.value, revision.value, desiredContent)
       }
       content.value = normalizeContent(revision.value.document)
-      hasDraftChanges.value = publishedChecksum.value === null
-        ? true
-        : revision.value.checksum !== publishedChecksum.value
+      publishedChecksum.value = revision.value.checksum
+      dirtyKeys.value = []
+      hasDraftChanges.value = false
       markSaved()
+      return revision.value
     }
     catch (requestError) {
-      error.value = requestError instanceof Error ? requestError.message : 'Не удалось сохранить черновик лендинга.'
+      error.value = requestError instanceof Error ? requestError.message : 'Не удалось сохранить и опубликовать лендинг.'
       throw requestError
     }
     finally {
       saving.value = false
+      publishing.value = false
     }
   }
 
   const publish = async () => {
-    if (!auth.accessToken.value || !revision.value || !canPublish.value) {
+    if (!auth.accessToken.value || !revision.value || !canEdit.value) {
       throw new Error('Недостаточно прав для публикации лендинга.')
     }
-    publishing.value = true
-    error.value = null
     const changedCount = pendingChanges.value
-    try {
-      await save()
-      let current = revision.value
-      if (current.status === 'DRAFT') current = await submitLandingDraft(auth.accessToken.value, current.id)
-      if (current.status === 'IN_REVIEW') current = await publishLandingRevision(auth.accessToken.value, current.id)
-      publishedChecksum.value = current.checksum
-      dirtyKeys.value = []
-      hasDraftChanges.value = false
-      markSaved()
-      try {
-        revision.value = await acquireEditableRevision()
-        content.value = normalizeContent(revision.value.document)
-      }
-      catch {
-        // Публикация уже завершена. Новый черновик будет создан при следующей загрузке редактора.
-        revision.value = current
-        content.value = normalizeContent(current.document)
-      }
-      return { revision: current, changedCount }
-    }
-    catch (requestError) {
-      error.value = requestError instanceof Error ? requestError.message : 'Не удалось опубликовать лендинг.'
-      throw requestError
-    }
-    finally {
-      publishing.value = false
-    }
+    const current = await save()
+    return { revision: current, changedCount }
   }
 
   const setEntries = (entries: Record<string, LandingContentEntry>) => {
@@ -380,6 +373,7 @@ export const useLandingEditor = () => {
   return {
     canManage,
     canPublish,
+    canEdit,
     enabled,
     ready: readonly(ready),
     loading: readonly(loading),
