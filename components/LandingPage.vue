@@ -219,9 +219,13 @@ watch(editor.pendingChanges, (count) => {
   if (count > 0) publishNotice.value = null
 })
 
+watch(editor.enabled, () => {
+  if (clientMounted.value) void editor.bootstrap(true)
+})
+
 onMounted(() => {
   clientMounted.value = true
-  void editor.bootstrap(editor.enabled.value)
+  void editor.bootstrap(true)
 })
 
 const stats = [

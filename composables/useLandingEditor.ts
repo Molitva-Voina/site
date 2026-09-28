@@ -238,10 +238,11 @@ export const useLandingEditor = () => {
 
   const bootstrap = async (force = false) => {
     if ((ready.value && !force) || loading.value || import.meta.server) return
+    const editorModeRequested = enabled.value
     loading.value = true
     error.value = null
     try {
-      if (enabled.value) await loadEditorContent()
+      if (editorModeRequested) await loadEditorContent()
       else await loadPublicContent()
       ready.value = true
     }
@@ -251,11 +252,15 @@ export const useLandingEditor = () => {
     }
     finally {
       loading.value = false
+      if (editorModeRequested !== enabled.value) void bootstrap(true)
     }
   }
 
   const save = async () => {
-    if (!canEdit.value || !auth.accessToken.value || !revision.value) {
+    if (!auth.accessToken.value) {
+      throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
+    }
+    if (!canEdit.value) {
       throw new Error('Недостаточно прав для редактирования и публикации лендинга.')
     }
     saving.value = true
@@ -263,7 +268,7 @@ export const useLandingEditor = () => {
     error.value = null
     const desiredContent = JSON.parse(JSON.stringify(content.value)) as LandingContentDocument
     try {
-      if (!['DRAFT', 'REJECTED', 'IN_REVIEW'].includes(revision.value.status)) {
+      if (!revision.value || !['DRAFT', 'REJECTED', 'IN_REVIEW'].includes(revision.value.status)) {
         revision.value = await acquireEditableRevision()
       }
       try {
@@ -296,7 +301,10 @@ export const useLandingEditor = () => {
   }
 
   const publish = async () => {
-    if (!auth.accessToken.value || !revision.value || !canEdit.value) {
+    if (!auth.accessToken.value) {
+      throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
+    }
+    if (!canEdit.value) {
       throw new Error('Недостаточно прав для публикации лендинга.')
     }
     const changedCount = pendingChanges.value
