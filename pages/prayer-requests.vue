@@ -143,11 +143,11 @@ useSeoMeta({
             </select>
           </label>
 
-          <fieldset>
+          <fieldset class="product-form__field broadcast-create-mode prayer-request-mode">
             <legend>О чём попросить</legend>
-            <div class="prayer-request-form__modes">
-              <label><input v-model="mode" type="radio" value="topic"> Готовая тема</label>
-              <label><input v-model="mode" type="radio" value="custom"> Своё прошение</label>
+            <div class="broadcast-create-mode__options prayer-request-mode__options" role="group" aria-label="Тип молитвенного прошения">
+              <button type="button" :class="{ active: mode === 'topic' }" :aria-pressed="mode === 'topic'" @click="mode = 'topic'">Выбрать тему</button>
+              <button type="button" :class="{ active: mode === 'custom' }" :aria-pressed="mode === 'custom'" @click="mode = 'custom'">Написать своё</button>
             </div>
           </fieldset>
 
@@ -196,9 +196,9 @@ useSeoMeta({
 .prayer-request-form, .my-prayer-requests { display: grid; gap: 1.25rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.5rem; background: var(--bg-surface); }
 .prayer-request-form > label { display: grid; gap: .5rem; font-weight: 700; }
 .prayer-request-form select, .prayer-request-form textarea { width: 100%; padding: .85rem 1rem; border: 1px solid var(--border-default); border-radius: .8rem; background: var(--bg-raised); color: inherit; font: inherit; }
-.prayer-request-form fieldset { padding: 0; border: 0; }
-.prayer-request-form legend { margin-bottom: .6rem; font-weight: 800; }
-.prayer-request-form__modes { display: flex; flex-wrap: wrap; gap: .7rem 1.3rem; }
+.prayer-request-mode { padding: 0; border: 0; }
+.prayer-request-mode legend { margin-bottom: .6rem; color: var(--text-primary); font-weight: 800; }
+.prayer-request-mode__options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prayer-topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem; }
 .prayer-topic-grid label { display: grid; grid-template-columns: auto 1fr; gap: .3rem .65rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; cursor: pointer; }
 .prayer-topic-grid label.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -211,5 +211,8 @@ useSeoMeta({
 .my-prayer-requests article p { margin: .45rem 0; }
 .my-prayer-requests article span { display: inline-block; margin-right: .7rem; color: var(--accent); font-size: .78rem; font-weight: 800; text-transform: uppercase; }
 .my-prayer-requests article small { color: var(--text-secondary); }
-@media (max-width: 640px) { .my-prayer-requests article { align-items: stretch; flex-direction: column; } }
+@media (max-width: 640px) {
+  .prayer-request-mode__options { grid-template-columns: 1fr; }
+  .my-prayer-requests article { align-items: stretch; flex-direction: column; }
+}
 </style>

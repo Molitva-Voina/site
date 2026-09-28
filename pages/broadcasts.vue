@@ -463,8 +463,8 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
         <fieldset class="product-form__field broadcast-create-mode prayer-content-mode">
           <legend>Текст молитвы</legend>
           <div class="broadcast-create-mode__options prayer-content-mode__options" role="group" aria-label="Источник текста молитвы">
-            <button type="button" :class="{ active: prayerContentMode === 'catalog' }" :aria-pressed="prayerContentMode === 'catalog'" @click="setPrayerContentMode('catalog')">Выбрать молитву</button>
-            <button type="button" :class="{ active: prayerContentMode === 'custom' }" :aria-pressed="prayerContentMode === 'custom'" @click="setPrayerContentMode('custom')">Написать свою</button>
+            <button type="button" :class="{ active: prayerContentMode === 'catalog' }" :aria-pressed="prayerContentMode === 'catalog'" @click="setPrayerContentMode('catalog')">Выбрать</button>
+            <button type="button" :class="{ active: prayerContentMode === 'custom' }" :aria-pressed="prayerContentMode === 'custom'" @click="setPrayerContentMode('custom')">Написать</button>
             <button type="button" :class="{ active: prayerContentMode === 'none' }" :aria-pressed="prayerContentMode === 'none'" @click="setPrayerContentMode('none')">Без текста</button>
           </div>
         </fieldset>

@@ -56,6 +56,8 @@ export default defineEventHandler(async (event) => {
     || path.startsWith('/v1/groups')
     || path.startsWith('/v1/feed')
     || path.startsWith('/v1/posts')
+    || path.startsWith('/v1/prayer-request-topics')
+    || path.startsWith('/v1/prayer-requests')
     || path.startsWith('/api/v1/sessions')
     || /^\/api\/v1\/assets\/[^/]+\/url$/.test(path)
     || startsWithAny(path, contentPrefixes)
