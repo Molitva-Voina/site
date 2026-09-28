@@ -5,6 +5,8 @@ import type {
   CommunityMemberDto,
   CommunityPostDto,
   CommunityScheduleDto,
+  PrayerRequestDto,
+  PrayerRequestTopicDto,
 } from './types'
 
 export interface CreateCommunityPayload {
@@ -87,6 +89,74 @@ export const getCommunity = async (id: string, accessToken?: string | null) => {
 export const getCommunitySchedule = async (id: string, accessToken?: string | null) => {
   const response = await apiRequest<CommunityScheduleDto>(`/v1/groups/${id}/schedule`, {
     headers: authHeaders(accessToken || null),
+  })
+  return response.data
+}
+
+export const getPrayerRequestTopics = async () => {
+  const response = await apiRequest<PrayerRequestTopicDto[]>('/v1/prayer-request-topics')
+  return response.data
+}
+
+export const getCommunityPrayerRequests = async (groupId: string, accessToken?: string | null) => {
+  const response = await apiRequest<PrayerRequestDto[]>(`/v1/groups/${groupId}/prayer-requests`, {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken || null),
+  })
+  return response.data
+}
+
+export const getMyPrayerRequests = async (accessToken: string) => {
+  const response = await apiRequest<PrayerRequestDto[]>('/v1/prayer-requests/my', {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const createPrayerRequest = async (
+  accessToken: string,
+  groupId: string,
+  payload: { topicId?: string, customText?: string },
+) => {
+  const response = await apiRequest<PrayerRequestDto>(`/v1/groups/${groupId}/prayer-requests`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const getPrayerRequestModerationQueue = async (accessToken: string, groupId: string) => {
+  const response = await apiRequest<PrayerRequestDto[]>(`/v1/groups/${groupId}/prayer-requests/moderation`, {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const reviewPrayerRequest = async (
+  accessToken: string,
+  groupId: string,
+  requestId: string,
+  approved: boolean,
+  reason?: string,
+) => {
+  const response = await apiRequest<PrayerRequestDto>(
+    `/v1/groups/${groupId}/prayer-requests/${requestId}/${approved ? 'approve' : 'reject'}`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: reason ? { reason } : {},
+    },
+  )
+  return response.data
+}
+
+export const closePrayerRequest = async (accessToken: string, groupId: string, requestId: string) => {
+  const response = await apiRequest<PrayerRequestDto>(`/v1/groups/${groupId}/prayer-requests/${requestId}/close`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
   })
   return response.data
 }

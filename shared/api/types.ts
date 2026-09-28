@@ -144,6 +144,26 @@ export interface CommunityScheduleDto {
   windows: CommunityScheduleWindowDto[]
 }
 
+export interface PrayerRequestTopicDto {
+  id: string
+  code: string
+  name: string
+  description: string | null
+}
+
+export interface PrayerRequestDto {
+  id: string
+  group: { id: string, name: string }
+  topic: PrayerRequestTopicDto | null
+  text: string
+  status: 'PENDING' | 'OPEN' | 'REJECTED' | 'CLOSED'
+  createdAt: string
+  requester?: { id: string, displayName: string, avatarUrl: string | null }
+  moderationReason?: string | null
+  moderatedAt?: string | null
+  closedAt?: string | null
+}
+
 export interface PrayerSessionDto {
   id: string
   communityId: string | null

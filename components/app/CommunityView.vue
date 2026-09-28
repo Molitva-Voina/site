@@ -538,6 +538,12 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </div>
       </section>
 
+      <CommunityPrayerRequests
+        :group-id="props.community.id"
+        :access-token="props.accessToken"
+        :can-moderate="props.canManageSettings || props.canModeratePostComments"
+      />
+
       <section class="community-feed" aria-labelledby="feed-title">
         <header>
           <h2 id="feed-title">Лента сообщества</h2>
