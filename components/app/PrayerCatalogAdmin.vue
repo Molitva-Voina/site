@@ -9,6 +9,7 @@ import {
   listAdminPrayerCategories,
   listAdminPrayers,
   transitionAdminContent,
+  transitionAdminPrayersBulk,
   updateAdminPrayer,
   updateAdminPrayerCategory,
   type AdminPrayerCategoryDto,
@@ -43,6 +44,8 @@ const importResult = ref<DocxPrayerImportResult | null>(null)
 const importTitleLevel = ref(1)
 const selectedImportKeys = ref<string[]>([])
 const importError = ref('')
+const selectedPrayerIds = ref<string[]>([])
+const bulkPending = ref(false)
 
 const categoryForm = reactive({
   id: '',
@@ -66,6 +69,15 @@ const prayerForm = reactive({
 const canReview = computed(() => hasPermission('content.review'))
 const canPublish = computed(() => hasPermission('content.publish'))
 const selectedCategory = computed(() => categories.value.find(item => item.id === selectedCategoryId.value) || null)
+const selectablePrayerIds = computed(() => prayers.value
+  .filter(prayer => (prayer.status === 'DRAFT' && canReview.value) || (prayer.status === 'IN_REVIEW' && canPublish.value))
+  .map(prayer => prayer.id))
+const selectedForReview = computed(() => prayers.value
+  .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && prayer.status === 'DRAFT'))
+const selectedForPublish = computed(() => prayers.value
+  .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && prayer.status === 'IN_REVIEW'))
+const allSelectablePrayersSelected = computed(() => Boolean(selectablePrayerIds.value.length)
+  && selectablePrayerIds.value.every(id => selectedPrayerIds.value.includes(id)))
 const selectedImportItems = computed(() => importResult.value?.prayers.filter(
   prayer => selectedImportKeys.value.includes(prayer.key) && prayer.body.trim(),
 ) || [])
@@ -192,6 +204,7 @@ const showMessage = (message: string, error = false) => {
 }
 
 const loadPrayers = async () => {
+  selectedPrayerIds.value = []
   if (!accessToken.value || !selectedCategoryId.value) {
     prayers.value = []
     return
@@ -407,6 +420,40 @@ const toggleAllImportItems = () => {
   selectedImportKeys.value = selectedImportKeys.value.length === importable.length ? [] : importable
 }
 
+const toggleAllSelectablePrayers = () => {
+  selectedPrayerIds.value = allSelectablePrayersSelected.value ? [] : [...selectablePrayerIds.value]
+}
+
+const isPrayerSelectable = (prayer: AdminPrayerTextDto) => (
+  (prayer.status === 'DRAFT' && canReview.value)
+  || (prayer.status === 'IN_REVIEW' && canPublish.value)
+)
+
+const runBulkPrayerAction = async (action: 'submit' | 'publish') => {
+  if (!accessToken.value || bulkPending.value) return
+  const selected = action === 'submit' ? selectedForReview.value : selectedForPublish.value
+  if (!selected.length) return
+  bulkPending.value = true
+  actionPendingId.value = 'bulk'
+  try {
+    const result = await transitionAdminPrayersBulk(accessToken.value, {
+      ids: selected.map(prayer => prayer.id),
+      action,
+    })
+    showMessage(action === 'submit'
+      ? `Отправлено на проверку: ${result.updated}.`
+      : `Опубликовано молитв: ${result.updated}.`)
+    await loadPrayers()
+  }
+  catch (error) {
+    showMessage(error instanceof Error ? error.message : 'Не удалось выполнить пакетную операцию', true)
+  }
+  finally {
+    bulkPending.value = false
+    actionPendingId.value = ''
+  }
+}
+
 const importPrayers = async () => {
   if (!accessToken.value || !selectedCategory.value || !selectedImportItems.value.length) return
   importPending.value = true
@@ -587,45 +634,88 @@ const reject = async (
               <h3>{{ selectedCategory.name }}</h3>
               <p>{{ selectedCategory.description || 'Описание категории не добавлено.' }}</p>
             </div>
-            <div class="prayer-category-header__actions">
-              <AppButton variant="secondary" @click="openCreateCategory(selectedCategory.id)">Подкатегория</AppButton>
-              <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Изменить</AppButton>
-              <AppButton variant="secondary" @click="openImportPrayers">Импортировать DOCX</AppButton>
-              <AppButton @click="openCreatePrayer">Добавить молитву</AppButton>
-            </div>
+            <details class="prayer-action-menu prayer-category-header__actions">
+              <summary>Действия категории</summary>
+              <div class="prayer-action-menu__panel">
+                <AppButton variant="secondary" @click="openCreateCategory(selectedCategory.id)">Подкатегория</AppButton>
+                <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Изменить</AppButton>
+                <AppButton variant="secondary" @click="openImportPrayers">Импортировать DOCX</AppButton>
+                <AppButton @click="openCreatePrayer">Добавить молитву</AppButton>
+              </div>
+            </details>
           </header>
 
-          <div class="content-workflow-actions">
-            <AppButton v-if="(selectedCategory.status === 'DRAFT' && canReview) || selectedCategory.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, selectedCategory.status === 'DRAFT' ? 'submit' : 'restore')">
-              {{ selectedCategory.status === 'DRAFT' ? 'Отправить на проверку' : 'Вернуть в черновик' }}
-            </AppButton>
-            <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayer-categories', selectedCategory)">Отклонить</AppButton>
-            <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</AppButton>
-            <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</AppButton>
-            <AppButton v-if="selectedCategory.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</AppButton>
-            <button v-if="selectedCategory.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию' : 'Удалить основную категорию' }}</button>
-          </div>
+          <details class="prayer-action-menu content-workflow-actions">
+            <summary>Статус и модерация категории</summary>
+            <div class="prayer-action-menu__panel">
+              <AppButton v-if="(selectedCategory.status === 'DRAFT' && canReview) || selectedCategory.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, selectedCategory.status === 'DRAFT' ? 'submit' : 'restore')">
+                {{ selectedCategory.status === 'DRAFT' ? 'Отправить на проверку' : 'Вернуть в черновик' }}
+              </AppButton>
+              <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayer-categories', selectedCategory)">Отклонить</AppButton>
+              <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</AppButton>
+              <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</AppButton>
+              <AppButton v-if="selectedCategory.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</AppButton>
+              <button v-if="selectedCategory.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию' : 'Удалить основную категорию' }}</button>
+            </div>
+          </details>
 
           <div v-if="prayersPending" class="product-state"><span class="product-spinner" /> Загружаем молитвы…</div>
           <div v-else-if="!prayers.length" class="prayer-list-empty"><span aria-hidden="true">☦</span><strong>В этой категории пока нет молитв</strong><p>Добавьте первую молитву или создайте дочернюю категорию.</p></div>
           <div v-else class="prayer-admin-list">
+            <section class="prayer-bulk-toolbar" aria-label="Пакетная модерация молитв">
+              <label class="prayer-bulk-toolbar__select-all">
+                <input
+                  type="checkbox"
+                  :checked="allSelectablePrayersSelected"
+                  :disabled="!selectablePrayerIds.length || bulkPending"
+                  @change="toggleAllSelectablePrayers"
+                >
+                <span>Выбрать доступные</span>
+              </label>
+              <span class="prayer-bulk-toolbar__count">Выбрано: {{ selectedPrayerIds.length }}</span>
+              <div class="prayer-bulk-toolbar__actions">
+                <AppButton
+                  v-if="canReview"
+                  variant="secondary"
+                  :disabled="bulkPending || !selectedForReview.length"
+                  @click="runBulkPrayerAction('submit')"
+                >На проверку ({{ selectedForReview.length }})</AppButton>
+                <AppButton
+                  v-if="canPublish"
+                  :disabled="bulkPending || !selectedForPublish.length"
+                  @click="runBulkPrayerAction('publish')"
+                >Опубликовать ({{ selectedForPublish.length }})</AppButton>
+              </div>
+            </section>
             <article v-for="prayer in prayers" :key="prayer.id" class="prayer-admin-card">
               <header>
-                <div><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4></div>
-                <button type="button" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</button>
+                <label class="prayer-admin-card__select" :title="isPrayerSelectable(prayer) ? 'Выбрать молитву' : 'Для этого статуса пакетные действия недоступны'">
+                  <input
+                    v-model="selectedPrayerIds"
+                    type="checkbox"
+                    :value="prayer.id"
+                    :disabled="!isPrayerSelectable(prayer) || bulkPending"
+                  >
+                  <span class="sr-only">Выбрать молитву «{{ prayer.name }}»</span>
+                </label>
+                <div class="prayer-admin-card__title"><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4></div>
+                <details class="prayer-action-menu prayer-admin-card__actions">
+                  <summary>Действия</summary>
+                  <div class="prayer-action-menu__panel">
+                    <AppButton variant="secondary" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</AppButton>
+                    <AppButton v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
+                      {{ prayer.status === 'DRAFT' ? 'На проверку' : 'Вернуть' }}
+                    </AppButton>
+                    <AppButton v-if="prayer.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayers', prayer)">Отклонить</AppButton>
+                    <AppButton v-if="prayer.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'publish')">Опубликовать</AppButton>
+                    <AppButton v-if="prayer.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'archive')">В архив</AppButton>
+                    <AppButton v-if="prayer.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'restore')">Вернуть</AppButton>
+                    <button v-if="prayer.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removePrayer(prayer)">Удалить</button>
+                  </div>
+                </details>
               </header>
               <div v-if="prayer.bodyHtml" class="prayer-admin-card__preview prayer-rich-text" v-html="prayer.bodyHtml" />
               <p v-else>{{ prayer.body }}</p>
-              <footer>
-                <AppButton v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
-                  {{ prayer.status === 'DRAFT' ? 'На проверку' : 'Вернуть' }}
-                </AppButton>
-                <AppButton v-if="prayer.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayers', prayer)">Отклонить</AppButton>
-                <AppButton v-if="prayer.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'publish')">Опубликовать</AppButton>
-                <AppButton v-if="prayer.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'archive')">В архив</AppButton>
-                <AppButton v-if="prayer.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'restore')">Вернуть</AppButton>
-                <button v-if="prayer.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removePrayer(prayer)">Удалить</button>
-              </footer>
             </article>
           </div>
         </template>

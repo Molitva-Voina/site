@@ -155,6 +155,18 @@ export const importAdminPrayers = async (
   return response.data
 }
 
+export const transitionAdminPrayersBulk = async (
+  accessToken: string,
+  payload: { ids: string[], action: 'submit' | 'publish' },
+) => {
+  const response = await apiRequest<{ updated: number }>('/api/v1/admin/prayers/workflow', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
 export const updateAdminPrayer = async (
   accessToken: string,
   prayerId: string,
