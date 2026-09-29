@@ -5,6 +5,7 @@ import {
   deleteAdminPrayer,
   deleteAdminPrayerCategory,
   getAdminPrayer,
+  importAdminPrayers,
   listAdminPrayerCategories,
   listAdminPrayers,
   transitionAdminContent,
@@ -15,6 +16,7 @@ import {
   type ContentStatus,
   type ContentWorkflowAction,
 } from '~/shared/api/content-admin'
+import { parsePrayerDocx, type DocxPrayerImportResult } from '~/shared/docx/prayer-import'
 
 const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
@@ -30,9 +32,17 @@ const errorMessage = ref('')
 const notice = ref('')
 const categoryDialog = ref<HTMLDialogElement | null>(null)
 const prayerDialog = ref<HTMLDialogElement | null>(null)
+const importDialog = ref<HTMLDialogElement | null>(null)
 const categoryMode = ref<'create' | 'edit'>('create')
 const prayerMode = ref<'create' | 'edit'>('create')
 const slugEdited = ref(false)
+const importPending = ref(false)
+const importFilename = ref('')
+const importSource = ref<ArrayBuffer | null>(null)
+const importResult = ref<DocxPrayerImportResult | null>(null)
+const importTitleLevel = ref(1)
+const selectedImportKeys = ref<string[]>([])
+const importError = ref('')
 
 const categoryForm = reactive({
   id: '',
@@ -56,6 +66,15 @@ const prayerForm = reactive({
 const canReview = computed(() => hasPermission('content.review'))
 const canPublish = computed(() => hasPermission('content.publish'))
 const selectedCategory = computed(() => categories.value.find(item => item.id === selectedCategoryId.value) || null)
+const selectedImportItems = computed(() => importResult.value?.prayers.filter(
+  prayer => selectedImportKeys.value.includes(prayer.key) && prayer.body.trim(),
+) || [])
+const importedDuplicateNames = computed(() => {
+  const existing = new Set(prayers.value.map(prayer => prayer.name.trim().toLocaleLowerCase('ru')))
+  return new Set((importResult.value?.prayers || [])
+    .filter(prayer => existing.has(prayer.name.trim().toLocaleLowerCase('ru')))
+    .map(prayer => prayer.key))
+})
 
 const byParent = computed(() => {
   const map = new Map<string, AdminPrayerCategoryDto[]>()
@@ -120,6 +139,20 @@ const nextCategorySortOrder = (parentId: string) => Math.max(
 ) + 10
 
 const nextPrayerSortOrder = () => Math.max(-10, ...prayers.value.map(prayer => prayer.sortOrder)) + 10
+
+const selectedCategoryPath = computed(() => {
+  if (!selectedCategory.value) return ''
+  const path: string[] = []
+  const visited = new Set<string>()
+  let current: AdminPrayerCategoryDto | undefined | null = selectedCategory.value
+  while (current && !visited.has(current.id)) {
+    path.unshift(current.name)
+    visited.add(current.id)
+    const parentId: string | null = current.parentId
+    current = parentId ? categories.value.find(item => item.id === parentId) : null
+  }
+  return path.join(' → ')
+})
 
 const availableParents = computed(() => {
   if (categoryMode.value !== 'edit' || !categoryForm.id) return allTreeRows.value
@@ -309,6 +342,99 @@ const openCreatePrayer = () => {
   prayerDialog.value?.showModal()
 }
 
+const resetImport = () => {
+  importFilename.value = ''
+  importSource.value = null
+  importResult.value = null
+  importTitleLevel.value = 1
+  selectedImportKeys.value = []
+  importError.value = ''
+}
+
+const openImportPrayers = () => {
+  if (!selectedCategory.value) return
+  resetImport()
+  importDialog.value?.showModal()
+}
+
+const parseImportSource = async (titleLevel?: number) => {
+  if (!importSource.value) return
+  importPending.value = true
+  importError.value = ''
+  try {
+    const result = await parsePrayerDocx(importSource.value, {
+      titleLevel,
+      firstSortOrder: nextPrayerSortOrder(),
+    })
+    importResult.value = result
+    importTitleLevel.value = result.titleLevel
+    const existingNames = new Set(prayers.value.map(prayer => prayer.name.trim().toLocaleLowerCase('ru')))
+    selectedImportKeys.value = result.prayers
+      .filter(prayer => prayer.body.trim() && !existingNames.has(prayer.name.trim().toLocaleLowerCase('ru')))
+      .map(prayer => prayer.key)
+  }
+  catch (error) {
+    importResult.value = null
+    selectedImportKeys.value = []
+    importError.value = error instanceof Error ? error.message : 'Не удалось разобрать DOCX'
+  }
+  finally {
+    importPending.value = false
+  }
+}
+
+const chooseDocx = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  if (!/\.docx$/i.test(file.name)) {
+    importError.value = 'Выберите файл Microsoft Word в формате .docx'
+    input.value = ''
+    return
+  }
+  importFilename.value = file.name
+  importSource.value = await file.arrayBuffer()
+  await parseImportSource()
+}
+
+const changeImportTitleLevel = async () => {
+  await parseImportSource(importTitleLevel.value)
+}
+
+const toggleAllImportItems = () => {
+  if (!importResult.value) return
+  const importable = importResult.value.prayers.filter(prayer => prayer.body.trim()).map(prayer => prayer.key)
+  selectedImportKeys.value = selectedImportKeys.value.length === importable.length ? [] : importable
+}
+
+const importPrayers = async () => {
+  if (!accessToken.value || !selectedCategory.value || !selectedImportItems.value.length) return
+  importPending.value = true
+  importError.value = ''
+  try {
+    const result = await importAdminPrayers(accessToken.value, {
+      categoryId: selectedCategory.value.id,
+      sourceFilename: importFilename.value,
+      items: selectedImportItems.value.map(prayer => ({
+        name: prayer.name,
+        body: prayer.body,
+        bodyHtml: prayer.bodyHtml,
+        sortOrder: prayer.sortOrder,
+      })),
+    })
+    importDialog.value?.close()
+    showMessage(`Импортировано молитв: ${result.imported}. Все материалы созданы как черновики.`)
+    await loadCategories(selectedCategory.value.id)
+    resetImport()
+  }
+  catch (error) {
+    importError.value = error instanceof Error ? error.message : 'Не удалось импортировать молитвы'
+  }
+  finally {
+    importPending.value = false
+  }
+}
+
 const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
   if (!accessToken.value || actionPendingId.value) return
   actionPendingId.value = prayer.id
@@ -464,6 +590,7 @@ const reject = async (
             <div class="prayer-category-header__actions">
               <AppButton variant="secondary" @click="openCreateCategory(selectedCategory.id)">Подкатегория</AppButton>
               <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Изменить</AppButton>
+              <AppButton variant="secondary" @click="openImportPrayers">Импортировать DOCX</AppButton>
               <AppButton @click="openCreatePrayer">Добавить молитву</AppButton>
             </div>
           </header>
@@ -523,6 +650,77 @@ const reject = async (
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
         <div class="product-form__field"><span>Текст молитвы</span><RichTextEditor v-model="prayerForm.bodyHtml" :disabled="saving" /></div>
         <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
+      </form>
+    </dialog>
+
+    <dialog ref="importDialog" class="product-dialog prayer-import-dialog" aria-labelledby="prayer-import-title">
+      <form class="product-form prayer-import" @submit.prevent="importPrayers">
+        <header>
+          <div><p>массовое добавление</p><h2 id="prayer-import-title">Импорт молитв из DOCX</h2></div>
+          <button type="button" aria-label="Закрыть" @click="importDialog?.close()">×</button>
+        </header>
+
+        <div class="prayer-import__target">
+          <span>Категория назначения</span>
+          <strong>{{ selectedCategoryPath }}</strong>
+          <small>Импортируемые молитвы будут созданы здесь как черновики.</small>
+        </div>
+
+        <label class="prayer-import__file">
+          <span>Документ Word</span>
+          <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseDocx">
+          <small>До 20 МБ. Файл разбирается локально; изображения и сноски не импортируются.</small>
+        </label>
+
+        <p v-if="importError" class="product-message product-message--error" role="alert">{{ importError }}</p>
+        <div v-if="importPending" class="product-state"><span class="product-spinner" /> Обрабатываем документ…</div>
+
+        <template v-if="importResult && !importPending">
+          <div class="prayer-import__settings">
+            <label>
+              <span>Уровень заголовка — название молитвы</span>
+              <select v-model.number="importTitleLevel" @change="changeImportTitleLevel">
+                <option v-for="level in [1, 2, 3, 4, 5, 6]" :key="level" :value="level">
+                  Заголовок {{ level }}{{ importResult.availableHeadingLevels.includes(level) ? '' : ' — отсутствует' }}
+                </option>
+              </select>
+            </label>
+            <div>
+              <span>Результат разбора</span>
+              <strong>{{ importResult.prayers.length }} молитв · {{ importResult.stats.hyperlinks }} ссылок</strong>
+              <small>Заголовок следующего уровня станет заголовком текста; более глубокие уровни — подзаголовками.</small>
+            </div>
+          </div>
+
+          <ul v-if="importResult.warnings.length" class="prayer-import__warnings">
+            <li v-for="warning in importResult.warnings" :key="warning">{{ warning }}</li>
+          </ul>
+
+          <div class="prayer-import__selection-header">
+            <div><strong>Молитвы для импорта</strong><span>{{ selectedImportItems.length }} из {{ importResult.prayers.length }}</span></div>
+            <button type="button" @click="toggleAllImportItems">{{ selectedImportKeys.length ? 'Снять выбор' : 'Выбрать все' }}</button>
+          </div>
+          <div v-if="!importResult.prayers.length" class="prayer-list-empty">
+            <strong>Молитвы не найдены</strong>
+            <p>Выберите уровень заголовка, которым в документе отмечены названия молитв.</p>
+          </div>
+          <div v-else class="prayer-import__items">
+            <label v-for="prayer in importResult.prayers" :key="prayer.key" class="prayer-import-item" :class="{ 'prayer-import-item--duplicate': importedDuplicateNames.has(prayer.key) }">
+              <input v-model="selectedImportKeys" type="checkbox" :value="prayer.key" :disabled="!prayer.body.trim()">
+              <span>
+                <strong>{{ prayer.name }}</strong>
+                <small>{{ prayer.body.length.toLocaleString('ru-RU') }} знаков<span v-if="importedDuplicateNames.has(prayer.key)"> · название уже есть в категории</span></small>
+              </span>
+            </label>
+          </div>
+        </template>
+
+        <footer>
+          <AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton>
+          <AppButton type="submit" :disabled="importPending || !selectedImportItems.length">
+            {{ importPending ? 'Импортируем…' : `Импортировать (${selectedImportItems.length})` }}
+          </AppButton>
+        </footer>
       </form>
     </dialog>
   </section>

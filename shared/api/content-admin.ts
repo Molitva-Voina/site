@@ -139,6 +139,22 @@ export const createAdminPrayer = async (
   return response.data
 }
 
+export const importAdminPrayers = async (
+  accessToken: string,
+  payload: {
+    categoryId: string
+    sourceFilename?: string
+    items: Array<{ name: string, body: string, bodyHtml: string, sortOrder: number }>
+  },
+) => {
+  const response = await apiRequest<{ imported: number }>('/api/v1/admin/prayers/import', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
 export const updateAdminPrayer = async (
   accessToken: string,
   prayerId: string,

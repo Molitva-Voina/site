@@ -726,6 +726,28 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .prayer-admin-card > p, .prayer-admin-card__preview { max-height: 7.5em; overflow: hidden; margin-top: 13px; color: var(--text-secondary); font-family: 'EB Garamond', Georgia, serif; font-size: 17px; line-height: 1.5; white-space: pre-line; }
 .prayer-admin-card footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 15px; }
 .prayer-editor-dialog { width: min(980px, calc(100vw - 32px)); }
+.prayer-import-dialog { width: min(920px, calc(100vw - 32px)); }
+.prayer-import { gap: 18px; }
+.prayer-import__target, .prayer-import__settings > div { display: flex; flex-direction: column; gap: 5px; padding: 14px 16px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
+.prayer-import__target > span, .prayer-import__settings span { color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.prayer-import__target strong, .prayer-import__settings strong { color: var(--text-primary); font-size: 16px; }
+.prayer-import__target small, .prayer-import__settings small, .prayer-import__file small { color: var(--text-secondary); line-height: 1.45; }
+.prayer-import__file input[type="file"] { padding: 12px; border: 1px dashed var(--border-accent); background: var(--bg-surface); cursor: pointer; }
+.prayer-import__settings { display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.15fr); gap: 12px; }
+.prayer-import__settings label { margin: 0; }
+.prayer-import__warnings { max-height: 170px; overflow: auto; display: grid; gap: 6px; margin: 0; padding: 13px 16px 13px 34px; border: 1px solid rgba(203, 168, 83, .35); border-radius: 10px; background: rgba(203, 168, 83, .08); color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.prayer-import__selection-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prayer-import__selection-header > div { display: flex; align-items: baseline; gap: 9px; }
+.prayer-import__selection-header span { color: var(--text-secondary); font-size: 12px; }
+.prayer-import__selection-header button { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.prayer-import__items { max-height: 310px; overflow: auto; display: grid; gap: 8px; padding-right: 4px; }
+.prayer-import-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 11px; margin: 0; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); cursor: pointer; }
+.prayer-import-item:hover { border-color: var(--border-accent); }
+.prayer-import-item input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
+.prayer-import-item > span { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.prayer-import-item strong { overflow: hidden; color: var(--text-primary); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.prayer-import-item small { color: var(--text-secondary); font-size: 11px; }
+.prayer-import-item--duplicate { border-color: rgba(203, 168, 83, .5); }
 .rich-text-editor { overflow: hidden; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
 .rich-text-editor:focus-within { border-color: var(--border-accent); box-shadow: 0 0 0 3px rgba(197,165,90,.08); }
 .rich-text-editor__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px; border-bottom: 1px solid var(--border-default); background: var(--bg-raised); }
@@ -983,6 +1005,8 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .content-workflow-actions .app-button, .content-workflow-actions .text-danger-button { flex: 1 1 100%; }
   .prayer-admin-card footer { flex-direction: column; }
   .prayer-admin-card footer .app-button, .prayer-admin-card footer .text-danger-button { width: 100%; }
+  .prayer-import__settings { grid-template-columns: 1fr; }
+  .prayer-import__selection-header { align-items: flex-start; flex-direction: column; }
   .rich-text-editor__toolbar { align-items: stretch; }
   .product-form .rich-text-editor__toolbar label { flex: 1 1 130px; }
   .product-form .rich-text-editor__toolbar select { width: 100%; }
