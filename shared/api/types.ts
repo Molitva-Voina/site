@@ -174,6 +174,7 @@ export interface PrayerSessionDto {
   urgency: string
   status: 'draft' | 'scheduled' | 'live' | 'finished' | 'cancelled'
   coverAssetId: string | null
+  prayerTextId?: string | null
   coverUrl?: string | null
   plannedAt: string | null
   plannedEndAt: string | null
@@ -208,6 +209,7 @@ export interface PrayerCatalogItemDto {
   id: string
   name: string
   body: string
+  bodyHtml: string | null
   sortOrder: number
 }
 

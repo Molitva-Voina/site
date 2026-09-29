@@ -21,6 +21,7 @@ export interface AdminPrayerTextDto {
   categoryId: string
   name: string
   body: string
+  bodyHtml: string | null
   sortOrder: number
   status: ContentStatus
   updatedAt: string
@@ -119,9 +120,16 @@ export const listAdminPrayers = (accessToken: string, categoryId: string) =>
     order: 'asc',
   })
 
+export const getAdminPrayer = async (accessToken: string, prayerId: string) => {
+  const response = await apiRequest<AdminPrayerTextDto>(`/api/v1/admin/prayers/${prayerId}`, {
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
 export const createAdminPrayer = async (
   accessToken: string,
-  payload: { categoryId: string, name: string, body: string, sortOrder: number },
+  payload: { categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number },
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>('/api/v1/admin/prayers', {
     method: 'POST',
@@ -134,7 +142,7 @@ export const createAdminPrayer = async (
 export const updateAdminPrayer = async (
   accessToken: string,
   prayerId: string,
-  payload: { categoryId: string, name: string, body: string, sortOrder: number, expectedUpdatedAt: string },
+  payload: { categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number, expectedUpdatedAt: string },
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>(`/api/v1/admin/prayers/${prayerId}`, {
     method: 'PATCH',

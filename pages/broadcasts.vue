@@ -9,7 +9,23 @@ import { uploadPrayerCover } from '~/shared/api/media'
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const route = useRoute()
 const router = useRouter()
-const filter = ref<'all' | 'live' | 'scheduled'>('all')
+const catalogPrayerFilterId = computed(() => route.query.create === '1'
+  ? ''
+  : typeof route.query.prayer === 'string' ? route.query.prayer : '')
+const catalogPrayerFilterName = computed(() => typeof route.query.prayerName === 'string'
+  ? route.query.prayerName
+  : '')
+type BroadcastFilter = 'all' | 'live' | 'scheduled'
+const routeBroadcastFilter = computed<BroadcastFilter>(() => {
+  const status = typeof route.query.status === 'string' ? route.query.status : ''
+  return status === 'live' || status === 'scheduled' ? status : 'all'
+})
+const apiStatusFilter = computed<'live' | 'scheduled' | 'live,scheduled'>(() =>
+  routeBroadcastFilter.value === 'all' ? 'live,scheduled' : routeBroadcastFilter.value)
+const catalogStatusLabel = computed(() => routeBroadcastFilter.value === 'live'
+  ? 'Активные эфиры'
+  : routeBroadcastFilter.value === 'scheduled' ? 'Запланированные эфиры' : 'Все эфиры')
+const filter = ref<BroadcastFilter>(routeBroadcastFilter.value)
 const search = ref('')
 const ownedCommunities = ref<CommunityDto[]>([])
 const managedSessions = ref<PrayerSessionDto[]>([])
@@ -67,9 +83,21 @@ const scheduleTimeValid = computed(() => {
   return Number.isFinite(start) && Number.isFinite(end) && end > start
 })
 
-const sessions = await useAsyncData('broadcasts-catalog', () => getPrayerSessions({ limit: 50, status: 'live,scheduled' }), {
-  server: false,
-  default: () => [],
+const sessions = await useAsyncData(
+  () => `broadcasts-catalog-${catalogPrayerFilterId.value || 'all'}-${apiStatusFilter.value}`,
+  () => getPrayerSessions({
+    limit: 50,
+    status: apiStatusFilter.value,
+    ...(catalogPrayerFilterId.value ? { prayerTextId: catalogPrayerFilterId.value } : {}),
+  }), {
+    server: false,
+    default: () => [],
+    watch: [catalogPrayerFilterId, apiStatusFilter],
+  },
+)
+
+watch(routeBroadcastFilter, (status) => {
+  filter.value = status
 })
 
 const prayerCategories = await useAsyncData('prayer-catalog-categories', getPrayerCategories, {
@@ -217,10 +245,28 @@ const visibleSessions = computed(() => {
   const merged = new Map(sessions.data.value.map(session => [session.id, session]))
   for (const session of managedSessions.value) merged.set(session.id, session)
   return [...merged.values()].filter((session) => {
+    if (catalogPrayerFilterId.value && session.prayerTextId !== catalogPrayerFilterId.value) return false
     if (filter.value !== 'all' && session.status !== filter.value) return false
     return !query || `${session.name} ${session.description || ''}`.toLocaleLowerCase('ru').includes(query)
   })
 })
+
+const clearPrayerFilter = async () => {
+  const query = { ...route.query }
+  delete query.prayer
+  delete query.prayerName
+  delete query.category
+  delete query.status
+  await router.replace({ query })
+}
+
+const setFilter = async (status: BroadcastFilter) => {
+  filter.value = status
+  const query = { ...route.query }
+  if (status === 'all') delete query.status
+  else query.status = status
+  await router.replace({ query })
+}
 
 const openCreate = () => {
   createError.value = ''
@@ -378,11 +424,19 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
       </p>
       <p v-if="createNotice" class="product-message product-message--error" role="status">{{ createNotice }}</p>
 
+      <div v-if="catalogPrayerFilterId" class="broadcast-prayer-filter" role="status">
+        <div>
+          <span>Фильтр молитвослова</span>
+          <strong>{{ catalogStatusLabel }} по молитве{{ catalogPrayerFilterName ? ` «${catalogPrayerFilterName}»` : '' }}</strong>
+        </div>
+        <button type="button" @click="clearPrayerFilter">Показать все эфиры</button>
+      </div>
+
       <div class="product-toolbar">
         <div class="product-tabs" role="tablist" aria-label="Фильтр трансляций">
-          <button type="button" :class="{ active: filter === 'all' }" @click="filter = 'all'">Все</button>
-          <button type="button" :class="{ active: filter === 'live' }" @click="filter = 'live'">Сейчас в эфире</button>
-          <button type="button" :class="{ active: filter === 'scheduled' }" @click="filter = 'scheduled'">Предстоящие</button>
+          <button type="button" :class="{ active: filter === 'all' }" @click="setFilter('all')">Все</button>
+          <button type="button" :class="{ active: filter === 'live' }" @click="setFilter('live')">Сейчас в эфире</button>
+          <button type="button" :class="{ active: filter === 'scheduled' }" @click="setFilter('scheduled')">Предстоящие</button>
         </div>
         <label class="product-search">
           <span aria-hidden="true">⌕</span>

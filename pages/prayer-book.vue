@@ -65,6 +65,9 @@ const canCreatePrayer = computed(() => hasApprovedReligiousAccount.value && mana
 const createPrayerLink = (prayerId: string) => selectedCategory.value
   ? `/broadcasts?create=1&category=${encodeURIComponent(selectedCategory.value.slug)}&prayer=${encodeURIComponent(prayerId)}`
   : '/broadcasts'
+const prayerBroadcastsLink = (prayer: PrayerCatalogItemDto, status: 'live' | 'scheduled') => selectedCategory.value
+  ? `/broadcasts?prayer=${encodeURIComponent(prayer.id)}&status=${status}&category=${encodeURIComponent(selectedCategory.value.slug)}&prayerName=${encodeURIComponent(prayer.name)}`
+  : '/broadcasts'
 
 const toggleCategory = (categoryId: string) => {
   const next = new Set(expandedIds.value)
@@ -185,9 +188,12 @@ useSeoMeta({
           <div v-else class="prayerbook-list">
             <article v-for="prayer in visiblePrayers" :key="prayer.id" class="prayerbook-prayer">
               <header><div><p>молитва</p><h3>{{ prayer.name }}</h3></div></header>
-              <div class="prayerbook-prayer__text">{{ prayer.body }}</div>
-              <footer v-if="canCreatePrayer && selectedCategory">
-                <AppButton :to="createPrayerLink(prayer.id)">Создать молитву</AppButton>
+              <div v-if="prayer.bodyHtml" class="prayerbook-prayer__text prayer-rich-text" v-html="prayer.bodyHtml" />
+              <div v-else class="prayerbook-prayer__text">{{ prayer.body }}</div>
+              <footer v-if="selectedCategory">
+                <AppButton :to="prayerBroadcastsLink(prayer, 'live')">Активные эфиры</AppButton>
+                <AppButton :to="prayerBroadcastsLink(prayer, 'scheduled')" variant="secondary">Запланированные эфиры</AppButton>
+                <AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Создать молитву</AppButton>
               </footer>
             </article>
           </div>

@@ -4,6 +4,7 @@ import {
   createAdminPrayerCategory,
   deleteAdminPrayer,
   deleteAdminPrayerCategory,
+  getAdminPrayer,
   listAdminPrayerCategories,
   listAdminPrayers,
   transitionAdminContent,
@@ -47,6 +48,7 @@ const prayerForm = reactive({
   categoryId: '',
   name: '',
   body: '',
+  bodyHtml: '',
   sortOrder: 0,
   expectedUpdatedAt: '',
 })
@@ -279,8 +281,26 @@ const removeCategory = async (category: AdminPrayerCategoryDto) => {
 }
 
 const resetPrayerForm = (categoryId: string) => Object.assign(prayerForm, {
-  id: '', categoryId, name: '', body: '', sortOrder: nextPrayerSortOrder(), expectedUpdatedAt: '',
+  id: '', categoryId, name: '', body: '', bodyHtml: '', sortOrder: nextPrayerSortOrder(), expectedUpdatedAt: '',
 })
+
+const escapeRichText = (value: string) => value.replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[character] || character))
+
+const plainTextToRichHtml = (value: string) => value
+  .split(/\n{2,}/)
+  .map(paragraph => `<p>${escapeRichText(paragraph).replace(/\n/g, '<br>')}</p>`)
+  .join('')
+
+const richTextToPlainText = (value: string) => {
+  if (!import.meta.client) return prayerForm.body
+  const container = document.createElement('div')
+  container.innerHTML = value
+  return (container.innerText || container.textContent || '').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+const prayerBodyText = computed(() => richTextToPlainText(prayerForm.bodyHtml))
 
 const openCreatePrayer = () => {
   if (!selectedCategory.value) return
@@ -289,17 +309,30 @@ const openCreatePrayer = () => {
   prayerDialog.value?.showModal()
 }
 
-const openEditPrayer = (prayer: AdminPrayerTextDto) => {
-  prayerMode.value = 'edit'
-  Object.assign(prayerForm, {
-    id: prayer.id,
-    categoryId: prayer.categoryId,
-    name: prayer.name,
-    body: prayer.body,
-    sortOrder: prayer.sortOrder,
-    expectedUpdatedAt: prayer.updatedAt,
-  })
-  prayerDialog.value?.showModal()
+const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
+  if (!accessToken.value || actionPendingId.value) return
+  actionPendingId.value = prayer.id
+  errorMessage.value = ''
+  try {
+    const current = await getAdminPrayer(accessToken.value, prayer.id)
+    prayerMode.value = 'edit'
+    Object.assign(prayerForm, {
+      id: current.id,
+      categoryId: current.categoryId,
+      name: current.name,
+      body: current.body,
+      bodyHtml: current.bodyHtml || plainTextToRichHtml(current.body),
+      sortOrder: current.sortOrder,
+      expectedUpdatedAt: current.updatedAt,
+    })
+    prayerDialog.value?.showModal()
+  }
+  catch (error) {
+    showMessage(error instanceof Error ? error.message : 'Не удалось открыть молитву для редактирования', true)
+  }
+  finally {
+    actionPendingId.value = ''
+  }
 }
 
 const savePrayer = async () => {
@@ -309,7 +342,8 @@ const savePrayer = async () => {
     const payload = {
       categoryId: prayerForm.categoryId,
       name: prayerForm.name.trim(),
-      body: prayerForm.body.trim(),
+      body: prayerBodyText.value,
+      bodyHtml: prayerForm.bodyHtml,
       sortOrder: Number(prayerForm.sortOrder) || 0,
     }
     const saved = prayerMode.value === 'create'
@@ -451,9 +485,10 @@ const reject = async (
             <article v-for="prayer in prayers" :key="prayer.id" class="prayer-admin-card">
               <header>
                 <div><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4></div>
-                <button type="button" @click="openEditPrayer(prayer)">Изменить</button>
+                <button type="button" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</button>
               </header>
-              <p>{{ prayer.body }}</p>
+              <div v-if="prayer.bodyHtml" class="prayer-admin-card__preview prayer-rich-text" v-html="prayer.bodyHtml" />
+              <p v-else>{{ prayer.body }}</p>
               <footer>
                 <AppButton v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
                   {{ prayer.status === 'DRAFT' ? 'На проверку' : 'Вернуть' }}
@@ -486,8 +521,8 @@ const reject = async (
         <header><div><p>текст молитвы</p><h2 id="prayer-dialog-title">{{ prayerMode === 'create' ? 'Новая молитва' : 'Редактирование' }}</h2></div><button type="button" aria-label="Закрыть" @click="prayerDialog?.close()">×</button></header>
         <label><span>Категория</span><select v-model="prayerForm.categoryId" required><option v-for="row in allTreeRows" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
-        <label><span>Текст молитвы</span><textarea v-model="prayerForm.body" required rows="12" maxlength="100000" /></label>
-        <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerForm.body.trim()">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
+        <div class="product-form__field"><span>Текст молитвы</span><RichTextEditor v-model="prayerForm.bodyHtml" :disabled="saving" /></div>
+        <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
   </section>

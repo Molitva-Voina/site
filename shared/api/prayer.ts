@@ -46,6 +46,7 @@ export const getPrayerSessions = async (query: {
   limit?: number
   status?: 'live' | 'scheduled' | 'live,scheduled'
   communityId?: string
+  prayerTextId?: string
   q?: string
   cursor?: string
   from?: string
@@ -61,6 +62,7 @@ export const getPrayerSessions = async (query: {
 export const getAllPrayerSessions = async (query: {
   status?: 'live' | 'scheduled' | 'live,scheduled'
   communityId?: string
+  prayerTextId?: string
   q?: string
   from?: string
   to?: string
