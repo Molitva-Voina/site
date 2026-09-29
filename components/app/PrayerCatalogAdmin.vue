@@ -46,6 +46,7 @@ const selectedImportKeys = ref<string[]>([])
 const importError = ref('')
 const selectedPrayerIds = ref<string[]>([])
 const bulkPending = ref(false)
+const bulkActionsMenu = ref<HTMLDetailsElement | null>(null)
 
 const categoryForm = reactive({
   id: '',
@@ -70,12 +71,22 @@ const canReview = computed(() => hasPermission('content.review'))
 const canPublish = computed(() => hasPermission('content.publish'))
 const selectedCategory = computed(() => categories.value.find(item => item.id === selectedCategoryId.value) || null)
 const selectablePrayerIds = computed(() => prayers.value
-  .filter(prayer => (prayer.status === 'DRAFT' && canReview.value) || (prayer.status === 'IN_REVIEW' && canPublish.value))
+  .filter(prayer => (
+    (prayer.status === 'DRAFT' && canReview.value)
+    || (prayer.status === 'IN_REVIEW' && canPublish.value)
+    || (prayer.status === 'PUBLISHED' && canPublish.value)
+    || (prayer.status === 'ARCHIVED' && canPublish.value)
+    || prayer.status === 'REJECTED'
+  ))
   .map(prayer => prayer.id))
 const selectedForReview = computed(() => prayers.value
   .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && prayer.status === 'DRAFT'))
 const selectedForPublish = computed(() => prayers.value
   .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && prayer.status === 'IN_REVIEW'))
+const selectedForArchive = computed(() => prayers.value
+  .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && prayer.status === 'PUBLISHED'))
+const selectedForRestore = computed(() => prayers.value
+  .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && ['ARCHIVED', 'REJECTED'].includes(prayer.status)))
 const allSelectablePrayersSelected = computed(() => Boolean(selectablePrayerIds.value.length)
   && selectablePrayerIds.value.every(id => selectedPrayerIds.value.includes(id)))
 const selectedImportItems = computed(() => importResult.value?.prayers.filter(
@@ -427,11 +438,20 @@ const toggleAllSelectablePrayers = () => {
 const isPrayerSelectable = (prayer: AdminPrayerTextDto) => (
   (prayer.status === 'DRAFT' && canReview.value)
   || (prayer.status === 'IN_REVIEW' && canPublish.value)
+  || (prayer.status === 'PUBLISHED' && canPublish.value)
+  || (prayer.status === 'ARCHIVED' && canPublish.value)
+  || prayer.status === 'REJECTED'
 )
 
-const runBulkPrayerAction = async (action: 'submit' | 'publish') => {
+const runBulkPrayerAction = async (action: 'submit' | 'publish' | 'archive' | 'restore') => {
   if (!accessToken.value || bulkPending.value) return
-  const selected = action === 'submit' ? selectedForReview.value : selectedForPublish.value
+  const selectedByAction = {
+    submit: selectedForReview.value,
+    publish: selectedForPublish.value,
+    archive: selectedForArchive.value,
+    restore: selectedForRestore.value,
+  }
+  const selected = selectedByAction[action]
   if (!selected.length) return
   bulkPending.value = true
   actionPendingId.value = 'bulk'
@@ -440,9 +460,13 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish') => {
       ids: selected.map(prayer => prayer.id),
       action,
     })
-    showMessage(action === 'submit'
-      ? `Отправлено на проверку: ${result.updated}.`
-      : `Опубликовано молитв: ${result.updated}.`)
+    const messages = {
+      submit: `Отправлено на проверку: ${result.updated}.`,
+      publish: `Опубликовано молитв: ${result.updated}.`,
+      archive: `Перенесено в архив: ${result.updated}.`,
+      restore: `Возвращено в черновики: ${result.updated}.`,
+    }
+    showMessage(messages[action])
     await loadPrayers()
   }
   catch (error) {
@@ -451,6 +475,7 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish') => {
   finally {
     bulkPending.value = false
     actionPendingId.value = ''
+    bulkActionsMenu.value?.removeAttribute('open')
   }
 }
 
@@ -673,7 +698,9 @@ const reject = async (
                 <span>Выбрать доступные</span>
               </label>
               <span class="prayer-bulk-toolbar__count">Выбрано: {{ selectedPrayerIds.length }}</span>
-              <div class="prayer-bulk-toolbar__actions">
+              <details ref="bulkActionsMenu" class="prayer-action-menu prayer-bulk-toolbar__actions">
+                <summary>Действия с выбранными</summary>
+                <div class="prayer-action-menu__panel">
                 <AppButton
                   v-if="canReview"
                   variant="secondary"
@@ -685,7 +712,19 @@ const reject = async (
                   :disabled="bulkPending || !selectedForPublish.length"
                   @click="runBulkPrayerAction('publish')"
                 >Опубликовать ({{ selectedForPublish.length }})</AppButton>
-              </div>
+                <AppButton
+                  v-if="canPublish"
+                  variant="secondary"
+                  :disabled="bulkPending || !selectedForArchive.length"
+                  @click="runBulkPrayerAction('archive')"
+                >В архив ({{ selectedForArchive.length }})</AppButton>
+                <AppButton
+                  variant="secondary"
+                  :disabled="bulkPending || !selectedForRestore.length"
+                  @click="runBulkPrayerAction('restore')"
+                >В черновик ({{ selectedForRestore.length }})</AppButton>
+                </div>
+              </details>
             </section>
             <article v-for="prayer in prayers" :key="prayer.id" class="prayer-admin-card">
               <header>

@@ -157,7 +157,7 @@ export const importAdminPrayers = async (
 
 export const transitionAdminPrayersBulk = async (
   accessToken: string,
-  payload: { ids: string[], action: 'submit' | 'publish' },
+  payload: { ids: string[], action: 'submit' | 'publish' | 'archive' | 'restore' },
 ) => {
   const response = await apiRequest<{ updated: number }>('/api/v1/admin/prayers/workflow', {
     method: 'POST',
