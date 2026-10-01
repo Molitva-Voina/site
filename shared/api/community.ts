@@ -7,6 +7,7 @@ import type {
   CommunityPostDto,
   CommunityScheduleDto,
   PrayerRequestDto,
+  PrayerRequestTopicAdminDto,
   PrayerRequestTopicDto,
 } from './types'
 
@@ -115,6 +116,38 @@ export const getCommunitySchedule = async (id: string, accessToken?: string | nu
 
 export const getPrayerRequestTopics = async () => {
   const response = await apiRequest<PrayerRequestTopicDto[]>('/v1/prayer-request-topics')
+  return response.data
+}
+
+export const getManagedPrayerRequestTopics = async (accessToken: string) => {
+  const response = await apiRequest<PrayerRequestTopicAdminDto[]>('/v1/admin/prayer-request-topics', {
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const createPrayerRequestTopic = async (
+  accessToken: string,
+  payload: { name: string, description?: string | null, sortOrder?: number },
+) => {
+  const response = await apiRequest<PrayerRequestTopicAdminDto>('/v1/admin/prayer-request-topics', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const updatePrayerRequestTopic = async (
+  accessToken: string,
+  topicId: string,
+  payload: { name?: string, description?: string | null, sortOrder?: number, isActive?: boolean },
+) => {
+  const response = await apiRequest<PrayerRequestTopicAdminDto>(`/v1/admin/prayer-request-topics/${topicId}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
   return response.data
 }
 

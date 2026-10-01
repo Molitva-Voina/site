@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
     || path.startsWith('/v1/posts')
     || path.startsWith('/v1/comments')
     || path.startsWith('/v1/prayer-request-topics')
+    || path.startsWith('/v1/admin/prayer-request-topics')
     || path.startsWith('/v1/prayer-requests')
     || path.startsWith('/v1/support')
     || path.startsWith('/v1/admin/support')

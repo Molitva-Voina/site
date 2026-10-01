@@ -50,7 +50,7 @@
 .app-button:hover:not(:disabled) { filter: brightness(1.08); }
 .app-button:disabled { opacity: .45; cursor: not-allowed; }
 
-.community-page { display: flex; flex-direction: column; gap: 24px; }
+.community-page { min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 24px; }
 .community-cover { position: relative; min-height: 280px; overflow: hidden; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-raised); }
 .community-cover > img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
 .community-cover::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.42)); pointer-events: none; }
@@ -63,7 +63,7 @@
 .community-profile { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 8px 0; }
 .community-breadcrumbs { color: var(--text-secondary); font-size: 13px; }
 .community-breadcrumbs a:hover { color: var(--accent); }
-.community-profile h2 { font-size: 36px; line-height: 44px; }
+.community-profile h2 { max-width: 100%; overflow-wrap: anywhere; font-size: 36px; line-height: 44px; }
 .community-profile > p:not(.community-breadcrumbs) { max-width: 760px; color: var(--text-secondary); font-size: 15px; line-height: 22px; }
 .community-profile > strong { color: var(--accent); font-size: 13px; }
 
@@ -192,11 +192,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .unavailable-section { max-width: 720px; min-height: 420px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; }
 .unavailable-section h2 { font-size: 44px; }
 
-.product-page { display: flex; flex-direction: column; gap: 28px; }
+.product-page { min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 28px; }
 .product-page__hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding-bottom: 28px; border-bottom: 1px solid var(--border-default); }
 .product-page__hero > div { max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
 .product-page__hero p, .profile-editor > header p, .profile-card > div > p, .product-dialog header p { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.product-page__hero h2 { font-size: clamp(34px, 4vw, 48px); line-height: 1.1; }
+.product-page__hero h2 { overflow-wrap: anywhere; font-size: clamp(34px, 4vw, 48px); line-height: 1.1; }
 .product-page__hero > div > span, .profile-editor > header > span { max-width: 720px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
 .product-access-link { min-height: 44px; display: inline-flex; align-items: center; flex: none; color: var(--accent); font-size: 13px; font-weight: 600; }
 .product-access-note { max-width: 260px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; text-align: right; }
@@ -618,6 +618,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-tabs button { min-height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-weight: 700; cursor: pointer; }
 .moderation-tabs button.active { border-bottom-color: var(--accent); color: var(--accent); }
 .moderation-tabs button span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); font-size: 11px; }
+.moderation-topic-link { min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.08); }
+.moderation-topic-link > span:first-child { color: var(--accent); font-size: 22px; text-align: center; }
+.moderation-topic-link > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.moderation-topic-link small { color: var(--text-secondary); }
+.moderation-topic-link b { color: var(--accent); font-size: 24px; }
 .moderation-toolbar { display: grid; grid-template-columns: minmax(260px, 1fr) 190px 190px auto; gap: 10px; }
 .moderation-search { min-height: 48px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); color: var(--text-secondary); }
 .moderation-search input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; }

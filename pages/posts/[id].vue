@@ -14,6 +14,7 @@ const actionPending = ref(false)
 const actionError = ref('')
 const shareMessage = ref('')
 const editDialog = ref<HTMLDialogElement | null>(null)
+const deleteDialog = ref<HTMLDialogElement | null>(null)
 const editForm = reactive({ title: '', body: '' })
 const editDeepLinkHandled = ref(false)
 let shareTimer: ReturnType<typeof setTimeout> | undefined
@@ -53,9 +54,17 @@ const announceShare = (message: string) => {
   shareTimer = setTimeout(() => { shareMessage.value = '' }, 3500)
 }
 
+const openDelete = () => {
+  if (!post.value || !canDeletePost.value || actionPending.value) return
+  deleteDialog.value?.showModal()
+}
+
+const closeDelete = () => {
+  if (!actionPending.value) deleteDialog.value?.close()
+}
+
 const deletePost = async () => {
   if (!post.value || !accessToken.value || !canDeletePost.value || actionPending.value) return
-  if (import.meta.client && !window.confirm(`Удалить публикацию «${post.value.title}»?`)) return
   actionPending.value = true
   actionError.value = ''
   try {
@@ -173,7 +182,7 @@ onBeforeUnmount(() => {
             :can-delete="canDeletePost"
             :busy="actionPending"
             @edit="openEdit"
-            @delete="deletePost"
+            @delete="openDelete"
             @toggle-comments="toggleComments"
             @shared="announceShare"
           />
@@ -214,6 +223,21 @@ onBeforeUnmount(() => {
           <footer>
             <AppButton type="button" variant="secondary" :disabled="actionPending" @click="closeEdit">Отмена</AppButton>
             <AppButton type="submit" :disabled="actionPending || !editForm.title.trim() || !editForm.body.trim()">{{ actionPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+          </footer>
+        </form>
+      </dialog>
+
+      <dialog ref="deleteDialog" class="product-dialog" aria-labelledby="delete-post-title" @cancel.prevent="closeDelete">
+        <form class="product-form" @submit.prevent="deletePost">
+          <header>
+            <div><p>публикация</p><h2 id="delete-post-title">Удалить публикацию?</h2></div>
+            <button type="button" aria-label="Закрыть" :disabled="actionPending" @click="closeDelete">×</button>
+          </header>
+          <p>«{{ post.title }}» будет удалена без возможности восстановления.</p>
+          <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
+          <footer>
+            <AppButton type="button" variant="secondary" :disabled="actionPending" @click="closeDelete">Отмена</AppButton>
+            <AppButton type="submit" variant="danger" :disabled="actionPending">{{ actionPending ? 'Удаляем…' : 'Удалить' }}</AppButton>
           </footer>
         </form>
       </dialog>

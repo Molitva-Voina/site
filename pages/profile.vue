@@ -13,6 +13,7 @@ const form = reactive({
 })
 const saved = ref(false)
 const errorMessage = ref('')
+const logoutPending = ref(false)
 
 watch(user, (value) => {
   if (!value) return
@@ -53,6 +54,22 @@ const submit = async () => {
   }
 }
 
+const signOut = async () => {
+  if (logoutPending.value) return
+  logoutPending.value = true
+  errorMessage.value = ''
+  try {
+    await logout()
+    await navigateTo('/login')
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось выйти из аккаунта'
+  }
+  finally {
+    logoutPending.value = false
+  }
+}
+
 useSeoMeta({ title: 'Профиль — Молитва Воина' })
 </script>
 
@@ -87,7 +104,7 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
         </dl>
         <div class="profile-card__actions">
           <AppButton v-if="canAccessModeration" to="/landing" variant="secondary">Перейти на лендинг</AppButton>
-          <button class="profile-logout" type="button" @click="logout">Выйти из аккаунта</button>
+          <button class="profile-logout" type="button" :disabled="logoutPending" @click="signOut">{{ logoutPending ? 'Выходим…' : 'Выйти из аккаунта' }}</button>
         </div>
       </aside>
 

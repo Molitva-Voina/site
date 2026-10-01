@@ -81,12 +81,13 @@ useSeoMeta({ title: 'Поиск — Молитва Воина', robots: 'noindex
 </template>
 
 <style scoped>
-.library-search { display: flex; align-items: center; gap: .75rem; }
+.library-search { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: .75rem; }
 .library-search .product-search { width: min(440px, 55vw); }
 .search-results { display: grid; gap: 2rem; }
 .search-results section { display: grid; gap: 1rem; }
-.search-results__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
-.search-results__grid a { display: grid; gap: .5rem; padding: 1.1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.search-results__grid { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 1rem; }
+.search-results__grid a { min-width: 0; display: grid; gap: .5rem; padding: 1.1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.search-results__grid strong, .search-results__grid span { overflow-wrap: anywhere; }
 .search-results__grid span { color: var(--text-secondary); }
 @media (max-width: 720px) { .library-search { width: 100%; align-items: stretch; flex-direction: column; } .library-search .product-search { width: 100%; } }
 </style>

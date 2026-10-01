@@ -10,6 +10,8 @@ withDefaults(defineProps<{
   disabled: false,
   type: 'button',
 })
+
+const emit = defineEmits<{ click: [] }>()
 </script>
 
 <template>
@@ -18,6 +20,7 @@ withDefaults(defineProps<{
     :to="to"
     class="app-button"
     :class="`app-button--${variant}`"
+    @click="emit('click')"
   >
     <slot />
   </NuxtLink>
@@ -27,6 +30,7 @@ withDefaults(defineProps<{
     :class="`app-button--${variant}`"
     :type="type"
     :disabled="disabled"
+    @click="emit('click')"
   >
     <slot />
   </button>

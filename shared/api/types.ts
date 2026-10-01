@@ -151,6 +151,13 @@ export interface PrayerRequestTopicDto {
   description: string | null
 }
 
+export interface PrayerRequestTopicAdminDto extends PrayerRequestTopicDto {
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export interface PrayerRequestDto {
   id: string
   group: { id: string, name: string }

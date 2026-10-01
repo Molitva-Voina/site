@@ -25,6 +25,7 @@ const {
   canManagePrayerCatalog,
   canManageLibrary,
   canModerateCommunity,
+  canManagePrayerRequestTopics,
   canReviewPrayerSessions,
   canUseSupportWorkspace,
   canAccessModeration,
@@ -274,6 +275,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       <header class="moderation-hero"><div><p>служебный раздел</p><h2 id="moderation-title">Рабочее место</h2><span>Доступные инструменты определяются вашими permissions.</span></div></header>
       <div class="moderation-workspace-cards">
         <NuxtLink v-if="canModerateCommunity" to="/communities"><strong>Модерация сообществ</strong><span>Откройте сообщество, чтобы проверить прошения, публикации и комментарии.</span></NuxtLink>
+        <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics"><strong>Готовые прошения</strong><span>Расширяйте список тем, которые публикуются без ручного подтверждения.</span></NuxtLink>
         <NuxtLink v-if="canReviewPrayerSessions" to="/prayer-approvals"><strong>Благословения</strong><span>Очередь заявок на молитвенные эфиры.</span></NuxtLink>
         <NuxtLink v-if="canUseSupportWorkspace" to="/support"><strong>Поддержка</strong><span>Очередь пользовательских обращений.</span></NuxtLink>
       </div>
@@ -306,6 +308,10 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
           Библиотека
         </button>
       </nav>
+
+      <NuxtLink v-if="canManagePrayerRequestTopics" class="moderation-topic-link" to="/admin/prayer-request-topics">
+        <span aria-hidden="true">✦</span><span><strong>Готовые прошения</strong><small>Темы, проходящие без подтверждения</small></span><b aria-hidden="true">›</b>
+      </NuxtLink>
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>

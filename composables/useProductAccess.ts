@@ -37,6 +37,13 @@ export const useProductAccess = () => {
       || hasPermission('community.groups.moderate')
     ),
   ))
+  const canManagePrayerRequestTopics = computed(() => Boolean(
+    authenticated.value && (
+      hasPermission('prayer.moderation.manage')
+      || hasPermission('prayer.requests.manage')
+      || hasPermission('community.content.moderate')
+    ),
+  ))
   const canReviewPrayerSessions = computed(() => Boolean(
     authenticated.value && (
       hasPermission('prayer.requests.review')
@@ -51,6 +58,7 @@ export const useProductAccess = () => {
     || canManagePrayerCatalog.value
     || canManageLibrary.value
     || canModerateCommunity.value
+    || canManagePrayerRequestTopics.value
     || canReviewPrayerSessions.value
     || canUseSupportWorkspace.value,
   ))
@@ -74,6 +82,7 @@ export const useProductAccess = () => {
     canManagePrayerCatalog,
     canManageLibrary,
     canModerateCommunity,
+    canManagePrayerRequestTopics,
     canReviewPrayerSessions,
     canUseSupportWorkspace,
     canAccessModeration,
