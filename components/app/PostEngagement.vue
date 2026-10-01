@@ -40,6 +40,7 @@ const commentCount = ref(props.post.commentCount || 0)
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
 const isOwnComment = (comment: CommunityCommentDto) => String(comment.author.id) === props.currentUserId

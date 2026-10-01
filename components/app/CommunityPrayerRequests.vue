@@ -17,11 +17,15 @@ const pendingRequests = ref<PrayerRequestDto[]>([])
 const loading = ref(true)
 const error = ref('')
 const busyId = ref('')
+const rejectDialog = ref<HTMLDialogElement | null>(null)
+const requestToReject = ref<PrayerRequestDto | null>(null)
+const rejectionReason = ref('')
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
+  timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
 const load = async () => {
@@ -45,10 +49,8 @@ const load = async () => {
   }
 }
 
-const review = async (request: PrayerRequestDto, approved: boolean) => {
+const performReview = async (request: PrayerRequestDto, approved: boolean, reason?: string) => {
   if (!props.accessToken || busyId.value) return
-  const reason = approved ? undefined : window.prompt('Укажите причину отклонения')?.trim()
-  if (!approved && !reason) return
   busyId.value = request.id
   error.value = ''
   try {
@@ -62,6 +64,28 @@ const review = async (request: PrayerRequestDto, approved: boolean) => {
   finally {
     busyId.value = ''
   }
+}
+
+const review = async (request: PrayerRequestDto, approved: boolean) => {
+  if (approved) return await performReview(request, true)
+  requestToReject.value = request
+  rejectionReason.value = ''
+  rejectDialog.value?.showModal()
+}
+
+const closeRejectDialog = () => {
+  if (busyId.value) return
+  rejectDialog.value?.close()
+  requestToReject.value = null
+  rejectionReason.value = ''
+}
+
+const rejectRequest = async () => {
+  const request = requestToReject.value
+  const reason = rejectionReason.value.trim()
+  if (!request || !reason) return
+  await performReview(request, false, reason)
+  if (!error.value) closeRejectDialog()
 }
 
 watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immediate: true })
@@ -106,6 +130,25 @@ watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immed
         </div>
       </article>
     </div>
+
+    <dialog ref="rejectDialog" class="product-dialog" aria-labelledby="reject-prayer-request-title">
+      <form class="product-form" @submit.prevent="rejectRequest">
+        <header>
+          <div><p>решение модератора</p><h2 id="reject-prayer-request-title">Отклонить прошение</h2></div>
+          <button type="button" aria-label="Закрыть" :disabled="Boolean(busyId)" @click="closeRejectDialog">×</button>
+        </header>
+        <p>{{ requestToReject?.text }}</p>
+        <label>
+          <span>Причина отклонения</span>
+          <textarea v-model="rejectionReason" required maxlength="1000" rows="5" placeholder="Объясните решение автору прошения" />
+        </label>
+        <p v-if="error" class="product-message product-message--error" role="alert">{{ error }}</p>
+        <footer>
+          <AppButton type="button" variant="secondary" :disabled="Boolean(busyId)" @click="closeRejectDialog">Отмена</AppButton>
+          <AppButton type="submit" variant="danger" :disabled="Boolean(busyId) || !rejectionReason.trim()">{{ busyId ? 'Сохраняем…' : 'Отклонить' }}</AppButton>
+        </footer>
+      </form>
+    </dialog>
   </section>
 </template>
 

@@ -16,6 +16,7 @@ import {
   setCommunityMemberSettingsPermission,
   setCommunityPostCommentsHidden,
   updateCommunity,
+  updateCommunityPost,
   updateCommunitySettings,
 } from '~/shared/api/community'
 import {
@@ -89,7 +90,9 @@ const viewModel = computed<CommunityDetail | null>(() => {
           id: live.id,
           title: live.name,
           time: live.startedAt
-            ? `с ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(live.startedAt))}`
+            ? `с ${new Intl.DateTimeFormat('ru-RU', {
+                hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow',
+              }).format(new Date(live.startedAt))}`
             : 'идёт сейчас',
           participants: live.guestOnlineCount || 0,
         }
@@ -268,6 +271,25 @@ const publishPost = async (payload: { title: string, body: string, image?: File 
   }
 }
 
+const updatePost = async (payload: { postId: string, title: string, body: string }) => {
+  const post = details.data.value?.posts.find(item => item.id === payload.postId)
+  const isAuthor = String(post?.author?.id || post?.author?.userId || '') === user.value?.id
+  if (!accessToken.value || !isAuthor) return
+  postPending.value = true
+  actionError.value = ''
+  try {
+    await updateCommunityPost(accessToken.value, payload.postId, { title: payload.title, body: payload.body })
+    await details.refresh()
+    postSaveVersion.value += 1
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось сохранить публикацию'
+  }
+  finally {
+    postPending.value = false
+  }
+}
+
 const deletePost = async (postId: string) => {
   const post = details.data.value?.posts.find(item => item.id === postId)
   const isAuthor = String(post?.author?.id || post?.author?.userId || '') === user.value?.id
@@ -419,6 +441,7 @@ useSeoMeta({
     @leave="leave"
     @finish-live="finishLive"
     @publish-post="publishPost"
+    @update-post="updatePost"
     @delete-post="deletePost"
     @toggle-post-comments="togglePostComments"
     @upload-cover="uploadCover"

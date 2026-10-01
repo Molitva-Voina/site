@@ -3,7 +3,7 @@ import { createCommunity, getCommunities, getMyCommunities } from '~/shared/api/
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
-const { accessToken, authenticated } = useAuth()
+const { accessToken, authenticated, user } = useAuth()
 const { canCreateCommunities } = useProductAccess()
 const search = ref('')
 const scope = ref<'all' | 'mine'>('all')
@@ -16,7 +16,21 @@ const createError = ref('')
 const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
-const createForm = reactive({ name: '', description: '', allowComments: true })
+const createForm = reactive({ name: '', description: '', allowComments: true, timezone: 'Europe/Moscow' })
+const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH')
+const timezoneOptions = [
+  ['Europe/Kaliningrad', 'Калининград — UTC+2'],
+  ['Europe/Moscow', 'Москва — UTC+3'],
+  ['Europe/Samara', 'Самара — UTC+4'],
+  ['Asia/Yekaterinburg', 'Екатеринбург — UTC+5'],
+  ['Asia/Omsk', 'Омск — UTC+6'],
+  ['Asia/Krasnoyarsk', 'Красноярск — UTC+7'],
+  ['Asia/Irkutsk', 'Иркутск — UTC+8'],
+  ['Asia/Yakutsk', 'Якутск — UTC+9'],
+  ['Asia/Vladivostok', 'Владивосток — UTC+10'],
+  ['Asia/Magadan', 'Магадан — UTC+11'],
+  ['Asia/Kamchatka', 'Камчатка — UTC+12'],
+] as const
 
 const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }), {
   server: false,
@@ -83,6 +97,7 @@ const submitCreate = async () => {
       description: createForm.description.trim() || undefined,
       groupType: 'PUBLIC',
       allowComments: createForm.allowComments,
+      ...(creatingChurchCommunity.value ? { timezone: createForm.timezone } : {}),
     })
     let coverWarning = ''
     if (createCover.value) {
@@ -195,6 +210,13 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <label>
           <span>Описание</span>
           <textarea v-model="createForm.description" maxlength="5000" rows="5" placeholder="Расскажите о приходе, служении и общих молитвах" />
+        </label>
+        <label v-if="creatingChurchCommunity">
+          <span>Часовой пояс храма</span>
+          <select v-model="createForm.timezone" required>
+            <option v-for="option in timezoneOptions" :key="option[0]" :value="option[0]">{{ option[1] }}</option>
+          </select>
+          <small>Используется для расписания богослужений и общих молитв.</small>
         </label>
         <div class="product-image-field">
           <span>Заглавная фотография <small>необязательно</small></span>

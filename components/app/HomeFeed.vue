@@ -154,6 +154,7 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   month: 'long',
   hour: '2-digit',
   minute: '2-digit',
+  timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
 const sessionDate = (session: PrayerSessionDto) => {
@@ -161,6 +162,7 @@ const sessionDate = (session: PrayerSessionDto) => {
   if (!session.plannedAt) return 'Время уточняется'
   return new Intl.DateTimeFormat('ru-RU', {
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    timeZone: 'Europe/Moscow',
   }).format(new Date(session.plannedAt))
 }
 
@@ -216,8 +218,10 @@ onBeforeUnmount(() => {
                 :share-path="`/posts/${post.id}`"
                 :comments-hidden="post.commentsHidden"
                 :can-moderate-comments="canModeratePostComments(post)"
+                :can-edit="isPostAuthor(post)"
                 :can-delete="canDeletePost(post)"
                 :busy="postActionPendingId === post.id"
+                @edit="navigateTo(`/posts/${post.id}?edit=1`)"
                 @delete="openDeletePostConfirm(post)"
                 @toggle-comments="togglePostComments(post, $event)"
                 @shared="announceShare"

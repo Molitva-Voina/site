@@ -30,12 +30,38 @@ export const useProductAccess = () => {
   const canManageLibrary = computed(() => Boolean(
     authenticated.value && hasPermission('content.catalog.manage'),
   ))
+  const canModerateCommunity = computed(() => Boolean(
+    authenticated.value && (
+      hasPermission('community.content.moderate')
+      || hasPermission('community.content.delete_any')
+      || hasPermission('community.groups.moderate')
+    ),
+  ))
+  const canReviewPrayerSessions = computed(() => Boolean(
+    authenticated.value && (
+      hasPermission('prayer.requests.review')
+      || hasPermission('prayer.requests.manage')
+    ),
+  ))
+  const canUseSupportWorkspace = computed(() => Boolean(
+    authenticated.value && hasPermission('support.read'),
+  ))
   const canAccessModeration = computed(() => Boolean(
-    canModerateUsers.value || canManagePrayerCatalog.value || canManageLibrary.value,
+    canModerateUsers.value
+    || canManagePrayerCatalog.value
+    || canManageLibrary.value
+    || canModerateCommunity.value
+    || canReviewPrayerSessions.value
+    || canUseSupportWorkspace.value,
   ))
   const accountKindLabel = computed(() => {
     if (user.value?.accountKind === 'CLERGY') return 'Священнослужитель'
     if (user.value?.accountKind === 'CHURCH') return 'Храм'
+    if (user.value?.roles.includes('admin')) return 'Администратор'
+    if (user.value?.roles.includes('support_agent')) return 'Специалист поддержки'
+    if (user.value?.roles.includes('blesser')) return 'Благословляющий'
+    if (user.value?.roles.includes('content_moderator')) return 'Модератор контента'
+    if (user.value?.roles.includes('moderator')) return 'Модератор'
     return 'Участник'
   })
 
@@ -47,6 +73,9 @@ export const useProductAccess = () => {
     canModerateUsers,
     canManagePrayerCatalog,
     canManageLibrary,
+    canModerateCommunity,
+    canReviewPrayerSessions,
+    canUseSupportWorkspace,
     canAccessModeration,
     accountKindLabel,
   }

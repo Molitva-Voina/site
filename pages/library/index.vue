@@ -20,6 +20,7 @@ const visiblePages = computed(() => {
 const formatBytes = (value?: number) => {
   const bytes = Number(value || 0)
   if (!bytes) return 'PDF'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.ceil(bytes / 1024)).toLocaleString('ru-RU')} КБ`
   return `${(bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`
 }
 

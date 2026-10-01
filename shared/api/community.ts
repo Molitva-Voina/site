@@ -1,4 +1,5 @@
 import { apiRequest, authHeaders } from './client'
+import { ApiError } from './types'
 import type {
   CommunityCommentDto,
   CommunityDto,
@@ -9,11 +10,30 @@ import type {
   PrayerRequestTopicDto,
 } from './types'
 
+const retryNetworkOnce = async (request: () => Promise<void>) => {
+  try {
+    await request()
+  }
+  catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'NETWORK_ERROR') throw error
+    try {
+      await request()
+    }
+    catch (retryError) {
+      // The first DELETE may have reached Community even when its response was
+      // lost. In that case the idempotent retry correctly observes 404.
+      if (retryError instanceof ApiError && retryError.status === 404) return
+      throw retryError
+    }
+  }
+}
+
 export interface CreateCommunityPayload {
   name: string
   description?: string
   groupType: 'PUBLIC'
   allowComments: boolean
+  timezone?: string
 }
 
 const withCommunityCover = async (community: CommunityDto, accessToken?: string | null): Promise<CommunityDto> => {
@@ -337,10 +357,25 @@ export const createCommunityPost = async (
 }
 
 export const deleteCommunityPost = async (accessToken: string, postId: string) => {
-  await apiRequest(`/v1/posts/${postId}`, {
-    method: 'DELETE',
-    headers: authHeaders(accessToken),
+  await retryNetworkOnce(async () => {
+    await apiRequest(`/v1/posts/${postId}`, {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    })
   })
+}
+
+export const updateCommunityPost = async (
+  accessToken: string,
+  postId: string,
+  payload: { title: string, body: string },
+) => {
+  const response = await apiRequest<CommunityPostDto>(`/v1/posts/${postId}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
 }
 
 export const setCommunityPostCommentsHidden = async (
@@ -385,9 +420,11 @@ export const createCommunityPostComment = async (accessToken: string, postId: st
 }
 
 export const deleteCommunityPostComment = async (accessToken: string, commentId: string) => {
-  await apiRequest(`/v1/comments/${commentId}`, {
-    method: 'DELETE',
-    headers: authHeaders(accessToken),
+  await retryNetworkOnce(async () => {
+    await apiRequest(`/v1/comments/${commentId}`, {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    })
   })
 }
 

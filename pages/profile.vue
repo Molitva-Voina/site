@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { user, authenticated, pending, updateProfile, logout } = useAuth()
+const { user, authenticated, bootstrapped, bootstrapError, bootstrap, pending, updateProfile, logout } = useAuth()
 const { accountKindLabel, canCreateCommunities, canAccessModeration } = useProductAccess()
 
 const form = reactive({
@@ -58,7 +58,13 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
 
 <template>
   <AppShell title="Профиль" active="profile">
-    <section v-if="!authenticated" class="product-empty-state">
+    <section v-if="!bootstrapped" class="product-empty-state">
+      <span class="product-spinner" />
+      <h2>Восстанавливаем сессию</h2>
+      <p>{{ bootstrapError || 'Проверяем сохранённый вход…' }}</p>
+      <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton>
+    </section>
+    <section v-else-if="!authenticated" class="product-empty-state">
       <span aria-hidden="true">●</span>
       <p>личный кабинет</p>
       <h2>Войдите, чтобы открыть профиль</h2>

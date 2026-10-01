@@ -59,6 +59,7 @@ const plannedLabel = computed(() => {
   if (!session.value?.plannedAt) return 'Дата и время пока не указаны'
   return new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+    timeZone: 'Europe/Moscow',
   }).format(new Date(session.value.plannedAt))
 })
 

@@ -39,14 +39,16 @@ const normalizeApiError = (error: unknown) => {
   const status = value.statusCode ?? value.status ?? value.response?.status ?? 0
   const pendingAccountToken = apiError?.code === 'AUTH_INVALID'
     && /status токена/i.test(apiError.message ?? '')
+  const requestId = apiError?.requestId
+  const baseMessage = pendingAccountToken
+    ? 'Ваш аккаунт находится на модерации. Доступ откроется после подтверждения администратором.'
+    : apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером')
   return new ApiError({
     status,
     code: apiError?.code ?? (status ? `HTTP_${status}` : 'NETWORK_ERROR'),
-    message: pendingAccountToken
-      ? 'Ваш аккаунт находится на модерации. Доступ откроется после подтверждения администратором.'
-      : apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером'),
+    message: requestId && status >= 500 ? `${baseMessage}. Код обращения: ${requestId}` : baseMessage,
     details: apiError?.details ?? [],
-    requestId: apiError?.requestId,
+    requestId,
   })
 }
 

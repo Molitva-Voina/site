@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   title?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'more'
+  active?: 'home' | 'prayers' | 'prayer-requests' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -10,9 +10,16 @@ const props = withDefaults(defineProps<{
 })
 
 const appTheme = useLandingTheme()
-const { user, authenticated } = useAuth()
-const { accountKindLabel, canAccessModeration } = useProductAccess()
+const { user, authenticated, bootstrapped } = useAuth()
+const { accountKindLabel, canAccessModeration, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
 const route = useRoute()
+const globalSearch = ref(route.path === '/search' && typeof route.query.q === 'string' ? route.query.q : '')
+
+const submitGlobalSearch = async () => {
+  const query = globalSearch.value.trim()
+  if (!query) return
+  await navigateTo({ path: '/search', query: { q: query } })
+}
 
 const mainNavItems = [
   { id: 'prayer-requests', symbol: '✦', label: 'Попросить о молитве', to: '/prayer-requests', available: true },
@@ -30,6 +37,12 @@ const navItems = computed(() => [
   ...(canAccessModeration.value
     ? [{ id: 'moderation', symbol: '⚙', label: 'Модерация', to: '/admin/moderation', available: true } as const]
     : []),
+  ...(canReviewPrayerSessions.value
+    ? [{ id: 'prayer-approvals', symbol: '✓', label: 'Благословения', to: '/prayer-approvals', available: true } as const]
+    : []),
+  ...(canUseSupportWorkspace.value
+    ? [{ id: 'support', symbol: '?', label: 'Поддержка', to: '/support', available: true } as const]
+    : []),
 ])
 
 const hubItems = [
@@ -43,7 +56,8 @@ const hubItems = [
 
 const isActive = (id: string) => props.active === id
 const hubActive = computed(() => hubItems.some(item => item.id === props.active))
-const profileName = computed(() => user.value?.profile.displayName || (authenticated.value ? 'Профиль' : 'Войти'))
+const profileName = computed(() => user.value?.profile.displayName
+  || (!bootstrapped.value ? 'Восстанавливаем сессию…' : authenticated.value ? 'Профиль' : 'Войти'))
 const mobileHubOpen = ref(false)
 const mobileActionsOpen = ref(false)
 const toggleMobileHub = () => {
@@ -79,9 +93,9 @@ watch(() => route.fullPath, () => {
           </span>
         </template>
       </nav>
-      <NuxtLink class="app-sidebar__profile" to="/profile">
+      <NuxtLink class="app-sidebar__profile" :to="bootstrapped ? '/profile' : route.fullPath">
         <span aria-hidden="true">●</span>
-        <span><strong>{{ profileName }}</strong><small>{{ authenticated ? accountKindLabel : 'Гостевой режим' }}</small></span>
+        <span><strong>{{ profileName }}</strong><small>{{ !bootstrapped ? 'Проверяем вход' : authenticated ? accountKindLabel : 'Гостевой режим' }}</small></span>
       </NuxtLink>
     </aside>
 
@@ -90,22 +104,11 @@ watch(() => route.fullPath, () => {
         <NuxtLink v-if="mobileBackTo" class="app-topbar__back" :to="mobileBackTo" aria-label="Назад">‹</NuxtLink>
         <h1>{{ title }}</h1>
         <div class="app-topbar__actions">
-          <label class="app-search">
-            <span class="visually-hidden">Поиск по разделу</span>
+          <form class="app-search" role="search" @submit.prevent="submitGlobalSearch">
+            <label class="visually-hidden" for="global-app-search">Поиск по сайту</label>
             <span aria-hidden="true">⌕</span>
-            <input type="search" placeholder="Поиск по сообществу">
-          </label>
-          <button
-            class="app-topbar__icon-button"
-            type="button"
-            aria-label="Уведомления"
-            title="Уведомления"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-              <path d="M10 21h4" />
-            </svg>
-          </button>
+            <input id="global-app-search" v-model="globalSearch" type="search" placeholder="Поиск по сайту">
+          </form>
           <button
             class="app-topbar__icon-button app-topbar__theme-button"
             :class="{ 'app-topbar__theme-button--warm': appTheme.isWarm.value }"
@@ -135,9 +138,9 @@ watch(() => route.fullPath, () => {
         <div v-if="mobileActionsOpen" id="app-mobile-actions" class="app-topbar__mobile-menu">
           <button class="app-topbar__mobile-backdrop" type="button" aria-label="Закрыть меню" @click="mobileActionsOpen = false" />
           <div class="app-topbar__mobile-panel" role="menu" aria-label="Дополнительные действия">
-            <NuxtLink :to="authenticated ? '/profile' : '/login'" role="menuitem">
+            <NuxtLink :to="!bootstrapped ? route.fullPath : authenticated ? '/profile' : '/login'" role="menuitem">
               <span aria-hidden="true">●</span>
-              <span><strong>{{ authenticated ? profileName : 'Войти' }}</strong><small>{{ authenticated ? accountKindLabel : 'Авторизация' }}</small></span>
+              <span><strong>{{ !bootstrapped ? 'Восстанавливаем сессию…' : authenticated ? profileName : 'Войти' }}</strong><small>{{ !bootstrapped ? 'Проверяем вход' : authenticated ? accountKindLabel : 'Авторизация' }}</small></span>
             </NuxtLink>
             <NuxtLink to="/communities" role="menuitem"><span aria-hidden="true">♙</span><strong>Все сообщества</strong></NuxtLink>
             <button type="button" role="menuitem" @click="appTheme.toggleTheme(); mobileActionsOpen = false">

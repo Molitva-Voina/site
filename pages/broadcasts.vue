@@ -390,6 +390,7 @@ const dateLabel = (session: PrayerSessionDto) => {
   if (!value) return session.status === 'live' ? 'В эфире сейчас' : 'Время уточняется'
   return new Intl.DateTimeFormat('ru-RU', {
     day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+    timeZone: 'Europe/Moscow',
   }).format(new Date(value))
 }
 

@@ -42,7 +42,9 @@ const isLive = computed(() => session.value?.status === 'live')
 const dateLabel = computed(() => {
   const value = session.value?.startedAt || session.value?.plannedAt
   if (!value) return 'Время начала не указано'
-  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow',
+  }).format(new Date(value))
 })
 
 const loadLiveAccess = async (showPending = false) => {

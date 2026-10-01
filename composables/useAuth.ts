@@ -15,16 +15,19 @@ import {
   type OAuthRegistrationPayload,
   type RegisterPayload,
 } from '~/shared/api/auth'
-import type { CurrentUserDto, RegistrationStatusDto, UserProfileDto } from '~/shared/api/types'
+import { ApiError, type CurrentUserDto, type RegistrationStatusDto, type UserProfileDto } from '~/shared/api/types'
 import { configureAuthRecovery } from '~/shared/api/client'
 
 const guestStorageKey = 'molitva-guest-mode'
+let bootstrapPromise: Promise<CurrentUserDto | null> | null = null
 
 export const useAuth = () => {
   const accessToken = useState<string | null>('auth-access-token', () => null)
   const user = useState<CurrentUserDto | null>('auth-user', () => null)
   const registrationStatus = useState<RegistrationStatusDto | null>('auth-registration-status', () => null)
   const bootstrapped = useState('auth-bootstrapped', () => false)
+  const bootstrapPending = useState('auth-bootstrap-pending', () => false)
+  const bootstrapError = useState<string | null>('auth-bootstrap-error', () => null)
   const pending = useState('auth-pending', () => false)
   const guest = useState('auth-guest', () => false)
 
@@ -66,24 +69,44 @@ export const useAuth = () => {
       await hydrateSession(token.accessToken)
       return token.accessToken
     }
-    catch {
-      clearAuth()
+    catch (error) {
+      if (error instanceof ApiError && error.status === 401) clearAuth()
       return null
     }
   })
 
   const bootstrap = async () => {
     if (bootstrapped.value || import.meta.server) return user.value
-    bootstrapped.value = true
-    guest.value = sessionStorage.getItem(guestStorageKey) === '1'
-    if (guest.value) return null
-    try {
-      return await refresh()
-    }
-    catch {
-      clearAuth()
-      return null
-    }
+    if (bootstrapPromise) return await bootstrapPromise
+    bootstrapPromise = (async () => {
+      bootstrapPending.value = true
+      bootstrapError.value = null
+      guest.value = sessionStorage.getItem(guestStorageKey) === '1'
+      if (guest.value) {
+        bootstrapped.value = true
+        return null
+      }
+      try {
+        const currentUser = await refresh()
+        bootstrapped.value = true
+        return currentUser
+      }
+      catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          clearAuth()
+          bootstrapped.value = true
+          return null
+        }
+        bootstrapError.value = error instanceof Error ? error.message : 'Не удалось восстановить сессию'
+        return null
+      }
+      finally {
+        bootstrapPending.value = false
+      }
+    })().finally(() => {
+      bootstrapPromise = null
+    })
+    return await bootstrapPromise
   }
 
   const login = async (email: string, password: string) => {
@@ -91,7 +114,10 @@ export const useAuth = () => {
     try {
       const token = await loginRequest(email, password)
       accessToken.value = token.accessToken
-      return await hydrateSession(token.accessToken)
+      const currentUser = await hydrateSession(token.accessToken)
+      bootstrapped.value = true
+      bootstrapError.value = null
+      return currentUser
     }
     catch (error) {
       clearAuth()
@@ -117,7 +143,10 @@ export const useAuth = () => {
     try {
       const token = await exchangeOAuthRequest(flowCode)
       accessToken.value = token.accessToken
-      return await hydrateSession(token.accessToken)
+      const currentUser = await hydrateSession(token.accessToken)
+      bootstrapped.value = true
+      bootstrapError.value = null
+      return currentUser
     }
     catch (error) {
       clearAuth()
@@ -164,6 +193,7 @@ export const useAuth = () => {
     finally {
       clearAuth()
       setGuest(false)
+      bootstrapped.value = true
     }
   }
 
@@ -190,6 +220,8 @@ export const useAuth = () => {
   const continueAsGuest = async () => {
     clearAuth()
     setGuest(true)
+    bootstrapped.value = true
+    bootstrapError.value = null
   }
 
   const awaitingModeration = computed(() => Boolean(
@@ -210,6 +242,8 @@ export const useAuth = () => {
     guest: readonly(guest),
     pending: readonly(pending),
     bootstrapped: readonly(bootstrapped),
+    bootstrapPending: readonly(bootstrapPending),
+    bootstrapError: readonly(bootstrapError),
     bootstrap,
     login,
     register,

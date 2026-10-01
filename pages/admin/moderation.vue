@@ -19,7 +19,17 @@ import {
 import type { AccountKind } from '~/shared/api/types'
 
 const { accessToken } = useAuth()
-const { hasPermission, canModerateUsers, canManagePrayerCatalog, canManageLibrary, canAccessModeration } = useProductAccess()
+const {
+  hasPermission,
+  canModerateUsers,
+  canManagePrayerCatalog,
+  canManageLibrary,
+  canModerateCommunity,
+  canReviewPrayerSessions,
+  canUseSupportWorkspace,
+  canAccessModeration,
+} = useProductAccess()
+const hasAdministrativeWorkspace = computed(() => canModerateUsers.value || canManagePrayerCatalog.value || canManageLibrary.value)
 
 const activeSection = ref<'users' | 'reviews' | 'prayers' | 'library'>('users')
 const users = ref<AdminUserDto[]>([])
@@ -66,7 +76,9 @@ const reviewLabel = (status?: ReviewStatus) => ({
 }[status || 'NOT_REQUIRED'])
 
 const formatDate = (value?: string | null) => value
-  ? new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value))
+  ? new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Moscow',
+    }).format(new Date(value))
   : '—'
 
 const activeAssignments = computed(() => assignments.value.filter(assignment => {
@@ -258,6 +270,14 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       <AppButton to="/profile">Вернуться в профиль</AppButton>
     </section>
 
+    <section v-else-if="!hasAdministrativeWorkspace" class="moderation-page" aria-labelledby="moderation-title">
+      <header class="moderation-hero"><div><p>служебный раздел</p><h2 id="moderation-title">Рабочее место</h2><span>Доступные инструменты определяются вашими permissions.</span></div></header>
+      <div class="moderation-workspace-cards">
+        <NuxtLink v-if="canModerateCommunity" to="/communities"><strong>Модерация сообществ</strong><span>Откройте сообщество, чтобы проверить прошения, публикации и комментарии.</span></NuxtLink>
+        <NuxtLink v-if="canReviewPrayerSessions" to="/prayer-approvals"><strong>Благословения</strong><span>Очередь заявок на молитвенные эфиры.</span></NuxtLink>
+        <NuxtLink v-if="canUseSupportWorkspace" to="/support"><strong>Поддержка</strong><span>Очередь пользовательских обращений.</span></NuxtLink>
+      </div>
+    </section>
     <section v-else class="moderation-page" aria-labelledby="moderation-title">
       <header class="moderation-hero">
         <div>
@@ -431,3 +451,9 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
     </section>
   </AppShell>
 </template>
+
+<style scoped>
+.moderation-workspace-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; padding: 1.25rem 0; }
+.moderation-workspace-cards a { display: grid; gap: .6rem; padding: 1.25rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.moderation-workspace-cards span { color: var(--text-secondary); line-height: 1.5; }
+</style>

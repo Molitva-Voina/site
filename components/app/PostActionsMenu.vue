@@ -4,16 +4,19 @@ const props = withDefaults(defineProps<{
   sharePath: string
   commentsHidden?: boolean
   canModerateComments?: boolean
+  canEdit?: boolean
   canDelete?: boolean
   busy?: boolean
 }>(), {
   commentsHidden: false,
   canModerateComments: false,
+  canEdit: false,
   canDelete: false,
   busy: false,
 })
 
 const emit = defineEmits<{
+  edit: []
   delete: []
   toggleComments: [hidden: boolean]
   shared: [message: string]
@@ -71,6 +74,11 @@ const deletePost = () => {
   closeMenu()
   emit('delete')
 }
+
+const editPost = () => {
+  closeMenu()
+  emit('edit')
+}
 </script>
 
 <template>
@@ -79,6 +87,9 @@ const deletePost = () => {
     <div class="post-actions__menu" role="menu">
       <button type="button" role="menuitem" @click="sharePost">
         <span aria-hidden="true">↗</span> Поделиться
+      </button>
+      <button v-if="props.canEdit" type="button" role="menuitem" :disabled="props.busy" @click="editPost">
+        <span aria-hidden="true">✎</span> Редактировать
       </button>
       <button
         v-if="props.canModerateComments"

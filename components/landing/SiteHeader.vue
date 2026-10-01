@@ -94,7 +94,7 @@ const logout = async () => {
           <BaseButton href="/login">Войти</BaseButton>
         </template>
         <template #fallback>
-          <BaseButton href="/login">Войти</BaseButton>
+          <span class="header-guest-label">Проверяем вход…</span>
         </template>
       </ClientOnly>
       <button

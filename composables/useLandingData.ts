@@ -45,7 +45,12 @@ export interface NewsItem {
 }
 
 const numberFormatter = new Intl.NumberFormat('ru-RU')
-const dateFormatter = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Europe/Moscow',
+})
 const timeFormatter = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' })
 
 const broadcastFallbackImages = ['/images/broadcast-1.png', '/images/broadcast-2.png', '/images/broadcast-3.png']

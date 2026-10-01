@@ -81,6 +81,7 @@ const emit = defineEmits<{
   leave: []
   finishLive: [sessionId: string]
   publishPost: [payload: { title: string, body: string, image?: File }]
+  updatePost: [payload: { postId: string, title: string, body: string }]
   deletePost: [postId: string]
   togglePostComments: [payload: { postId: string, hidden: boolean }]
   uploadCover: [file: File]
@@ -106,6 +107,7 @@ const scheduleForm = reactive<{
   windows: Array<{ key: string, weekday: number, start: string, end: string, label: string }>
 }>({ timezone: 'Europe/Moscow', windows: [] })
 const postForm = reactive({ title: '', body: '' })
+const editingPostId = ref('')
 const communityForm = reactive({ name: '', description: '' })
 const settingsForm = reactive({ allowComments: true, autoPrayerSchedule: false })
 const memberSearch = ref('')
@@ -305,13 +307,24 @@ const finishLive = () => {
 }
 
 const resetPostForm = () => {
+  editingPostId.value = ''
   postForm.title = ''
   postForm.body = ''
   clearPostImage()
 }
 
-const openPostEditor = () => {
-  if (!props.canPost) return
+const openPostEditor = (post?: CommunityPostDto) => {
+  if (post) {
+    if (!isPostAuthor(post)) return
+    editingPostId.value = post.id
+    postForm.title = post.title
+    postForm.body = post.body
+    clearPostImage()
+  }
+  else {
+    if (!props.canPost) return
+    resetPostForm()
+  }
   postDialog.value?.showModal()
 }
 
@@ -335,7 +348,8 @@ const publishPost = () => {
   const title = postForm.title.trim()
   const body = postForm.body.trim()
   if (!title || !body) return
-  emit('publishPost', { title, body, ...(postImage.value ? { image: postImage.value } : {}) })
+  if (editingPostId.value) emit('updatePost', { postId: editingPostId.value, title, body })
+  else emit('publishPost', { title, body, ...(postImage.value ? { image: postImage.value } : {}) })
 }
 
 const setPostImage = (event: Event) => {
@@ -403,6 +417,7 @@ onBeforeUnmount(() => {
 
 const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 </script>
 
@@ -565,8 +580,10 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                   :share-path="`/posts/${post.id}`"
                   :comments-hidden="post.commentsHidden"
                   :can-moderate-comments="props.canModeratePostComments"
+                  :can-edit="isPostAuthor(post)"
                   :can-delete="canDeletePost(post)"
                   :busy="props.deletingPostId === post.id || props.commentVisibilityPendingId === post.id"
+                  @edit="openPostEditor(post)"
                   @delete="openDeletePostConfirm(post)"
                   @toggle-comments="emit('togglePostComments', { postId: post.id, hidden: $event })"
                   @shared="announceShare"
@@ -665,7 +682,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
       <dialog ref="postDialog" class="product-dialog post-dialog" aria-labelledby="post-dialog-title">
         <form class="product-form community-post-form" @submit.prevent="publishPost">
           <header>
-            <div><p>новая запись</p><h2 id="post-dialog-title">Создать публикацию</h2></div>
+            <div><p>{{ editingPostId ? 'публикация' : 'новая запись' }}</p><h2 id="post-dialog-title">{{ editingPostId ? 'Редактировать публикацию' : 'Создать публикацию' }}</h2></div>
             <button type="button" aria-label="Закрыть" :disabled="props.postPending" @click="closePostEditor">×</button>
           </header>
           <label for="community-post-title">
@@ -676,18 +693,19 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <span>Сообщение</span>
             <textarea id="community-post" v-model="postForm.body" required maxlength="50000" rows="7" placeholder="Поделитесь новостью или молитвенным намерением…" />
           </label>
-          <div v-if="postImagePreview" class="community-composer__preview">
+          <div v-if="!editingPostId && postImagePreview" class="community-composer__preview">
             <img :src="postImagePreview" alt="Предпросмотр фотографии публикации">
             <button type="button" aria-label="Убрать фотографию" @click="clearPostImage">×</button>
           </div>
-          <label class="image-picker">
+          <label v-if="!editingPostId" class="image-picker">
             <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.postPending" @change="setPostImage">
             <span aria-hidden="true">＋</span>{{ postImage ? 'Заменить фотографию' : 'Добавить фотографию' }}
           </label>
+          <small v-else>Вложения сохранятся без изменений.</small>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <footer>
             <AppButton variant="secondary" :disabled="props.postPending" @click="closePostEditor">Отмена</AppButton>
-            <AppButton type="submit" :disabled="props.postPending || !postForm.title.trim() || !postForm.body.trim()">{{ props.postPending ? 'Публикуем…' : 'Опубликовать' }}</AppButton>
+            <AppButton type="submit" :disabled="props.postPending || !postForm.title.trim() || !postForm.body.trim()">{{ props.postPending ? 'Сохраняем…' : editingPostId ? 'Сохранить' : 'Опубликовать' }}</AppButton>
           </footer>
         </form>
       </dialog>

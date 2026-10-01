@@ -10,7 +10,7 @@ import {
 } from '~/shared/api/community'
 
 const route = useRoute()
-const { accessToken, authenticated } = useAuth()
+const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
 const communities = ref<CommunityDto[]>([])
 const topics = ref<PrayerRequestTopicDto[]>([])
 const mine = ref<PrayerRequestDto[]>([])
@@ -126,6 +126,12 @@ useSeoMeta({
       </header>
 
       <div v-if="loading" class="product-state"><span class="product-spinner" /> Готовим форму…</div>
+      <div v-else-if="!bootstrapped" class="product-empty-state">
+        <span class="product-spinner" />
+        <h2>Восстанавливаем сессию</h2>
+        <p>{{ bootstrapError || 'Проверяем сохранённый вход…' }}</p>
+        <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton>
+      </div>
       <div v-else-if="!authenticated" class="product-empty-state">
         <span aria-hidden="true">☦</span>
         <p>молитвенное прошение</p>

@@ -4,6 +4,7 @@ import {
   getCommunity,
   getCommunityPost,
   setCommunityPostCommentsHidden,
+  updateCommunityPost,
 } from '~/shared/api/community'
 
 const route = useRoute()
@@ -12,6 +13,9 @@ const id = computed(() => String(route.params.id))
 const actionPending = ref(false)
 const actionError = ref('')
 const shareMessage = ref('')
+const editDialog = ref<HTMLDialogElement | null>(null)
+const editForm = reactive({ title: '', body: '' })
+const editDeepLinkHandled = ref(false)
 let shareTimer: ReturnType<typeof setTimeout> | undefined
 
 const request = await useAsyncData(
@@ -34,11 +38,13 @@ const hasPermission = (permission: string) => Boolean(
 )
 const isAuthor = computed(() => String(post.value?.author?.id || post.value?.author?.userId || '') === user.value?.id)
 const canDeletePost = computed(() => isAuthor.value || isOwner.value || hasPermission('community.content.delete_any'))
+const canEditPost = computed(() => isAuthor.value)
 const canDeleteAnyComments = computed(() => isOwner.value || hasPermission('community.content.delete_any'))
 const canModerateComments = computed(() => isOwner.value || hasPermission('community.content.moderate'))
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
 const announceShare = (message: string) => {
@@ -64,6 +70,44 @@ const deletePost = async () => {
     actionPending.value = false
   }
 }
+
+const openEdit = () => {
+  if (!post.value || !canEditPost.value) return
+  editForm.title = post.value.title
+  editForm.body = post.value.body
+  editDialog.value?.showModal()
+}
+
+const closeEdit = () => {
+  if (!actionPending.value) editDialog.value?.close()
+}
+
+const saveEdit = async () => {
+  if (!post.value || !accessToken.value || !canEditPost.value || actionPending.value) return
+  const title = editForm.title.trim()
+  const body = editForm.body.trim()
+  if (!title || !body) return
+  actionPending.value = true
+  actionError.value = ''
+  try {
+    await updateCommunityPost(accessToken.value, post.value.id, { title, body })
+    await request.refresh()
+    editDialog.value?.close()
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось сохранить публикацию'
+  }
+  finally {
+    actionPending.value = false
+  }
+}
+
+watch([post, canEditPost], ([currentPost, editable]) => {
+  if (!editDeepLinkHandled.value && route.query.edit === '1' && currentPost && editable) {
+    editDeepLinkHandled.value = true
+    nextTick(openEdit)
+  }
+}, { immediate: true })
 
 const toggleComments = async (hidden: boolean) => {
   if (!post.value || !accessToken.value || !canModerateComments.value || actionPending.value) return
@@ -125,8 +169,10 @@ onBeforeUnmount(() => {
             :share-path="`/posts/${post.id}`"
             :comments-hidden="post.commentsHidden"
             :can-moderate-comments="canModerateComments"
+            :can-edit="canEditPost"
             :can-delete="canDeletePost"
             :busy="actionPending"
+            @edit="openEdit"
             @delete="deletePost"
             @toggle-comments="toggleComments"
             @shared="announceShare"
@@ -154,6 +200,23 @@ onBeforeUnmount(() => {
       </article>
       <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
       <p v-if="shareMessage" class="post-share-feedback" role="status">{{ shareMessage }}</p>
+
+      <dialog ref="editDialog" class="product-dialog" aria-labelledby="edit-post-title">
+        <form class="product-form" @submit.prevent="saveEdit">
+          <header>
+            <div><p>публикация</p><h2 id="edit-post-title">Редактировать публикацию</h2></div>
+            <button type="button" aria-label="Закрыть" :disabled="actionPending" @click="closeEdit">×</button>
+          </header>
+          <label><span>Заголовок</span><input v-model="editForm.title" required maxlength="200"></label>
+          <label><span>Сообщение</span><textarea v-model="editForm.body" required maxlength="50000" rows="8" /></label>
+          <small>Вложения сохранятся без изменений.</small>
+          <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
+          <footer>
+            <AppButton type="button" variant="secondary" :disabled="actionPending" @click="closeEdit">Отмена</AppButton>
+            <AppButton type="submit" :disabled="actionPending || !editForm.title.trim() || !editForm.body.trim()">{{ actionPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+          </footer>
+        </form>
+      </dialog>
     </main>
     <div v-else-if="request.pending.value" class="product-state"><span class="product-spinner" /> Загружаем публикацию…</div>
     <div v-else class="product-state product-state--error">

@@ -2,7 +2,11 @@
 import { getLegalDocument } from '~/shared/api/landing'
 
 const route = useRoute()
-const code = computed<'terms' | 'privacy'>(() => route.params.code === 'privacy' ? 'privacy' : 'terms')
+const rawCode = String(route.params.code)
+if (rawCode !== 'terms' && rawCode !== 'privacy') {
+  throw createError({ statusCode: 404, statusMessage: 'Юридический документ не найден' })
+}
+const code = computed<'terms' | 'privacy'>(() => rawCode)
 const { data: document, pending, error, refresh } = await useAsyncData(
   () => `legal-${code.value}`,
   () => getLegalDocument(code.value),
