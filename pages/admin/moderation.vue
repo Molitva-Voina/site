@@ -19,6 +19,7 @@ import {
 import type { AccountKind } from '~/shared/api/types'
 
 const { accessToken } = useAuth()
+const route = useRoute()
 const {
   hasPermission,
   canModerateUsers,
@@ -32,7 +33,7 @@ const {
   canUseSupportWorkspace,
   canAccessModeration,
 } = useProductAccess()
-const hasAdministrativeWorkspace = computed(() => canModerateUsers.value || canManagePrayerCatalog.value || canManageLibrary.value)
+const hasAdministrativeWorkspace = computed(() => canReadUsers.value || canReviewAccounts.value || canManagePrayerCatalog.value || canManageLibrary.value)
 
 const activeSection = ref<'users' | 'reviews' | 'prayers' | 'library'>('users')
 const users = ref<AdminUserDto[]>([])
@@ -57,6 +58,19 @@ const canReadUsers = computed(() => hasPermission('identity.users.read'))
 const canReviewAccounts = computed(() => hasPermission('identity.users.review'))
 const canManageRoles = computed(() => hasPermission('identity.roles.manage'))
 const pendingReviewCount = computed(() => reviews.value.filter(review => review.status === 'PENDING').length)
+
+const syncActiveSection = () => {
+  const requested = typeof route.query.section === 'string' ? route.query.section : ''
+  const available = [
+    ...(canReadUsers.value ? ['users' as const] : []),
+    ...(canReviewAccounts.value ? ['reviews' as const] : []),
+    ...(canManagePrayerCatalog.value ? ['prayers' as const] : []),
+    ...(canManageLibrary.value ? ['library' as const] : []),
+  ]
+  activeSection.value = available.includes(requested as typeof available[number])
+    ? requested as typeof activeSection.value
+    : available[0] || 'users'
+}
 
 const accountKindLabel = (kind: AccountKind) => ({
   LAYPERSON: 'Пользователь',
@@ -245,8 +259,7 @@ const decideReview = async (review: AccountReviewDto, decision: 'APPROVE' | 'REJ
 
 const initialize = async () => {
   if (!accessToken.value || !canAccessModeration.value) return
-  if (!canModerateUsers.value && canManagePrayerCatalog.value) activeSection.value = 'prayers'
-  else if (!canReadUsers.value && canReviewAccounts.value) activeSection.value = 'reviews'
+  syncActiveSection()
   await Promise.all([
     canReadUsers.value ? loadUsers() : Promise.resolve(),
     canReviewAccounts.value ? loadReviews() : Promise.resolve(),
@@ -259,6 +272,7 @@ watch(
   initialize,
   { immediate: true },
 )
+watch(() => route.query.section, syncActiveSection)
 
 useSeoMeta({ title: 'Администрирование — Молитва Воина' })
 </script>
@@ -273,8 +287,13 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       <AppButton to="/profile">Вернуться в профиль</AppButton>
     </section>
 
-    <section v-else-if="!hasAdministrativeWorkspace" class="moderation-page" aria-labelledby="moderation-title">
-      <header class="moderation-hero"><div><p>служебный раздел</p><h2 id="moderation-title">Рабочее место</h2><span>Доступные инструменты определяются вашими permissions.</span></div></header>
+    <ModerationWorkspace
+      v-else-if="!hasAdministrativeWorkspace"
+      active-section="overview"
+      eyebrow="служебный раздел"
+      title="Рабочее место"
+      description="Доступные инструменты определяются вашими полномочиями. Навигация остаётся доступной в каждом разделе."
+    >
       <div class="moderation-workspace-cards">
         <NuxtLink v-if="canModerateCommunity" to="/communities"><strong>Модерация сообществ</strong><span>Откройте сообщество, чтобы проверить прошения, публикации и комментарии.</span></NuxtLink>
         <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics"><strong>Готовые прошения</strong><span>Расширяйте список тем, которые публикуются без ручного подтверждения.</span></NuxtLink>
@@ -283,44 +302,20 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         <NuxtLink v-if="canReviewPrayerSessions" to="/prayer-approvals"><strong>Благословения</strong><span>Очередь заявок на молитвенные эфиры.</span></NuxtLink>
         <NuxtLink v-if="canUseSupportWorkspace" to="/support"><strong>Поддержка</strong><span>Очередь пользовательских обращений.</span></NuxtLink>
       </div>
-    </section>
-    <section v-else class="moderation-page" aria-labelledby="moderation-title">
-      <header class="moderation-hero">
-        <div>
-          <p>управление и модерация</p>
-          <h2 id="moderation-title">Администраторская</h2>
-          <span>Управляйте пользователями, полномочиями, молитвословом и электронной библиотекой.</span>
-        </div>
+    </ModerationWorkspace>
+    <ModerationWorkspace
+      v-else
+      :active-section="activeSection"
+      description="Управляйте пользователями, полномочиями, молитвословом, библиотекой и очередями проверки."
+    >
+      <template #summary>
         <dl v-if="canModerateUsers">
           <div><dt>Пользователей</dt><dd>{{ usersMeta.total }}</dd></div>
           <div><dt>Ждут проверки</dt><dd>{{ pendingReviewCount }}</dd></div>
           <div><dt>Активных ролей</dt><dd>{{ roles.length }}</dd></div>
         </dl>
-      </header>
-
-      <nav class="moderation-tabs" aria-label="Разделы модерации">
-        <button v-if="canReadUsers" type="button" :class="{ active: activeSection === 'users' }" @click="activeSection = 'users'">
-          Пользователи
-        </button>
-        <button v-if="canReviewAccounts" type="button" :class="{ active: activeSection === 'reviews' }" @click="activeSection = 'reviews'">
-          Подтверждения <span v-if="pendingReviewCount">{{ pendingReviewCount }}</span>
-        </button>
-        <button v-if="canManagePrayerCatalog" type="button" :class="{ active: activeSection === 'prayers' }" @click="activeSection = 'prayers'">
-          Молитвослов
-        </button>
-        <button v-if="canManageLibrary" type="button" :class="{ active: activeSection === 'library' }" @click="activeSection = 'library'">
-          Библиотека
-        </button>
-        <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics">
-          Готовые прошения
-        </NuxtLink>
-        <NuxtLink v-if="canModeratePrayerRequests" to="/admin/prayer-requests">
-          Подтверждение прошений
-        </NuxtLink>
-        <NuxtLink v-if="canModerateMiracles" to="/admin/miracles">
-          Подтверждение чудес
-        </NuxtLink>
-      </nav>
+      </template>
+      <template #badge-reviews><span v-if="pendingReviewCount">{{ pendingReviewCount }}</span></template>
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
@@ -463,7 +458,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       </section>
       <PrayerCatalogAdmin v-else-if="activeSection === 'prayers' && canManagePrayerCatalog" />
       <LibraryAdmin v-else-if="activeSection === 'library' && canManageLibrary" />
-    </section>
+    </ModerationWorkspace>
   </AppShell>
 </template>
 

@@ -616,8 +616,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-hero dd { margin: 0; color: var(--accent-soft); font-family: 'EB Garamond', Georgia, serif; font-size: 28px; font-weight: 700; }
 .moderation-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-default); }
 .moderation-tabs :is(button, a) { min-height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-weight: 700; cursor: pointer; }
-.moderation-tabs button.active, .moderation-tabs a.router-link-active { border-bottom-color: var(--accent); color: var(--accent); }
-.moderation-tabs button span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); font-size: 11px; }
+.moderation-tabs :is(button, a).active { border-bottom-color: var(--accent); color: var(--accent); }
+.moderation-tabs :is(button, a) span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); font-size: 11px; }
+.moderation-section-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.moderation-section-header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+.moderation-section-header h3 { margin-top: 4px; font-size: 30px; }
 .moderation-topic-link { min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.08); }
 .moderation-topic-link > span:first-child { color: var(--accent); font-size: 22px; text-align: center; }
 .moderation-topic-link > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1000,8 +1003,12 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .moderation-hero dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .moderation-hero dl div { padding: 11px 9px; }
   .moderation-hero dd { font-size: 23px; }
-  .moderation-tabs { overflow-x: auto; padding-bottom: 8px; scrollbar-gutter: stable; }
-  .moderation-tabs :is(button, a) { flex: 0 0 auto; white-space: nowrap; }
+  .moderation-tabs { position: sticky; z-index: 10; top: 60px; overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -16px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border-default); background: color-mix(in srgb, var(--bg-canvas) 94%, transparent); scroll-snap-type: x proximity; scrollbar-width: none; backdrop-filter: blur(16px); }
+  .moderation-tabs::-webkit-scrollbar { display: none; }
+  .moderation-tabs :is(button, a) { min-height: 42px; flex: 0 0 auto; padding-inline: 14px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--bg-surface); scroll-snap-align: center; white-space: nowrap; }
+  .moderation-tabs :is(button, a).active { border-color: var(--border-accent); background: rgba(197,165,90,.14); box-shadow: inset 0 -2px var(--accent); }
+  .moderation-section-header { align-items: stretch; flex-direction: column; }
+  .moderation-section-header .app-button { width: 100%; }
   .moderation-toolbar { grid-template-columns: 1fr; }
   .moderation-toolbar .app-button { grid-column: auto; }
   .moderation-workspace { min-height: 0; grid-template-columns: 1fr; }

@@ -157,45 +157,45 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
       <p>Управление готовыми прошениями доступно модераторам.</p>
       <AppButton to="/admin/moderation">Вернуться в модерацию</AppButton>
     </section>
-    <section v-else class="prayer-topic-admin product-page" aria-labelledby="prayer-topic-admin-title">
-      <header class="product-page__hero">
-        <div>
-          <p>без предварительного подтверждения</p>
-          <h2 id="prayer-topic-admin-title">Одобренные прошения</h2>
-          <span>Добавленные здесь темы сразу приходят с сервера в форму пользователя. Прошение по готовой теме публикуется без очереди модерации.</span>
-        </div>
-      </header>
+    <ModerationWorkspace
+      v-else
+      active-section="prayer-request-topics"
+      eyebrow="без предварительного подтверждения"
+      title="Готовые прошения"
+      description="Добавленные здесь темы сразу приходят с сервера в форму пользователя и публикуются без очереди модерации."
+    >
+      <div class="prayer-topic-admin" aria-labelledby="prayer-topic-admin-title">
+        <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
+        <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
 
-      <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
+        <form class="prayer-topic-admin__form product-form" @submit.prevent="submit">
+          <header><div><p>новая тема</p><h3 id="prayer-topic-admin-title">Добавить готовое прошение</h3></div></header>
+          <label><span>Название</span><input v-model="form.name" required minlength="2" maxlength="120" placeholder="Например, О примирении"></label>
+          <label><span>Пояснение для пользователя</span><textarea v-model="form.description" maxlength="500" rows="4" placeholder="Кратко объясните, для каких случаев подходит эта тема" /></label>
+          <footer><AppButton type="submit" :disabled="saving || form.name.trim().length < 2">{{ saving ? 'Добавляем…' : 'Добавить в форму' }}</AppButton></footer>
+        </form>
 
-      <form class="prayer-topic-admin__form product-form" @submit.prevent="submit">
-        <header><div><p>новая тема</p><h3>Добавить готовое прошение</h3></div></header>
-        <label><span>Название</span><input v-model="form.name" required minlength="2" maxlength="120" placeholder="Например, О примирении"></label>
-        <label><span>Пояснение для пользователя</span><textarea v-model="form.description" maxlength="500" rows="4" placeholder="Кратко объясните, для каких случаев подходит эта тема" /></label>
-        <footer><AppButton type="submit" :disabled="saving || form.name.trim().length < 2">{{ saving ? 'Добавляем…' : 'Добавить в форму' }}</AppButton></footer>
-      </form>
-
-      <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем готовые прошения…</div>
-      <section v-else class="prayer-topic-admin__list" aria-labelledby="prayer-topic-list-title">
-        <header><div><p>каталог сервера</p><h3 id="prayer-topic-list-title">Доступные темы · {{ topics.filter(topic => topic.isActive).length }}</h3></div></header>
-        <article v-for="topic in topics" :key="topic.id" :class="{ inactive: !topic.isActive }">
-          <div>
-            <span>{{ topic.isActive ? 'Доступно без модерации' : 'Скрыто' }}</span>
-            <strong>{{ topic.name }}</strong>
-            <p>{{ topic.description || 'Без дополнительного пояснения' }}</p>
-            <small>Код: {{ topic.code }}</small>
-          </div>
-          <div class="prayer-topic-admin__actions">
-            <AppButton variant="secondary" :disabled="Boolean(busyId)" @click="openEdit(topic)">Редактировать</AppButton>
-            <AppButton :variant="topic.isActive ? 'secondary' : 'primary'" :disabled="Boolean(busyId)" @click="toggleTopic(topic)">
-              {{ busyId === topic.id ? 'Сохраняем…' : topic.isActive ? 'Скрыть' : 'Вернуть' }}
-            </AppButton>
-            <AppButton variant="danger" :disabled="Boolean(busyId)" @click="openDelete(topic)">Удалить из пула</AppButton>
-          </div>
-        </article>
-      </section>
-    </section>
+        <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем готовые прошения…</div>
+        <section v-else class="prayer-topic-admin__list" aria-labelledby="prayer-topic-list-title">
+          <header><div><p>каталог сервера</p><h3 id="prayer-topic-list-title">Доступные темы · {{ topics.filter(topic => topic.isActive).length }}</h3></div></header>
+          <article v-for="topic in topics" :key="topic.id" :class="{ inactive: !topic.isActive }">
+            <div>
+              <span>{{ topic.isActive ? 'Доступно без модерации' : 'Скрыто' }}</span>
+              <strong>{{ topic.name }}</strong>
+              <p>{{ topic.description || 'Без дополнительного пояснения' }}</p>
+              <small>Код: {{ topic.code }}</small>
+            </div>
+            <div class="prayer-topic-admin__actions">
+              <AppButton variant="secondary" :disabled="Boolean(busyId)" @click="openEdit(topic)">Редактировать</AppButton>
+              <AppButton :variant="topic.isActive ? 'secondary' : 'primary'" :disabled="Boolean(busyId)" @click="toggleTopic(topic)">
+                {{ busyId === topic.id ? 'Сохраняем…' : topic.isActive ? 'Скрыть' : 'Вернуть' }}
+              </AppButton>
+              <AppButton variant="danger" :disabled="Boolean(busyId)" @click="openDelete(topic)">Удалить из пула</AppButton>
+            </div>
+          </article>
+        </section>
+      </div>
+    </ModerationWorkspace>
 
     <dialog ref="deleteDialog" class="product-dialog" aria-labelledby="delete-prayer-topic-title" @cancel.prevent="closeDelete">
       <form class="product-form" @submit.prevent="removeTopic">
@@ -217,7 +217,7 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
 </template>
 
 <style scoped>
-.prayer-topic-admin { max-width: 980px; margin: 0 auto; }
+.prayer-topic-admin { min-width: 0; display: grid; gap: 1rem; }
 .prayer-topic-admin__form, .prayer-topic-admin__list { display: grid; gap: 1rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.25rem; background: var(--bg-surface); }
 .prayer-topic-admin__form > header p, .prayer-topic-admin__list > header p { color: var(--accent); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .prayer-topic-admin__form h3, .prayer-topic-admin__list h3 { margin-top: .25rem; font-size: 1.75rem; }
@@ -229,5 +229,5 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
 .prayer-topic-admin__list article strong { overflow-wrap: anywhere; font-size: 1.1rem; }
 .prayer-topic-admin__list article p, .prayer-topic-admin__list article small { color: var(--text-secondary); overflow-wrap: anywhere; }
 .prayer-topic-admin__actions { display: flex; flex-shrink: 0; gap: .55rem; }
-@media (max-width: 760px) { .prayer-topic-admin__list article { align-items: stretch; flex-direction: column; } .prayer-topic-admin__actions { flex-direction: column; } .prayer-topic-admin__list article .app-button { width: 100%; } }
+@media (max-width: 760px) { .prayer-topic-admin__form, .prayer-topic-admin__list { padding: 1rem; border-radius: 1rem; } .prayer-topic-admin__form footer .app-button { width: 100%; } .prayer-topic-admin__list article { align-items: stretch; flex-direction: column; } .prayer-topic-admin__actions { flex-direction: column; } .prayer-topic-admin__list article .app-button { width: 100%; } }
 </style>
