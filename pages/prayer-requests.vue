@@ -23,6 +23,7 @@ const mode = ref<'topic' | 'custom'>('topic')
 const communityId = ref('')
 const communitySearch = ref('')
 const topicId = ref('')
+const topicSearch = ref('')
 const customText = ref('')
 
 const selectedCommunity = computed(() => communities.value.find(item => item.id === communityId.value) || null)
@@ -30,6 +31,12 @@ const matchingCommunities = computed(() => {
   const query = communitySearch.value.trim().toLocaleLowerCase('ru-RU')
   if (!query) return communities.value
   return communities.value.filter(community => `${community.name} ${community.description || ''}`
+    .toLocaleLowerCase('ru-RU').includes(query))
+})
+const matchingTopics = computed(() => {
+  const query = topicSearch.value.trim().toLocaleLowerCase('ru-RU')
+  if (!query) return topics.value
+  return topics.value.filter(topic => `${topic.name} ${topic.description || ''}`
     .toLocaleLowerCase('ru-RU').includes(query))
 })
 
@@ -184,12 +191,19 @@ useSeoMeta({
             </div>
           </fieldset>
 
-          <div v-if="mode === 'topic'" class="prayer-topic-grid">
-            <label v-for="topic in topics" :key="topic.id" :class="{ selected: topicId === topic.id }">
-              <input v-model="topicId" type="radio" :value="topic.id">
-              <strong>{{ topic.name }}</strong>
-              <small>{{ topic.description }}</small>
+          <div v-if="mode === 'topic'" class="prayer-topic-picker">
+            <label class="prayer-topic-search">
+              <span aria-hidden="true">⌕</span>
+              <input v-model="topicSearch" type="search" autocomplete="off" placeholder="Найти готовое прошение">
             </label>
+            <div v-if="matchingTopics.length" class="prayer-topic-grid">
+              <label v-for="topic in matchingTopics" :key="topic.id" :class="{ selected: topicId === topic.id }">
+                <input v-model="topicId" type="radio" :value="topic.id">
+                <strong>{{ topic.name }}</strong>
+                <small>{{ topic.description }}</small>
+              </label>
+            </div>
+            <div v-else class="community-picker__empty">Готовое прошение не найдено. Измените запрос или напишите своё.</div>
           </div>
           <label v-else>
             <span>Текст прошения</span>
@@ -253,6 +267,11 @@ useSeoMeta({
 .prayer-request-mode { padding: 0; border: 0; }
 .prayer-request-mode legend { margin-bottom: .6rem; color: var(--text-primary); font-weight: 800; }
 .prayer-request-mode__options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prayer-topic-picker { display: grid; gap: .75rem; }
+.prayer-topic-search { display: flex; align-items: center; gap: .65rem; padding: .8rem 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.prayer-topic-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent); }
+.prayer-topic-search > span { color: var(--accent); font-size: 1.2rem; }
+.prayer-topic-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .prayer-topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem; }
 .prayer-topic-grid label { display: grid; grid-template-columns: auto 1fr; gap: .3rem .65rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; cursor: pointer; }
 .prayer-topic-grid label.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

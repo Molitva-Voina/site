@@ -129,7 +129,7 @@ export const getManagedPrayerRequestTopics = async (accessToken: string) => {
 
 export const createPrayerRequestTopic = async (
   accessToken: string,
-  payload: { name: string, description?: string | null, sortOrder?: number },
+  payload: { name: string, description?: string | null },
 ) => {
   const response = await apiRequest<PrayerRequestTopicAdminDto>('/v1/admin/prayer-request-topics', {
     method: 'POST',
@@ -142,7 +142,7 @@ export const createPrayerRequestTopic = async (
 export const updatePrayerRequestTopic = async (
   accessToken: string,
   topicId: string,
-  payload: { name?: string, description?: string | null, sortOrder?: number, isActive?: boolean },
+  payload: { name?: string, description?: string | null, isActive?: boolean },
 ) => {
   const response = await apiRequest<PrayerRequestTopicAdminDto>(`/v1/admin/prayer-request-topics/${topicId}`, {
     method: 'PATCH',

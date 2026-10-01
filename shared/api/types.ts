@@ -152,7 +152,6 @@ export interface PrayerRequestTopicDto {
 }
 
 export interface PrayerRequestTopicAdminDto extends PrayerRequestTopicDto {
-  sortOrder: number
   isActive: boolean
   createdAt: string
   updatedAt: string
