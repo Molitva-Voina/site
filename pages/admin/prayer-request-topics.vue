@@ -17,7 +17,10 @@ const errorMessage = ref('')
 const notice = ref('')
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const topicToDelete = ref<PrayerRequestTopicAdminDto | null>(null)
+const editDialog = ref<HTMLDialogElement | null>(null)
+const topicToEdit = ref<PrayerRequestTopicAdminDto | null>(null)
 const form = reactive({ name: '', description: '', sortOrder: 0 })
+const editForm = reactive({ name: '', description: '', sortOrder: 0 })
 
 const orderedTopics = computed(() => [...topics.value].sort((left, right) => (
   left.sortOrder - right.sortOrder || Number(left.id) - Number(right.id)
@@ -82,6 +85,42 @@ const toggleTopic = async (topic: PrayerRequestTopicAdminDto) => {
   finally {
     busyId.value = ''
   }
+}
+
+const openEdit = (topic: PrayerRequestTopicAdminDto) => {
+  topicToEdit.value = topic
+  editForm.name = topic.name
+  editForm.description = topic.description || ''
+  editForm.sortOrder = topic.sortOrder
+  editDialog.value?.showModal()
+}
+
+const closeEdit = () => {
+  if (busyId.value) return
+  editDialog.value?.close()
+  topicToEdit.value = null
+}
+
+const saveEdit = async () => {
+  const topic = topicToEdit.value
+  const name = editForm.name.trim()
+  if (!topic || !accessToken.value || busyId.value || name.length < 2) return
+  busyId.value = topic.id
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    const updated = await updatePrayerRequestTopic(accessToken.value, topic.id, {
+      name,
+      description: editForm.description.trim() || null,
+      sortOrder: editForm.sortOrder,
+    })
+    topics.value = topics.value.map(item => item.id === updated.id ? updated : item)
+    notice.value = `Готовое прошение «${updated.name}» обновлено.`
+    busyId.value = ''
+    closeEdit()
+  }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Не удалось обновить готовое прошение' }
+  finally { busyId.value = '' }
 }
 
 const openDelete = (topic: PrayerRequestTopicAdminDto) => {
@@ -157,6 +196,7 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
             <small>Порядок: {{ topic.sortOrder }} · {{ topic.code }}</small>
           </div>
           <div class="prayer-topic-admin__actions">
+            <AppButton variant="secondary" :disabled="Boolean(busyId)" @click="openEdit(topic)">Редактировать</AppButton>
             <AppButton :variant="topic.isActive ? 'secondary' : 'primary'" :disabled="Boolean(busyId)" @click="toggleTopic(topic)">
               {{ busyId === topic.id ? 'Сохраняем…' : topic.isActive ? 'Скрыть' : 'Вернуть' }}
             </AppButton>
@@ -171,6 +211,16 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
         <header><div><p>готовое прошение</p><h2 id="delete-prayer-topic-title">Удалить из пула?</h2></div><button type="button" aria-label="Закрыть" :disabled="Boolean(busyId)" @click="closeDelete">×</button></header>
         <p>«{{ topicToDelete?.name }}» исчезнет из формы выбора. Уже созданные по этой теме прошения сохранятся.</p>
         <footer><AppButton type="button" variant="secondary" :disabled="Boolean(busyId)" @click="closeDelete">Отмена</AppButton><AppButton type="submit" variant="danger" :disabled="Boolean(busyId)">{{ busyId ? 'Удаляем…' : 'Удалить из пула' }}</AppButton></footer>
+      </form>
+    </dialog>
+
+    <dialog ref="editDialog" class="product-dialog" aria-labelledby="edit-prayer-topic-title" @cancel.prevent="closeEdit">
+      <form class="product-form" @submit.prevent="saveEdit">
+        <header><div><p>готовое прошение</p><h2 id="edit-prayer-topic-title">Редактировать тему</h2></div><button type="button" aria-label="Закрыть" :disabled="Boolean(busyId)" @click="closeEdit">×</button></header>
+        <label><span>Название</span><input v-model="editForm.name" required minlength="2" maxlength="120"></label>
+        <label><span>Пояснение для пользователя</span><textarea v-model="editForm.description" maxlength="500" rows="4" /></label>
+        <label><span>Порядок в списке</span><input v-model.number="editForm.sortOrder" type="number" min="-100000" max="100000"></label>
+        <footer><AppButton type="button" variant="secondary" :disabled="Boolean(busyId)" @click="closeEdit">Отмена</AppButton><AppButton type="submit" :disabled="Boolean(busyId) || editForm.name.trim().length < 2">{{ busyId ? 'Сохраняем…' : 'Сохранить изменения' }}</AppButton></footer>
       </form>
     </dialog>
   </AppShell>

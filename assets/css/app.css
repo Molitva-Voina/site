@@ -615,8 +615,8 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-hero dt { color: var(--text-secondary); font-size: 9px; line-height: 1.3; text-transform: uppercase; }
 .moderation-hero dd { margin: 0; color: var(--accent-soft); font-family: 'EB Garamond', Georgia, serif; font-size: 28px; font-weight: 700; }
 .moderation-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-default); }
-.moderation-tabs button { min-height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-weight: 700; cursor: pointer; }
-.moderation-tabs button.active { border-bottom-color: var(--accent); color: var(--accent); }
+.moderation-tabs :is(button, a) { min-height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-weight: 700; cursor: pointer; }
+.moderation-tabs button.active, .moderation-tabs a.router-link-active { border-bottom-color: var(--accent); color: var(--accent); }
 .moderation-tabs button span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); font-size: 11px; }
 .moderation-topic-link { min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.08); }
 .moderation-topic-link > span:first-child { color: var(--accent); font-size: 22px; text-align: center; }
@@ -1000,8 +1000,8 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .moderation-hero dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .moderation-hero dl div { padding: 11px 9px; }
   .moderation-hero dd { font-size: 23px; }
-  .moderation-tabs { overflow-x: auto; }
-  .moderation-tabs button { flex: 1; white-space: nowrap; }
+  .moderation-tabs { overflow-x: auto; padding-bottom: 8px; scrollbar-gutter: stable; }
+  .moderation-tabs :is(button, a) { flex: 0 0 auto; white-space: nowrap; }
   .moderation-toolbar { grid-template-columns: 1fr; }
   .moderation-toolbar .app-button { grid-column: auto; }
   .moderation-workspace { min-height: 0; grid-template-columns: 1fr; }

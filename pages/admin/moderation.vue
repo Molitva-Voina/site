@@ -311,17 +311,16 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         <button v-if="canManageLibrary" type="button" :class="{ active: activeSection === 'library' }" @click="activeSection = 'library'">
           Библиотека
         </button>
+        <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics">
+          Готовые прошения
+        </NuxtLink>
+        <NuxtLink v-if="canModeratePrayerRequests" to="/admin/prayer-requests">
+          Подтверждение прошений
+        </NuxtLink>
+        <NuxtLink v-if="canModerateMiracles" to="/admin/miracles">
+          Подтверждение чудес
+        </NuxtLink>
       </nav>
-
-      <NuxtLink v-if="canManagePrayerRequestTopics" class="moderation-topic-link" to="/admin/prayer-request-topics">
-        <span aria-hidden="true">✦</span><span><strong>Готовые прошения</strong><small>Темы, проходящие без подтверждения</small></span><b aria-hidden="true">›</b>
-      </NuxtLink>
-      <NuxtLink v-if="canModeratePrayerRequests" class="moderation-topic-link" to="/admin/prayer-requests">
-        <span aria-hidden="true">☦</span><span><strong>Подтверждение прошений</strong><small>Очередь всех сообществ</small></span><b aria-hidden="true">›</b>
-      </NuxtLink>
-      <NuxtLink v-if="canModerateMiracles" class="moderation-topic-link" to="/admin/miracles">
-        <span aria-hidden="true">✧</span><span><strong>Подтверждение чудес</strong><small>Свидетельства пользователей</small></span><b aria-hidden="true">›</b>
-      </NuxtLink>
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
