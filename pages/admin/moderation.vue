@@ -26,6 +26,8 @@ const {
   canManageLibrary,
   canModerateCommunity,
   canManagePrayerRequestTopics,
+  canModeratePrayerRequests,
+  canModerateMiracles,
   canReviewPrayerSessions,
   canUseSupportWorkspace,
   canAccessModeration,
@@ -276,6 +278,8 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       <div class="moderation-workspace-cards">
         <NuxtLink v-if="canModerateCommunity" to="/communities"><strong>Модерация сообществ</strong><span>Откройте сообщество, чтобы проверить прошения, публикации и комментарии.</span></NuxtLink>
         <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics"><strong>Готовые прошения</strong><span>Расширяйте список тем, которые публикуются без ручного подтверждения.</span></NuxtLink>
+        <NuxtLink v-if="canModeratePrayerRequests" to="/admin/prayer-requests"><strong>Подтверждение прошений</strong><span>Общая очередь собственных текстов из всех сообществ.</span></NuxtLink>
+        <NuxtLink v-if="canModerateMiracles" to="/admin/miracles"><strong>Подтверждение чудес</strong><span>Проверяйте свидетельства обычных пользователей перед публикацией.</span></NuxtLink>
         <NuxtLink v-if="canReviewPrayerSessions" to="/prayer-approvals"><strong>Благословения</strong><span>Очередь заявок на молитвенные эфиры.</span></NuxtLink>
         <NuxtLink v-if="canUseSupportWorkspace" to="/support"><strong>Поддержка</strong><span>Очередь пользовательских обращений.</span></NuxtLink>
       </div>
@@ -311,6 +315,12 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
 
       <NuxtLink v-if="canManagePrayerRequestTopics" class="moderation-topic-link" to="/admin/prayer-request-topics">
         <span aria-hidden="true">✦</span><span><strong>Готовые прошения</strong><small>Темы, проходящие без подтверждения</small></span><b aria-hidden="true">›</b>
+      </NuxtLink>
+      <NuxtLink v-if="canModeratePrayerRequests" class="moderation-topic-link" to="/admin/prayer-requests">
+        <span aria-hidden="true">☦</span><span><strong>Подтверждение прошений</strong><small>Очередь всех сообществ</small></span><b aria-hidden="true">›</b>
+      </NuxtLink>
+      <NuxtLink v-if="canModerateMiracles" class="moderation-topic-link" to="/admin/miracles">
+        <span aria-hidden="true">✧</span><span><strong>Подтверждение чудес</strong><small>Свидетельства пользователей</small></span><b aria-hidden="true">›</b>
       </NuxtLink>
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>

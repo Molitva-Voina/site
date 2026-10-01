@@ -2,6 +2,7 @@
 import type { PrayerRequestTopicAdminDto } from '~/shared/api/types'
 import {
   createPrayerRequestTopic,
+  deletePrayerRequestTopic,
   getManagedPrayerRequestTopics,
   updatePrayerRequestTopic,
 } from '~/shared/api/community'
@@ -14,6 +15,8 @@ const saving = ref(false)
 const busyId = ref('')
 const errorMessage = ref('')
 const notice = ref('')
+const deleteDialog = ref<HTMLDialogElement | null>(null)
+const topicToDelete = ref<PrayerRequestTopicAdminDto | null>(null)
 const form = reactive({ name: '', description: '', sortOrder: 0 })
 
 const orderedTopics = computed(() => [...topics.value].sort((left, right) => (
@@ -81,6 +84,34 @@ const toggleTopic = async (topic: PrayerRequestTopicAdminDto) => {
   }
 }
 
+const openDelete = (topic: PrayerRequestTopicAdminDto) => {
+  topicToDelete.value = topic
+  deleteDialog.value?.showModal()
+}
+
+const closeDelete = () => {
+  if (busyId.value) return
+  deleteDialog.value?.close()
+  topicToDelete.value = null
+}
+
+const removeTopic = async () => {
+  const topic = topicToDelete.value
+  if (!topic || !accessToken.value || busyId.value) return
+  busyId.value = topic.id
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    await deletePrayerRequestTopic(accessToken.value, topic.id)
+    topics.value = topics.value.filter(item => item.id !== topic.id)
+    notice.value = `Готовое прошение «${topic.name}» удалено из пула. Ранее созданные прошения сохранены.`
+    busyId.value = ''
+    closeDelete()
+  }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Не удалось удалить готовое прошение' }
+  finally { busyId.value = '' }
+}
+
 watch([accessToken, canManagePrayerRequestTopics], load, { immediate: true })
 
 useSeoMeta({ title: 'Готовые прошения — Молитва Воина', robots: 'noindex,follow' })
@@ -125,12 +156,23 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
             <p>{{ topic.description || 'Без дополнительного пояснения' }}</p>
             <small>Порядок: {{ topic.sortOrder }} · {{ topic.code }}</small>
           </div>
-          <AppButton :variant="topic.isActive ? 'secondary' : 'primary'" :disabled="Boolean(busyId)" @click="toggleTopic(topic)">
-            {{ busyId === topic.id ? 'Сохраняем…' : topic.isActive ? 'Скрыть' : 'Вернуть' }}
-          </AppButton>
+          <div class="prayer-topic-admin__actions">
+            <AppButton :variant="topic.isActive ? 'secondary' : 'primary'" :disabled="Boolean(busyId)" @click="toggleTopic(topic)">
+              {{ busyId === topic.id ? 'Сохраняем…' : topic.isActive ? 'Скрыть' : 'Вернуть' }}
+            </AppButton>
+            <AppButton variant="danger" :disabled="Boolean(busyId)" @click="openDelete(topic)">Удалить из пула</AppButton>
+          </div>
         </article>
       </section>
     </section>
+
+    <dialog ref="deleteDialog" class="product-dialog" aria-labelledby="delete-prayer-topic-title" @cancel.prevent="closeDelete">
+      <form class="product-form" @submit.prevent="removeTopic">
+        <header><div><p>готовое прошение</p><h2 id="delete-prayer-topic-title">Удалить из пула?</h2></div><button type="button" aria-label="Закрыть" :disabled="Boolean(busyId)" @click="closeDelete">×</button></header>
+        <p>«{{ topicToDelete?.name }}» исчезнет из формы выбора. Уже созданные по этой теме прошения сохранятся.</p>
+        <footer><AppButton type="button" variant="secondary" :disabled="Boolean(busyId)" @click="closeDelete">Отмена</AppButton><AppButton type="submit" variant="danger" :disabled="Boolean(busyId)">{{ busyId ? 'Удаляем…' : 'Удалить из пула' }}</AppButton></footer>
+      </form>
+    </dialog>
   </AppShell>
 </template>
 
@@ -147,5 +189,6 @@ useSeoMeta({ title: 'Готовые прошения — Молитва Воин
 .prayer-topic-admin__list article span { color: var(--accent); font-size: .7rem; font-weight: 800; text-transform: uppercase; }
 .prayer-topic-admin__list article strong { overflow-wrap: anywhere; font-size: 1.1rem; }
 .prayer-topic-admin__list article p, .prayer-topic-admin__list article small { color: var(--text-secondary); overflow-wrap: anywhere; }
-@media (max-width: 640px) { .prayer-topic-admin__list article { align-items: stretch; flex-direction: column; } .prayer-topic-admin__list article .app-button { width: 100%; } }
+.prayer-topic-admin__actions { display: flex; flex-shrink: 0; gap: .55rem; }
+@media (max-width: 760px) { .prayer-topic-admin__list article { align-items: stretch; flex-direction: column; } .prayer-topic-admin__actions { flex-direction: column; } .prayer-topic-admin__list article .app-button { width: 100%; } }
 </style>

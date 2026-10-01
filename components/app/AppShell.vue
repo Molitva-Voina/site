@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   title?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
+  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -23,6 +23,7 @@ const submitGlobalSearch = async () => {
 
 const mainNavItems = [
   { id: 'prayer-requests', symbol: '✦', label: 'Попросить о молитве', to: '/prayer-requests', available: true },
+  { id: 'miracles', symbol: '✧', label: 'Чудеса', to: '/miracles', available: true },
   { id: 'home', symbol: '⌂', label: 'Главная', to: '/', available: true },
   { id: 'prayers', symbol: '◷', label: 'Расписание', to: '/schedule', available: true },
   { id: 'prayerbook', symbol: '☦', label: 'Молитвослов', to: '/prayer-book', available: true },
@@ -45,17 +46,10 @@ const navItems = computed(() => [
     : []),
 ])
 
-const hubItems = [
-  { id: 'prayers', symbol: '◷', label: 'Расписание', to: '/schedule', description: 'Молитвенные часы сообществ, на которые вы подписаны.' },
-  { id: 'prayer-requests', symbol: '✦', label: 'Прошения', to: '/prayer-requests', description: 'Попросить выбранное сообщество помолиться о вас и близких.' },
-  { id: 'prayerbook', symbol: '☦', label: 'Молитвослов', to: '/prayer-book', description: 'Собрание молитв по темам и случаям жизни.' },
-  { id: 'broadcasts', symbol: '◉', label: 'Эфиры', to: '/broadcasts', description: 'Действующие и предстоящие молитвенные трансляции.' },
-  { id: 'communities', symbol: '♙', label: 'Сообщества', to: '/communities', description: 'Ваши общины, храмы и новые пространства для молитвы.' },
-  { id: 'library', symbol: '▤', label: 'Библиотека', to: '/library', description: 'Книги и богослужебные тексты для чтения и скачивания.' },
-] as const
+const hubItems = computed(() => navItems.value)
 
 const isActive = (id: string) => props.active === id
-const hubActive = computed(() => hubItems.some(item => item.id === props.active))
+const hubActive = computed(() => props.active !== 'home' && props.active !== 'profile')
 const profileName = computed(() => user.value?.profile.displayName
   || (!bootstrapped.value ? 'Восстанавливаем сессию…' : authenticated.value ? 'Профиль' : 'Войти'))
 const mobileHubOpen = ref(false)
@@ -174,9 +168,6 @@ watch(() => route.fullPath, () => {
                 :aria-current="isActive(item.id) ? 'page' : undefined"
               ><span aria-hidden="true">{{ item.symbol }}</span>{{ item.label }}</NuxtLink>
             </nav>
-            <NuxtLink v-if="canAccessModeration" class="app-mobile-hub__moderation" to="/admin/moderation">
-              <span aria-hidden="true">⚙</span> Открыть панель модерации
-            </NuxtLink>
           </div>
         </section>
       </Transition>
@@ -194,7 +185,7 @@ watch(() => route.fullPath, () => {
         >
           <span aria-hidden="true">⌘</span><small>Разделы</small>
         </button>
-        <NuxtLink to="/profile" class="app-bottom-nav__item" :class="{ 'app-bottom-nav__item--active': isActive('profile') || isActive('moderation') }" :aria-current="isActive('profile') ? 'page' : undefined">
+        <NuxtLink to="/profile" class="app-bottom-nav__item" :class="{ 'app-bottom-nav__item--active': isActive('profile') }" :aria-current="isActive('profile') ? 'page' : undefined">
           <span aria-hidden="true">●</span><small>Профиль</small>
         </NuxtLink>
       </nav>

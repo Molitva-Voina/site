@@ -21,8 +21,22 @@ const error = ref('')
 const successMessage = ref('')
 const mode = ref<'topic' | 'custom'>('topic')
 const communityId = ref('')
+const communitySearch = ref('')
 const topicId = ref('')
 const customText = ref('')
+
+const selectedCommunity = computed(() => communities.value.find(item => item.id === communityId.value) || null)
+const matchingCommunities = computed(() => {
+  const query = communitySearch.value.trim().toLocaleLowerCase('ru-RU')
+  if (!query) return communities.value
+  return communities.value.filter(community => `${community.name} ${community.description || ''}`
+    .toLocaleLowerCase('ru-RU').includes(query))
+})
+
+const selectCommunity = (id: string) => {
+  communityId.value = id
+  communitySearch.value = ''
+}
 
 const statusLabels: Record<PrayerRequestDto['status'], string> = {
   PENDING: 'На модерации',
@@ -141,13 +155,26 @@ useSeoMeta({
       </div>
       <template v-else>
         <form class="prayer-request-form" @submit.prevent="submit">
-          <label>
-            <span>Кому направить прошение</span>
-            <select v-model="communityId" required>
-              <option disabled value="">Выберите сообщество</option>
-              <option v-for="community in communities" :key="community.id" :value="community.id">{{ community.name }}</option>
-            </select>
-          </label>
+          <fieldset class="community-picker">
+            <legend>Кому направить прошение</legend>
+            <div v-if="selectedCommunity" class="community-picker__selected">
+              <span aria-hidden="true">♙</span>
+              <div><small>Выбрано сообщество</small><strong>{{ selectedCommunity.name }}</strong><p>{{ selectedCommunity.description || 'Сообщество соборной молитвы' }}</p></div>
+              <button type="button" aria-label="Сменить сообщество" @click="communityId = ''">Сменить</button>
+            </div>
+            <template v-if="!communityId">
+              <label class="community-picker__search">
+                <span aria-hidden="true">⌕</span>
+                <input v-model="communitySearch" type="search" autocomplete="off" placeholder="Введите название сообщества или храма">
+              </label>
+              <div v-if="matchingCommunities.length" class="community-picker__results" role="listbox" aria-label="Найденные сообщества">
+                <button v-for="community in matchingCommunities" :key="community.id" type="button" role="option" :aria-selected="communityId === community.id" @click="selectCommunity(community.id)">
+                  <span aria-hidden="true">♙</span><span><strong>{{ community.name }}</strong><small>{{ community.description || 'Открытое сообщество' }}</small></span><b aria-hidden="true">›</b>
+                </button>
+              </div>
+              <div v-else class="community-picker__empty">По вашему запросу сообщества не найдены.</div>
+            </template>
+          </fieldset>
 
           <fieldset class="product-form__field broadcast-create-mode prayer-request-mode">
             <legend>О чём попросить</legend>
@@ -202,6 +229,27 @@ useSeoMeta({
 .prayer-request-form, .my-prayer-requests { display: grid; gap: 1.25rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.5rem; background: var(--bg-surface); }
 .prayer-request-form > label { display: grid; gap: .5rem; font-weight: 700; }
 .prayer-request-form select, .prayer-request-form textarea { width: 100%; padding: .85rem 1rem; border: 1px solid var(--border-default); border-radius: .8rem; background: var(--bg-raised); color: inherit; font: inherit; }
+.community-picker { display: grid; gap: .75rem; padding: 0; border: 0; }
+.community-picker legend { margin-bottom: .5rem; font-weight: 800; }
+.community-picker__selected { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 1rem; border: 1px solid var(--border-accent); border-radius: 1rem; background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised)); }
+.community-picker__selected > span { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; background: var(--bg-surface); color: var(--accent); font-size: 1.35rem; }
+.community-picker__selected div { min-width: 0; display: grid; gap: .2rem; }
+.community-picker__selected small { color: var(--accent); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.community-picker__selected strong, .community-picker__selected p { overflow-wrap: anywhere; }
+.community-picker__selected p { margin: 0; color: var(--text-secondary); font-size: .82rem; }
+.community-picker__selected button { border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 800; cursor: pointer; }
+.community-picker__search { display: flex; align-items: center; gap: .65rem; padding: .8rem 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.community-picker__search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent); }
+.community-picker__search > span { color: var(--accent); font-size: 1.2rem; }
+.community-picker__search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.community-picker__results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: .65rem; max-height: 340px; overflow: auto; }
+.community-picker__results button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .9rem; border: 1px solid var(--border-default); border-radius: .9rem; background: var(--bg-surface); color: inherit; text-align: left; cursor: pointer; }
+.community-picker__results button:hover, .community-picker__results button:focus-visible { border-color: var(--accent); background: var(--bg-raised); }
+.community-picker__results button > span:first-child, .community-picker__results button > b { color: var(--accent); }
+.community-picker__results button > span:nth-child(2) { min-width: 0; display: grid; gap: .2rem; }
+.community-picker__results strong, .community-picker__results small { overflow-wrap: anywhere; }
+.community-picker__results small, .community-picker__empty { color: var(--text-secondary); }
+.community-picker__empty { padding: 1rem; border: 1px dashed var(--border-default); border-radius: .9rem; text-align: center; }
 .prayer-request-mode { padding: 0; border: 0; }
 .prayer-request-mode legend { margin-bottom: .6rem; color: var(--text-primary); font-weight: 800; }
 .prayer-request-mode__options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -218,6 +266,8 @@ useSeoMeta({
 .my-prayer-requests article span { display: inline-block; margin-right: .7rem; color: var(--accent); font-size: .78rem; font-weight: 800; text-transform: uppercase; }
 .my-prayer-requests article small { color: var(--text-secondary); }
 @media (max-width: 640px) {
+  .community-picker__selected { grid-template-columns: auto minmax(0, 1fr); }
+  .community-picker__selected button { grid-column: 1 / -1; width: 100%; padding: .65rem; border: 1px solid var(--border-default); border-radius: .75rem; }
   .prayer-request-mode__options { grid-template-columns: 1fr; }
   .my-prayer-requests article { align-items: stretch; flex-direction: column; }
 }

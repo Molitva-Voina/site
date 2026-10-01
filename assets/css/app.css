@@ -846,7 +846,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .app-bottom-nav__item--disabled { opacity: .5; }
   .app-mobile-hub { position: fixed; z-index: 35; inset: 0 0 calc(72px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; }
   .app-mobile-hub__backdrop { position: absolute; inset: 0; border: 0; background: rgba(0,0,0,.62); backdrop-filter: blur(4px); }
-  .app-mobile-hub__panel { position: relative; width: 100%; overflow: hidden; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-accent); border-radius: 22px 22px 0 0; background: var(--bg-surface); box-shadow: 0 -24px 70px rgba(0,0,0,.45); }
+  .app-mobile-hub__panel { position: relative; width: 100%; max-height: calc(100dvh - 92px - env(safe-area-inset-bottom)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-accent); border-radius: 22px 22px 0 0; background: var(--bg-surface); box-shadow: 0 -24px 70px rgba(0,0,0,.45); }
   .app-mobile-hub__panel > header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 18px 14px; }
   .app-mobile-hub__panel > header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .app-mobile-hub__panel > header h2 { margin-top: 3px; font-size: 28px; }

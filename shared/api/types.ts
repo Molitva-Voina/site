@@ -171,6 +171,20 @@ export interface PrayerRequestDto {
   closedAt?: string | null
 }
 
+export interface MiracleDto {
+  id: string
+  title: string
+  body: string
+  status: 'PENDING' | 'PUBLISHED' | 'REJECTED'
+  trustedAuthor: boolean
+  authorAccountKind: 'LAYPERSON' | 'CLERGY' | 'CHURCH' | null
+  author: { id: string, displayName: string, avatarUrl: string | null }
+  publishedAt: string | null
+  createdAt: string
+  moderationReason?: string | null
+  moderatedAt?: string | null
+}
+
 export interface PrayerSessionDto {
   id: string
   communityId: string | null

@@ -6,6 +6,7 @@ import type {
   CommunityMemberDto,
   CommunityPostDto,
   CommunityScheduleDto,
+  MiracleDto,
   PrayerRequestDto,
   PrayerRequestTopicAdminDto,
   PrayerRequestTopicDto,
@@ -151,6 +152,14 @@ export const updatePrayerRequestTopic = async (
   return response.data
 }
 
+export const deletePrayerRequestTopic = async (accessToken: string, topicId: string) => {
+  const response = await apiRequest<{ id: string, removedFromPool: boolean }>(
+    `/v1/admin/prayer-request-topics/${topicId}`,
+    { method: 'DELETE', headers: authHeaders(accessToken) },
+  )
+  return response.data
+}
+
 export const getCommunityPrayerRequests = async (groupId: string, accessToken?: string | null) => {
   const response = await apiRequest<PrayerRequestDto[]>(`/v1/groups/${groupId}/prayer-requests`, {
     query: { limit: 100 },
@@ -188,6 +197,14 @@ export const getPrayerRequestModerationQueue = async (accessToken: string, group
   return response.data
 }
 
+export const getGlobalPrayerRequestModerationQueue = async (accessToken: string) => {
+  const response = await apiRequest<PrayerRequestDto[]>('/v1/admin/prayer-requests/moderation', {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
 export const reviewPrayerRequest = async (
   accessToken: string,
   groupId: string,
@@ -211,6 +228,53 @@ export const closePrayerRequest = async (accessToken: string, groupId: string, r
     method: 'POST',
     headers: authHeaders(accessToken),
   })
+  return response.data
+}
+
+export const getMiracles = async () => {
+  const response = await apiRequest<MiracleDto[]>('/v1/miracles', { query: { limit: 100 } })
+  return response.data
+}
+
+export const getMyMiracles = async (accessToken: string) => {
+  const response = await apiRequest<MiracleDto[]>('/v1/miracles/my', {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const createMiracle = async (accessToken: string, payload: { title: string, body: string }) => {
+  const response = await apiRequest<MiracleDto>('/v1/miracles', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const getMiracleModerationQueue = async (accessToken: string) => {
+  const response = await apiRequest<MiracleDto[]>('/v1/admin/miracles/moderation', {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const reviewMiracle = async (
+  accessToken: string,
+  miracleId: string,
+  approved: boolean,
+  reason?: string,
+) => {
+  const response = await apiRequest<MiracleDto>(
+    `/v1/admin/miracles/${miracleId}/${approved ? 'approve' : 'reject'}`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: reason ? { reason } : {},
+    },
+  )
   return response.data
 }
 
