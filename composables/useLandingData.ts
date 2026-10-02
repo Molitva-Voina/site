@@ -1,4 +1,4 @@
-import { getLandingBooks, getLandingCommunities, getLandingSessions } from '~/shared/api/landing'
+import { getLandingBooks, getLandingCommunities, getLandingMiracles, getLandingSessions } from '~/shared/api/landing'
 
 export interface Broadcast {
   id: string
@@ -36,12 +36,14 @@ export interface LibraryBook {
   image: string
 }
 
-export interface NewsItem {
+export interface LandingMiracle {
   id: string
-  date: string
   title: string
-  description: string
-  image: string
+  body: string
+  author: string
+  authorLabel: string
+  publishedAt: string
+  publishedLabel: string
 }
 
 const numberFormatter = new Intl.NumberFormat('ru-RU')
@@ -74,8 +76,6 @@ const elapsedLabel = (startedAt: string | null) => {
   return `${minutes} мин`
 }
 
-const editorialNews: NewsItem[] = []
-
 export const useLandingData = () => {
   const config = useRuntimeConfig()
   const publicApiBase = String(config.public.apiBase || '').replace(/\/$/, '')
@@ -84,6 +84,7 @@ export const useLandingData = () => {
   const communitiesRequest = useAsyncData('landing-communities', getLandingCommunities, requestOptions)
   const sessionsRequest = useAsyncData('landing-sessions', getLandingSessions, requestOptions)
   const booksRequest = useAsyncData('landing-books', getLandingBooks, requestOptions)
+  const miraclesRequest = useAsyncData('landing-miracles', getLandingMiracles, requestOptions)
 
   const serverBroadcasts = computed<Broadcast[]>(() => sessionsRequest.data.value
     .filter(session => session.status === 'live' && Boolean(textValue(session.name)))
@@ -138,12 +139,32 @@ export const useLandingData = () => {
         : bookFallbackImages[index % bookFallbackImages.length]!,
     })))
 
+  const serverMiracles = computed<LandingMiracle[]>(() => miraclesRequest.data.value
+    .filter(miracle => miracle.status === 'PUBLISHED' && Boolean(textValue(miracle.title)) && Boolean(textValue(miracle.body)))
+    .sort((left, right) => {
+      const leftDate = new Date(left.publishedAt || left.createdAt).getTime()
+      const rightDate = new Date(right.publishedAt || right.createdAt).getTime()
+      return rightDate - leftDate
+    })
+    .slice(0, 3)
+    .map(miracle => ({
+      id: miracle.id,
+      title: textValue(miracle.title),
+      body: textValue(miracle.body),
+      author: textValue(miracle.author.displayName) || 'Пользователь платформы',
+      authorLabel: miracle.trustedAuthor
+        ? (miracle.authorAccountKind === 'CHURCH' ? 'Подтверждённый храм' : 'Священнослужитель')
+        : 'Подтверждено модератором',
+      publishedAt: miracle.publishedAt || miracle.createdAt,
+      publishedLabel: dateFormatter.format(new Date(miracle.publishedAt || miracle.createdAt)),
+    })))
+
   return {
     broadcasts: serverBroadcasts,
     schedule: serverSchedule,
     communities: serverCommunities,
     books: serverBooks,
-    news: editorialNews,
+    miracles: serverMiracles,
     sessionsPending: sessionsRequest.pending,
     sessionsError: sessionsRequest.error,
     refreshSessions: sessionsRequest.refresh,
@@ -153,5 +174,8 @@ export const useLandingData = () => {
     booksPending: booksRequest.pending,
     booksError: booksRequest.error,
     refreshBooks: booksRequest.refresh,
+    miraclesPending: miraclesRequest.pending,
+    miraclesError: miraclesRequest.error,
+    refreshMiracles: miraclesRequest.refresh,
   }
 }

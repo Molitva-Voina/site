@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<{
   commentVisibilityPendingId?: string
   coverPending?: boolean
   communityPending?: boolean
+  communityDeletePending?: boolean
   communitySaveVersion?: number
   settingsPending?: boolean
   settingsSaveVersion?: number
@@ -67,6 +68,7 @@ const props = withDefaults(defineProps<{
   commentVisibilityPendingId: '',
   coverPending: false,
   communityPending: false,
+  communityDeletePending: false,
   communitySaveVersion: 0,
   settingsPending: false,
   settingsSaveVersion: 0,
@@ -86,6 +88,7 @@ const emit = defineEmits<{
   togglePostComments: [payload: { postId: string, hidden: boolean }]
   uploadCover: [file: File]
   saveCommunity: [payload: { name: string, description: string }]
+  deleteCommunity: []
   saveSettings: [payload: { allowComments: boolean, autoPrayerSchedule: boolean }]
   saveSchedule: [payload: WeeklySchedulePayload]
   changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
@@ -99,6 +102,7 @@ const scheduleDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
 const publishingDialog = ref<HTMLDialogElement | null>(null)
 const communityDialog = ref<HTMLDialogElement | null>(null)
+const deleteCommunityDialog = ref<HTMLDialogElement | null>(null)
 const settingsDialog = ref<HTMLDialogElement | null>(null)
 const deletePostDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
@@ -249,6 +253,20 @@ const submitCommunity = () => {
   const name = communityForm.name.trim()
   if (!props.isOwner || props.communityPending || !name) return
   emit('saveCommunity', { name, description: communityForm.description.trim() })
+}
+
+const openDeleteCommunityConfirm = () => {
+  if (!props.isOwner) return
+  deleteCommunityDialog.value?.showModal()
+}
+
+const closeDeleteCommunityConfirm = () => {
+  if (!props.communityDeletePending) deleteCommunityDialog.value?.close()
+}
+
+const confirmDeleteCommunity = () => {
+  if (!props.isOwner || props.communityDeletePending) return
+  emit('deleteCommunity')
 }
 
 watch(() => props.communitySaveVersion, () => communityDialog.value?.close())
@@ -443,6 +461,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <div class="community-profile__actions">
           <AppButton v-if="props.isOwner" variant="secondary" @click="openCommunityEditor">Изменить сообщество</AppButton>
           <AppButton v-if="props.canManageSettings" variant="secondary" @click="openSettingsEditor">Настройки сообщества</AppButton>
+          <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить сообщество</AppButton>
           <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
           <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Отписаться</AppButton>
@@ -473,6 +492,18 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <AppButton variant="secondary" :disabled="props.communityPending" @click="closeCommunityEditor">Отмена</AppButton>
             <AppButton type="submit" :disabled="props.communityPending || !communityForm.name.trim()">{{ props.communityPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
           </footer>
+        </form>
+      </dialog>
+
+      <dialog v-if="props.isOwner" ref="deleteCommunityDialog" class="confirm-dialog" aria-labelledby="delete-community-title">
+        <form @submit.prevent="confirmDeleteCommunity">
+          <h2 id="delete-community-title">Удалить сообщество?</h2>
+          <p>«{{ props.community.title }}» исчезнет из каталога вместе с доступом к его ленте и настройкам. Это действие нельзя отменить через интерфейс.</p>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <div>
+            <AppButton type="button" variant="secondary" :disabled="props.communityDeletePending" @click="closeDeleteCommunityConfirm">Отмена</AppButton>
+            <AppButton type="submit" variant="danger" :disabled="props.communityDeletePending">{{ props.communityDeletePending ? 'Удаляем…' : 'Удалить сообщество' }}</AppButton>
+          </div>
         </form>
       </dialog>
 

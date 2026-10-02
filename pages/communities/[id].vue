@@ -3,6 +3,7 @@ import type { CommunityDetail } from '~/shared/types/community'
 import type { CommunityMemberDto } from '~/shared/api/types'
 import {
   createCommunityPost,
+  deleteCommunity,
   deleteCommunityPost,
   getCommunity,
   getAllCommunityMembers,
@@ -46,6 +47,7 @@ const publishingMemberPendingId = ref('')
 const prayerMemberPendingId = ref('')
 const settingsMemberPendingId = ref('')
 const communityPending = ref(false)
+const communityDeletePending = ref(false)
 const communitySaveVersion = ref(0)
 const settingsPending = ref(false)
 const settingsSaveVersion = ref(0)
@@ -361,6 +363,22 @@ const saveCommunity = async (payload: { name: string, description: string }) => 
   }
 }
 
+const removeCommunity = async () => {
+  if (!accessToken.value || !isOwner.value || communityDeletePending.value) return
+  communityDeletePending.value = true
+  actionError.value = ''
+  try {
+    await deleteCommunity(accessToken.value, id.value)
+    await navigateTo('/communities')
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось удалить сообщество'
+  }
+  finally {
+    communityDeletePending.value = false
+  }
+}
+
 const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedule: boolean }) => {
   if (!accessToken.value || !canManageSettings.value) return
   settingsPending.value = true
@@ -430,6 +448,7 @@ useSeoMeta({
     :comment-visibility-pending-id="commentVisibilityPendingId"
     :cover-pending="coverPending"
     :community-pending="communityPending"
+    :community-delete-pending="communityDeletePending"
     :community-save-version="communitySaveVersion"
     :settings-pending="settingsPending"
     :settings-save-version="settingsSaveVersion"
@@ -446,6 +465,7 @@ useSeoMeta({
     @toggle-post-comments="togglePostComments"
     @upload-cover="uploadCover"
     @save-community="saveCommunity"
+    @delete-community="removeCommunity"
     @save-settings="saveSettings"
     @save-schedule="saveSchedule"
     @change-publishing-permission="changePublishingPermission"

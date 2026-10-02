@@ -6,7 +6,7 @@ const {
   schedule,
   communities,
   books,
-  news,
+  miracles,
   sessionsPending,
   sessionsError,
   refreshSessions,
@@ -16,6 +16,9 @@ const {
   booksPending,
   booksError,
   refreshBooks,
+  miraclesPending,
+  miraclesError,
+  refreshMiracles,
 } = useLandingData()
 const editor = useLandingEditor()
 const clientMounted = ref(false)
@@ -228,11 +231,11 @@ onMounted(() => {
   void editor.bootstrap(true)
 })
 
-const stats = [
-  ['20 000+', 'Верующих вместе'],
-  ['1 000+', 'Молитвенных текстов'],
-  ['500+', 'Православных сообществ'],
-  ['150+', 'Подключённых храмов'],
+const platformFacts = [
+  ['Вместе', 'Соборная молитва'],
+  ['Бесплатно', 'Все основные возможности'],
+  ['Онлайн', 'Сообщества и эфиры'],
+  ['Всегда', 'Доступ к молитвослову'],
 ]
 </script>
 
@@ -274,7 +277,7 @@ const stats = [
         <div class="hero__inner">
           <p class="live-pill" data-editor-dynamic="live-count"><span />{{ liveParticipantsLabel }}</p>
           <div class="hero__copy">
-            <h1 id="hero-title">Молитва Воина</h1>
+            <h1 id="hero-title" data-editor-dynamic="brand">Молитва Воина</h1>
             <p class="hero__subtitle">Цифровое пространство для соборной молитвы</p>
             <p class="hero__description">Перенесите дух общей храмовой молитвы в современный цифровой мир. Присоединяйтесь к прямым трансляциям богослужений, молитесь вместе со священнослужителями и единоверцами в реальном времени.</p>
           </div>
@@ -298,6 +301,35 @@ const stats = [
           <h3>{{ sessionsError ? 'Не удалось загрузить трансляции' : 'Активных трансляций сейчас нет' }}</h3>
           <p>{{ sessionsError ? 'Проверьте соединение с сервером и повторите запрос.' : 'Как только начнётся соборная молитва, она появится здесь.' }}</p>
           <button v-if="sessionsError" type="button" @click="() => refreshSessions()">Повторить</button>
+        </div>
+      </section>
+
+      <SectionDivider label="Свидетельства веры" />
+
+      <section id="miracles" class="section section--compact">
+        <SectionHeader eyebrow="с Божией помощью" title="Последние подтверждённые чудеса" action="Все чудеса" href="/miracles" />
+        <LandingSectionSkeleton v-if="miraclesPending" variant="cards" :count="3" label="Загружаем свидетельства о чудесах…" />
+        <div v-else-if="miracles.length" class="card-grid card-grid--scroll">
+          <article v-for="miracle in miracles" :key="miracle.id" class="landing-miracle-card" data-editor-dynamic="miracle">
+            <header>
+              <span aria-hidden="true">✧</span>
+              <time :datetime="miracle.publishedAt">{{ miracle.publishedLabel }}</time>
+            </header>
+            <div class="landing-miracle-card__body">
+              <h3>{{ miracle.title }}</h3>
+              <p>{{ miracle.body }}</p>
+            </div>
+            <footer>
+              <strong>{{ miracle.author }}</strong>
+              <span>{{ miracle.authorLabel }}</span>
+            </footer>
+          </article>
+        </div>
+        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': miraclesError }">
+          <span class="landing-section-state__symbol" aria-hidden="true">✧</span>
+          <h3>{{ miraclesError ? 'Не удалось загрузить свидетельства' : 'Первое свидетельство ещё впереди' }}</h3>
+          <p>{{ miraclesError ? 'Проверьте соединение с сервером и повторите запрос.' : 'После подтверждения модератором истории о помощи Божией появятся здесь.' }}</p>
+          <button v-if="miraclesError" type="button" @click="() => refreshMiracles()">Повторить</button>
         </div>
       </section>
 
@@ -416,31 +448,10 @@ const stats = [
         </div>
       </section>
 
-      <section class="statistics" aria-label="Статистика платформы" data-editor-dynamic="statistics">
-        <div v-for="stat in stats" :key="stat[1]" class="stat-item"><strong>{{ stat[0] }}</strong><span>{{ stat[1] }}</span></div>
+      <section class="statistics" aria-label="Возможности платформы" data-editor-dynamic="statistics">
+        <div v-for="fact in platformFacts" :key="fact[1]" class="stat-item"><strong>{{ fact[0] }}</strong><span>{{ fact[1] }}</span></div>
       </section>
 
-      <SectionDivider label="Летопись Событий" />
-
-      <section class="section">
-        <SectionHeader eyebrow="вести православного мира" title="Новости и духовные беседы" action="Все новости" href="/news" />
-        <div v-if="news.length" class="card-grid card-grid--scroll">
-          <article v-for="(item, newsIndex) in news" :key="item.id" class="news-card" data-editor-dynamic="news">
-            <LandingMedia
-              :src="item.image"
-              :fallback="`/images/news-${(newsIndex % 3) + 1}.png`"
-              :alt="item.title"
-              :width="405"
-              :height="200"
-            />
-            <div><time>{{ item.date }}</time><h3>{{ item.title }}</h3><p>{{ item.description }}</p></div>
-          </article>
-        </div>
-        <div v-else class="landing-section-state">
-          <h3>Новости пока не опубликованы</h3>
-          <p>Опубликованные новости и духовные беседы появятся здесь автоматически.</p>
-        </div>
-      </section>
     </main>
 
     <SiteFooter />

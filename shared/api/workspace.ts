@@ -29,6 +29,64 @@ export interface SupportConversationDto {
   messages?: SupportMessageDto[]
 }
 
+export const createSupportConversation = async (
+  accessToken: string,
+  payload: { title: string, body: string },
+) => {
+  const response = await apiRequest<SupportConversationDto>('/v1/support/conversations', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const listMySupportConversations = async (accessToken: string) => {
+  const response = await apiRequest<SupportConversationDto[]>('/v1/support/conversations', {
+    query: { limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const getMySupportConversation = async (accessToken: string, conversationId: string) => {
+  const [conversation, messages] = await Promise.all([
+    apiRequest<SupportConversationDto>(`/v1/support/conversations/${conversationId}`, {
+      headers: authHeaders(accessToken),
+    }),
+    apiRequest<SupportMessageDto[]>(`/v1/support/conversations/${conversationId}/messages`, {
+      query: { limit: 100 },
+      headers: authHeaders(accessToken),
+    }),
+  ])
+  return { ...conversation.data, messages: [...messages.data].reverse() }
+}
+
+export const replyMySupportConversation = async (accessToken: string, conversationId: string, body: string) => {
+  const response = await apiRequest<SupportMessageDto>(`/v1/support/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { body },
+  })
+  return response.data
+}
+
+export const changeMySupportStatus = async (
+  accessToken: string,
+  conversationId: string,
+  reopen: boolean,
+) => {
+  const response = await apiRequest<SupportConversationDto>(
+    `/v1/support/conversations/${conversationId}/${reopen ? 'reopen' : 'close'}`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: reopen ? { reason: 'Пользователь переоткрыл обращение' } : {},
+    },
+  )
+  return response.data
+}
+
 export const listPrayerApprovals = async (accessToken: string) => {
   const response = await apiRequest<PrayerApprovalDto[]>('/api/v1/moderation/approvals', {
     query: { limit: 100 },

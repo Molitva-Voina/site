@@ -14,7 +14,7 @@ const posts = ref<CommunityPostDto[]>([])
 const communities = ref<CommunityDto[]>([])
 const sessions = ref<PrayerSessionDto[]>([])
 const nextCursor = ref<string | null>(null)
-const pending = ref(false)
+const pending = ref(true)
 const loadingMore = ref(false)
 const errorMessage = ref('')
 const postActionPendingId = ref('')
@@ -54,6 +54,7 @@ const loadHome = async () => {
     communities.value = []
     sessions.value = []
     errorMessage.value = ''
+    pending.value = false
     return
   }
   pending.value = true
@@ -277,7 +278,8 @@ onBeforeUnmount(() => {
       <aside class="home-rail">
         <section class="home-rail__section">
           <header><div><p>ваш круг</p><h3>Сообщества</h3></div><NuxtLink to="/communities">Все</NuxtLink></header>
-          <div v-if="communities.length" class="home-community-list">
+          <p v-if="pending" class="home-rail__empty">Загружаем сообщества…</p>
+          <div v-else-if="communities.length" class="home-community-list">
             <NuxtLink v-for="community in communities.slice(0, 5)" :key="community.id" :to="`/communities/${community.id}`">
               <span><img v-if="community.avatarUrl" :src="community.avatarUrl" alt=""><b v-else>{{ community.name.slice(0, 1).toUpperCase() }}</b></span>
               <div><strong>{{ community.name }}</strong><small>{{ community.memberCount }} участников</small></div>
@@ -288,13 +290,14 @@ onBeforeUnmount(() => {
 
         <section class="home-rail__section">
           <header><div><p>общая молитва</p><h3>{{ liveSessions.length ? 'Сейчас в эфире' : 'Ближайшие эфиры' }}</h3></div><NuxtLink to="/broadcasts">Все</NuxtLink></header>
-          <div class="home-session-list">
+          <p v-if="pending" class="home-rail__empty">Загружаем трансляции…</p>
+          <div v-else class="home-session-list">
             <NuxtLink v-for="session in (liveSessions.length ? liveSessions : upcomingSessions)" :key="session.id" :to="session.status === 'live' ? `/live/${session.id}` : `/sessions/${session.id}`">
               <span :class="{ live: session.status === 'live' }" aria-hidden="true">{{ session.status === 'live' ? '●' : '◷' }}</span>
               <div><strong>{{ session.name }}</strong><small>{{ sessionDate(session) }}</small></div>
             </NuxtLink>
           </div>
-          <p v-if="!liveSessions.length && !upcomingSessions.length" class="home-rail__empty">Предстоящих трансляций пока нет.</p>
+          <p v-if="!pending && !liveSessions.length && !upcomingSessions.length" class="home-rail__empty">Предстоящих трансляций пока нет.</p>
         </section>
       </aside>
     </div>

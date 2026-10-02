@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { CommunityDto, LegalDocumentDto, LibraryBookDto, PrayerSessionDto } from './types'
+import type { CommunityDto, LegalDocumentDto, LibraryBookDto, MiracleDto, PrayerSessionDto } from './types'
 
 export const getLandingCommunities = async () => {
   const response = await apiRequest<CommunityDto[]>('/v1/groups', {
@@ -26,6 +26,13 @@ export const getLandingSessions = async () => {
 export const getLandingBooks = async () => {
   const response = await apiRequest<LibraryBookDto[]>('/api/v1/library/books', {
     query: { limit: 4, sort: 'publishedAt', order: 'desc' },
+  })
+  return response.data
+}
+
+export const getLandingMiracles = async () => {
+  const response = await apiRequest<MiracleDto[]>('/v1/miracles', {
+    query: { limit: 12 },
   })
   return response.data
 }

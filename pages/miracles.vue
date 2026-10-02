@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MiracleDto } from '~/shared/api/types'
-import { createMiracle, getMiracles, getMyMiracles } from '~/shared/api/community'
+import { createMiracle, deleteMiracle, getMiracles, getMyMiracles } from '~/shared/api/community'
 
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const { hasApprovedReligiousAccount } = useProductAccess()
@@ -8,9 +8,13 @@ const miracles = ref<MiracleDto[]>([])
 const mine = ref<MiracleDto[]>([])
 const loading = ref(true)
 const sending = ref(false)
+const deletingId = ref('')
+const miracleToDelete = ref<MiracleDto | null>(null)
+const deleteDialog = ref<HTMLDialogElement | null>(null)
 const errorMessage = ref('')
 const notice = ref('')
 const form = reactive({ title: '', body: '' })
+const mineIds = computed(() => new Set(mine.value.map(item => item.id)))
 
 const statusLabel = (status: MiracleDto['status']) => ({
   PENDING: 'На подтверждении',
@@ -58,6 +62,32 @@ const submit = async () => {
   finally { sending.value = false }
 }
 
+const openDeleteConfirm = (miracle: MiracleDto) => {
+  if (!mineIds.value.has(miracle.id)) return
+  miracleToDelete.value = miracle
+  nextTick(() => deleteDialog.value?.showModal())
+}
+
+const closeDeleteConfirm = () => {
+  if (!deletingId.value) deleteDialog.value?.close()
+}
+
+const confirmDelete = async () => {
+  if (!accessToken.value || !miracleToDelete.value || deletingId.value) return
+  const id = miracleToDelete.value.id
+  deletingId.value = id
+  errorMessage.value = ''
+  try {
+    await deleteMiracle(accessToken.value, id)
+    mine.value = mine.value.filter(item => item.id !== id)
+    miracles.value = miracles.value.filter(item => item.id !== id)
+    notice.value = 'Свидетельство удалено.'
+    deleteDialog.value?.close()
+  }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Не удалось удалить свидетельство' }
+  finally { deletingId.value = '' }
+}
+
 watch(accessToken, load, { immediate: true })
 useSeoMeta({
   title: 'Чудеса — Молитва Воина',
@@ -90,6 +120,7 @@ useSeoMeta({
         <header><div><p>ваши публикации</p><h3 id="my-miracles-title">Ожидают решения</h3></div></header>
         <article v-for="item in mine.filter(miracle => miracle.status !== 'PUBLISHED')" :key="item.id">
           <div><span>{{ statusLabel(item.status) }}</span><strong>{{ item.title }}</strong><small v-if="item.moderationReason">Причина: {{ item.moderationReason }}</small></div>
+          <AppButton variant="danger" :disabled="Boolean(deletingId)" @click="openDeleteConfirm(item)">Удалить</AppButton>
         </article>
       </section>
 
@@ -98,10 +129,21 @@ useSeoMeta({
         <article v-for="miracle in miracles" :key="miracle.id">
           <header><span aria-hidden="true">✧</span><time :datetime="miracle.publishedAt || miracle.createdAt">{{ formatDate(miracle.publishedAt || miracle.createdAt) }}</time></header>
           <h3>{{ miracle.title }}</h3><p>{{ miracle.body }}</p>
-          <footer><strong>{{ miracle.author.displayName }}</strong><span v-if="miracle.trustedAuthor">{{ miracle.authorAccountKind === 'CHURCH' ? 'Подтверждённый храм' : 'Священнослужитель' }}</span><span v-else>Подтверждено модератором</span></footer>
+          <footer><div><strong>{{ miracle.author.displayName }}</strong><span v-if="miracle.trustedAuthor">{{ miracle.authorAccountKind === 'CHURCH' ? 'Подтверждённый храм' : 'Священнослужитель' }}</span><span v-else>Подтверждено модератором</span></div><AppButton v-if="mineIds.has(miracle.id)" variant="danger" :disabled="Boolean(deletingId)" @click="openDeleteConfirm(miracle)">Удалить</AppButton></footer>
         </article>
       </section>
       <div v-else class="product-empty-state"><span aria-hidden="true">✧</span><h2>Первое свидетельство ещё впереди</h2><p>Здесь появятся подтверждённые истории о помощи Божией.</p></div>
+
+      <dialog ref="deleteDialog" class="confirm-dialog" aria-labelledby="delete-miracle-title" @close="miracleToDelete = null">
+        <form @submit.prevent="confirmDelete">
+          <h2 id="delete-miracle-title">Удалить свидетельство?</h2>
+          <p>«{{ miracleToDelete?.title }}» будет безвозвратно удалено из вашего списка и публичной страницы.</p>
+          <div>
+            <AppButton type="button" variant="secondary" :disabled="Boolean(deletingId)" @click="closeDeleteConfirm">Отмена</AppButton>
+            <AppButton type="submit" variant="danger" :disabled="Boolean(deletingId)">{{ deletingId ? 'Удаляем…' : 'Удалить' }}</AppButton>
+          </div>
+        </form>
+      </dialog>
     </section>
   </AppShell>
 </template>
@@ -123,7 +165,7 @@ useSeoMeta({
 .miracle-invite p { margin: 0; color: var(--accent); font-size: .7rem; font-weight: 800; text-transform: uppercase; }
 .miracle-invite h3 { margin: .25rem 0; }
 .miracle-invite span { color: var(--text-secondary); }
-.miracle-own article { padding: .9rem 0; border-top: 1px solid var(--border-default); }
+.miracle-own article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--border-default); }
 .miracle-own article > div { display: grid; gap: .3rem; }
 .miracle-own article span { color: var(--accent); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
 .miracle-own article small { color: var(--text-secondary); }
@@ -131,6 +173,7 @@ useSeoMeta({
 .miracle-grid article { display: grid; gap: 1rem; min-width: 0; padding: 1.4rem; border: 1px solid var(--border-default); border-radius: 1.35rem; background: var(--bg-surface); }
 .miracle-grid article > header, .miracle-grid article > footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .miracle-grid article > header span { color: var(--accent); font-size: 1.8rem; }
+.miracle-grid article > footer > div { display: grid; gap: .25rem; }
 .miracle-grid time, .miracle-grid footer span { color: var(--text-secondary); font-size: .78rem; }
 .miracle-grid h3 { margin: 0; overflow-wrap: anywhere; font-size: 1.5rem; }
 .miracle-grid p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }

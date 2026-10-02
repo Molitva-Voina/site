@@ -253,6 +253,15 @@ export const createMiracle = async (accessToken: string, payload: { title: strin
   return response.data
 }
 
+export const deleteMiracle = async (accessToken: string, miracleId: string) => {
+  const response = await apiRequest<{ id: string, status: 'DELETED' }>(`/v1/miracles/${miracleId}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+    body: { reason: 'Удалено автором через интерфейс' },
+  })
+  return response.data
+}
+
 export const getMiracleModerationQueue = async (accessToken: string) => {
   const response = await apiRequest<MiracleDto[]>('/v1/admin/miracles/moderation', {
     query: { limit: 100 },
@@ -325,6 +334,15 @@ export const updateCommunitySettings = async (
     method: 'PATCH',
     headers: authHeaders(accessToken),
     body: payload,
+  })
+  return response.data
+}
+
+export const deleteCommunity = async (accessToken: string, id: string) => {
+  const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+    body: { reason: 'Удалено владельцем через интерфейс' },
   })
   return response.data
 }

@@ -31,7 +31,7 @@ const columns = [
       <div class="site-footer__intro">
         <a class="brand brand--footer" href="#top">
           <span class="brand__mark brand__mark--small"><img src="/icons/logo-cross.svg" alt="" width="16" height="21"></span>
-          <strong>Молитва Воина</strong>
+          <strong data-editor-dynamic="brand">Молитва Воина</strong>
         </a>
         <p>Священное цифровое соборное пространство, приближающее вековой духовный опыт Церкви к человеку в любой точке мира.</p>
       </div>
