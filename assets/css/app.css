@@ -272,10 +272,21 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .prayerbook-content__header div > span { display: block; margin-top: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .prayerbook-content__header .product-search { width: min(280px, 100%); flex: none; }
 .prayerbook-list { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; }
-.prayerbook-prayer { padding: clamp(20px, 3.5vw, 36px); border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-raised); }
-.prayerbook-prayer h3 { margin-top: 5px; font-size: clamp(28px, 3vw, 38px); }
-.prayerbook-prayer__text { margin-top: 22px; color: var(--text-primary); font-family: 'EB Garamond', Georgia, serif; font-size: clamp(19px, 2vw, 23px); line-height: 1.72; white-space: pre-line; }
+.prayerbook-prayer { overflow: hidden; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-raised); transition: border-color .2s ease, box-shadow .2s ease; }
+.prayerbook-prayer--expanded { border-color: var(--border-accent); box-shadow: 0 14px 34px rgba(0,0,0,.15); }
+.prayerbook-prayer__header { min-height: 88px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 20px; }
+.prayerbook-prayer__header > div { min-width: 0; }
+.prayerbook-prayer h3 { margin-top: 5px; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.14; }
+.prayerbook-prayer__toggle { min-width: 112px; min-height: 46px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px 0 16px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--action-secondary); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color .18s ease, background .18s ease, color .18s ease; }
+.prayerbook-prayer__toggle strong { width: 22px; color: var(--accent); font-size: 19px; line-height: 1; }
+.prayerbook-prayer__toggle:hover { border-color: var(--accent); color: var(--accent-soft); }
+.prayerbook-prayer__toggle:focus-visible { outline: 3px solid rgba(197,165,90,.18); outline-offset: 2px; }
+.prayerbook-prayer__body { padding: 0 26px 26px; }
+.prayerbook-prayer__text { padding-top: 18px; border-top: 1px solid var(--border-default); color: var(--text-primary); font-family: 'EB Garamond', Georgia, serif; font-size: clamp(19px, 2vw, 23px); line-height: 1.72; white-space: pre-line; }
 .prayerbook-prayer footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-default); }
+.prayer-expand-enter-active, .prayer-expand-leave-active { overflow: hidden; transition: max-height .34s cubic-bezier(.22,.75,.22,1), opacity .22s ease, transform .34s cubic-bezier(.22,.75,.22,1); }
+.prayer-expand-enter-from, .prayer-expand-leave-to { max-height: 0; opacity: 0; transform: translateY(-8px); }
+.prayer-expand-enter-to, .prayer-expand-leave-from { max-height: 12000px; opacity: 1; transform: translateY(0); }
 .prayer-rich-text { overflow-wrap: anywhere; white-space: normal; }
 .prayer-rich-text > :first-child { margin-top: 0; }
 .prayer-rich-text > :last-child { margin-bottom: 0; }
@@ -958,7 +969,23 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .prayerbook-content { padding: 17px; }
   .prayerbook-content__header { align-items: stretch; flex-direction: column; }
   .prayerbook-content__header .product-search { width: 100%; }
-  .prayerbook-prayer { padding: 20px; }
+  html.prayer-reader-open, html.prayer-reader-open body { overflow: hidden; }
+  .prayerbook-prayer { padding: 0; }
+  .prayerbook-prayer__header { min-height: 80px; gap: 12px; padding: 15px 16px; }
+  .prayerbook-prayer h3 { font-size: 22px; }
+  .prayerbook-prayer__toggle { min-width: 48px; width: 48px; height: 48px; padding: 0; border-radius: 12px; }
+  .prayerbook-prayer__toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .prayerbook-prayer__toggle strong { width: auto; font-size: 23px; }
+  .prayerbook-prayer__body { padding: 0 18px 22px; }
+  .prayerbook-prayer--expanded { position: fixed; z-index: 1200; inset: 0; width: 100vw; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; border: 0; border-radius: 0; background: var(--bg-surface); box-shadow: none; }
+  .prayerbook-prayer--expanded .prayerbook-prayer__header { min-height: 72px; flex: none; padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--border-default); background: color-mix(in srgb, var(--bg-raised) 94%, transparent); backdrop-filter: blur(14px); }
+  .prayerbook-prayer--expanded .prayerbook-prayer__header p { display: none; }
+  .prayerbook-prayer--expanded .prayerbook-prayer__header h3 { margin: 0; font-size: clamp(22px, 6vw, 28px); }
+  .prayerbook-prayer--expanded .prayerbook-prayer__body { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 max(20px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .prayerbook-prayer--expanded .prayerbook-prayer__text { padding-top: 22px; border-top: 0; font-size: clamp(20px, 5.4vw, 24px); line-height: 1.68; }
+  .prayerbook-prayer--expanded .prayerbook-prayer__toggle { border-color: var(--border-accent); background: rgba(197,165,90,.12); }
+  .prayerbook-prayer--expanded .prayerbook-prayer__toggle strong { font-size: 30px; font-weight: 400; }
+  .prayerbook-prayer--expanded .prayer-expand-enter-active, .prayerbook-prayer--expanded .prayer-expand-leave-active { transition: none; }
   .prayerbook-prayer footer .app-button { width: 100%; justify-content: center; }
   .prayer-content-mode__options { grid-template-columns: 1fr; }
   dialog.schedule-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }

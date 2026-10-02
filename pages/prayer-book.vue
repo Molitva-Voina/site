@@ -14,6 +14,7 @@ const categoriesPending = ref(true)
 const prayersPending = ref(false)
 const errorMessage = ref('')
 const expandedIds = ref(new Set<string>())
+const openPrayerId = ref<string | null>(null)
 let prayerRequest = 0
 
 const byParent = computed(() => {
@@ -76,9 +77,24 @@ const toggleCategory = (categoryId: string) => {
   expandedIds.value = next
 }
 
+const closePrayer = () => {
+  openPrayerId.value = null
+}
+
+const togglePrayer = (prayerId: string) => {
+  openPrayerId.value = openPrayerId.value === prayerId ? null : prayerId
+}
+
+const handleWindowKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && openPrayerId.value) closePrayer()
+}
+
 const loadPrayers = async (category: PrayerCategoryDto) => {
   const request = ++prayerRequest
-  if (selectedCategoryId.value !== category.id) search.value = ''
+  if (selectedCategoryId.value !== category.id) {
+    search.value = ''
+    closePrayer()
+  }
   selectedCategoryId.value = category.id
   prayersPending.value = true
   errorMessage.value = ''
@@ -130,7 +146,20 @@ const loadManagedCommunities = async () => {
 }
 
 watch([accessToken, hasApprovedReligiousAccount], loadManagedCommunities, { immediate: true })
-onMounted(loadCatalog)
+watch(visiblePrayers, (items) => {
+  if (openPrayerId.value && !items.some(prayer => prayer.id === openPrayerId.value)) closePrayer()
+})
+watch(openPrayerId, (prayerId) => {
+  if (import.meta.client) document.documentElement.classList.toggle('prayer-reader-open', Boolean(prayerId))
+})
+onMounted(() => {
+  window.addEventListener('keydown', handleWindowKeydown)
+  void loadCatalog()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleWindowKeydown)
+  document.documentElement.classList.remove('prayer-reader-open')
+})
 
 useSeoMeta({
   title: 'Молитвослов — Молитва Воина',
@@ -186,15 +215,42 @@ useSeoMeta({
             <span aria-hidden="true">☦</span><strong>{{ search ? 'Ничего не найдено' : 'В этом разделе пока нет молитв' }}</strong>
           </div>
           <div v-else class="prayerbook-list">
-            <article v-for="prayer in visiblePrayers" :key="prayer.id" class="prayerbook-prayer">
-              <header><div><p>молитва</p><h3>{{ prayer.name }}</h3></div></header>
-              <div v-if="prayer.bodyHtml" class="prayerbook-prayer__text prayer-rich-text" v-html="prayer.bodyHtml" />
-              <div v-else class="prayerbook-prayer__text">{{ prayer.body }}</div>
-              <footer v-if="selectedCategory">
-                <AppButton :to="prayerBroadcastsLink(prayer, 'live')">Активные эфиры</AppButton>
-                <AppButton :to="prayerBroadcastsLink(prayer, 'scheduled')" variant="secondary">Запланированные эфиры</AppButton>
-                <AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Создать молитву</AppButton>
-              </footer>
+            <article
+              v-for="prayer in visiblePrayers"
+              :key="prayer.id"
+              class="prayerbook-prayer"
+              :class="{ 'prayerbook-prayer--expanded': openPrayerId === prayer.id }"
+            >
+              <header class="prayerbook-prayer__header">
+                <div><p>молитва</p><h3>{{ prayer.name }}</h3></div>
+                <button
+                  type="button"
+                  class="prayerbook-prayer__toggle"
+                  :aria-expanded="openPrayerId === prayer.id"
+                  :aria-controls="`prayer-panel-${prayer.id}`"
+                  @click="togglePrayer(prayer.id)"
+                >
+                  <span>{{ openPrayerId === prayer.id ? 'Закрыть' : 'Читать' }}</span>
+                  <strong aria-hidden="true">{{ openPrayerId === prayer.id ? '×' : '↓' }}</strong>
+                </button>
+              </header>
+              <Transition name="prayer-expand">
+                <section
+                  v-if="openPrayerId === prayer.id"
+                  :id="`prayer-panel-${prayer.id}`"
+                  class="prayerbook-prayer__body"
+                  role="region"
+                  :aria-label="`Текст молитвы «${prayer.name}»`"
+                >
+                  <div v-if="prayer.bodyHtml" class="prayerbook-prayer__text prayer-rich-text" v-html="prayer.bodyHtml" />
+                  <div v-else class="prayerbook-prayer__text">{{ prayer.body }}</div>
+                  <footer v-if="selectedCategory">
+                    <AppButton :to="prayerBroadcastsLink(prayer, 'live')">Активные эфиры</AppButton>
+                    <AppButton :to="prayerBroadcastsLink(prayer, 'scheduled')" variant="secondary">Запланированные эфиры</AppButton>
+                    <AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Создать молитву</AppButton>
+                  </footer>
+                </section>
+              </Transition>
             </article>
           </div>
         </section>
