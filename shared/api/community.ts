@@ -231,9 +231,14 @@ export const closePrayerRequest = async (accessToken: string, groupId: string, r
   return response.data
 }
 
-export const getMiracles = async () => {
-  const response = await apiRequest<MiracleDto[]>('/v1/miracles', { query: { limit: 100 } })
-  return response.data
+export const getMiracles = async (query: { limit?: number, cursor?: string } = {}) => {
+  const response = await apiRequest<MiracleDto[]>('/v1/miracles', {
+    query: { limit: 20, ...query },
+  })
+  return {
+    items: response.data,
+    nextCursor: response.meta?.nextCursor || null,
+  }
 }
 
 export const getMyMiracles = async (accessToken: string) => {
