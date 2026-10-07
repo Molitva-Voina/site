@@ -1,5 +1,8 @@
 <script setup lang="ts">
-const { user, authenticated, bootstrapped, bootstrapError, bootstrap, pending, updateProfile, logout } = useAuth()
+import { getMyCommunities } from '~/shared/api/community'
+import type { CommunityDto } from '~/shared/api/types'
+
+const { user, accessToken, authenticated, bootstrapped, bootstrapError, bootstrap, pending, updateProfile, logout } = useAuth()
 const { accountKindLabel, canCreateCommunities, canAccessModeration } = useProductAccess()
 
 const form = reactive({
@@ -14,6 +17,30 @@ const form = reactive({
 const saved = ref(false)
 const errorMessage = ref('')
 const logoutPending = ref(false)
+const churchCommunity = ref<CommunityDto | null>(null)
+const churchCommunityPending = ref(false)
+const churchCommunityError = ref('')
+
+const loadChurchCommunity = async () => {
+  churchCommunity.value = null
+  churchCommunityError.value = ''
+  if (!accessToken.value || user.value?.accountKind !== 'CHURCH') return
+  churchCommunityPending.value = true
+  try {
+    const communities = await getMyCommunities(accessToken.value)
+    churchCommunity.value = communities.find(community => community.isChurchCommunity) ?? null
+  }
+  catch (error) {
+    churchCommunityError.value = error instanceof Error
+      ? error.message
+      : 'Не удалось загрузить сообщество храма'
+  }
+  finally {
+    churchCommunityPending.value = false
+  }
+}
+
+watch([accessToken, () => user.value?.accountKind], loadChurchCommunity, { immediate: true })
 
 watch(user, (value) => {
   if (!value) return
@@ -103,6 +130,19 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
           <div><dt>Доступ</dt><dd>{{ canCreateCommunities ? 'Создание сообществ и эфиров' : 'Участие и просмотр' }}</dd></div>
         </dl>
         <div class="profile-card__actions">
+          <AppButton
+            v-if="user.accountKind === 'CHURCH' && churchCommunity"
+            :to="`/communities/${churchCommunity.id}`"
+          >Перейти к сообществу храма</AppButton>
+          <AppButton
+            v-else-if="user.accountKind === 'CHURCH' && canCreateCommunities && !churchCommunityPending"
+            to="/communities?create=church"
+          >Создать сообщество храма</AppButton>
+          <AppButton
+            v-else-if="user.accountKind === 'CHURCH' && churchCommunityPending"
+            :disabled="true"
+          >Ищем сообщество…</AppButton>
+          <p v-if="churchCommunityError" class="product-message product-message--error" role="alert">{{ churchCommunityError }}</p>
           <AppButton v-if="canAccessModeration" to="/landing" variant="secondary">Перейти на лендинг</AppButton>
           <button class="profile-logout" type="button" :disabled="logoutPending" @click="signOut">{{ logoutPending ? 'Выходим…' : 'Выйти из аккаунта' }}</button>
         </div>

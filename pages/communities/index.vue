@@ -3,8 +3,9 @@ import { createCommunity, getCommunities, getMyCommunities } from '~/shared/api/
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
-const { accessToken, authenticated, user } = useAuth()
+const { accessToken, authenticated, bootstrapped, user } = useAuth()
 const { canCreateCommunities } = useProductAccess()
+const route = useRoute()
 const search = ref('')
 const scope = ref<'all' | 'mine'>('all')
 const myCommunities = ref<CommunityDto[]>([])
@@ -17,7 +18,9 @@ const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
 const createForm = reactive({ name: '', description: '', allowComments: true, timezone: 'Europe/Moscow' })
-const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH')
+const churchCommunity = computed(() => myCommunities.value.find(community => community.isChurchCommunity) ?? null)
+const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH' && !churchCommunity.value)
+const churchCreateLinkHandled = ref(false)
 const timezoneOptions = [
   ['Europe/Kaliningrad', 'Калининград — UTC+2'],
   ['Europe/Moscow', 'Москва — UTC+3'],
@@ -66,9 +69,35 @@ const visibleCommunities = computed(() => {
 
 const openCreate = () => {
   createError.value = ''
+  if (creatingChurchCommunity.value && !createForm.name.trim()) {
+    createForm.name = String(user.value?.profile.churchName || user.value?.profile.displayName || '').slice(0, 100)
+    createForm.description = user.value?.profile.churchAddress
+      ? `Адрес храма: ${user.value.profile.churchAddress}`
+      : ''
+  }
   createDialog.value?.showModal()
 }
 const closeCreate = () => createDialog.value?.close()
+
+watch(
+  [() => route.query.create, myPending, bootstrapped, churchCommunity],
+  async ([requestedCreate, pending, ready, primary]) => {
+    if (churchCreateLinkHandled.value || requestedCreate !== 'church' || pending || !ready) return
+    churchCreateLinkHandled.value = true
+    if (primary) {
+      await navigateTo(`/communities/${primary.id}`)
+      return
+    }
+    if (user.value?.accountKind === 'CHURCH' && canCreateCommunities.value) {
+      await nextTick()
+      openCreate()
+    }
+    const query = { ...route.query }
+    delete query.create
+    void navigateTo({ query }, { replace: true })
+  },
+  { immediate: true },
+)
 
 const clearCreateCover = () => {
   if (createCoverPreview.value) URL.revokeObjectURL(createCoverPreview.value)
@@ -109,7 +138,7 @@ const submitCreate = async () => {
         coverWarning = error instanceof Error ? error.message : 'обложку загрузить не удалось'
       }
     }
-    myCommunities.value = [created, ...myCommunities.value]
+    myCommunities.value = [created, ...myCommunities.value.filter(community => community.id !== created.id)]
     scope.value = 'mine'
     createForm.name = ''
     createForm.description = ''

@@ -6,7 +6,7 @@ import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/sha
 import type { PrayerCategoryDto } from '~/shared/api/types'
 import { uploadPrayerCover } from '~/shared/api/media'
 
-const { accessToken, authenticated, bootstrapped } = useAuth()
+const { accessToken, authenticated, bootstrapped, user } = useAuth()
 const route = useRoute()
 const router = useRouter()
 const catalogPrayerFilterId = computed(() => route.query.create === '1'
@@ -194,10 +194,15 @@ const loadOwnedCommunities = async () => {
       getMyCommunities(accessToken.value),
       getMyPrayerSessions(accessToken.value),
     ])
-    ownedCommunities.value = memberships.filter(item => item.membership?.status === 'ACTIVE'
+    const eligible = memberships.filter(item => item.membership?.status === 'ACTIVE'
       && (item.membership.role === 'OWNER' || item.membership.canCreatePrayer === true))
+    ownedCommunities.value = user.value?.accountKind === 'CHURCH'
+      ? [...eligible].sort((left, right) => Number(right.isChurchCommunity) - Number(left.isChurchCommunity))
+      : eligible
     managedSessions.value = mine
-    if (!createForm.communityId && ownedCommunities.value[0]) createForm.communityId = ownedCommunities.value[0].id
+    if (!ownedCommunities.value.some(item => item.id === createForm.communityId) && ownedCommunities.value[0]) {
+      createForm.communityId = ownedCommunities.value[0].id
+    }
   }
   catch (error) {
     ownedCommunities.value = []
@@ -209,7 +214,7 @@ const loadOwnedCommunities = async () => {
   }
 }
 
-watch(accessToken, loadOwnedCommunities, { immediate: true })
+watch([accessToken, () => user.value?.accountKind], loadOwnedCommunities, { immediate: true })
 
 watch([ownedCommunities, ownersPending, bootstrapped], async () => {
   if (deepLinkHandled.value || !bootstrapped.value || ownersPending.value || route.query.create !== '1') return
