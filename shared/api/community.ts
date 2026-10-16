@@ -275,6 +275,18 @@ export const getMiracleModerationQueue = async (accessToken: string) => {
   return response.data
 }
 
+export const importMiracles = async (
+  accessToken: string,
+  payload: { sourceFilename?: string, items: Array<{ title: string, body: string }> },
+) => {
+  const response = await apiRequest<{ imported: number, skipped: number }>('/v1/admin/miracles/import', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
 export const reviewMiracle = async (
   accessToken: string,
   miracleId: string,
