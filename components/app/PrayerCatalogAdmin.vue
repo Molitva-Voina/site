@@ -368,7 +368,19 @@ const saveCategory = async () => {
 }
 
 const removeCategory = async (category: AdminPrayerCategoryDto) => {
-  if (!accessToken.value || !confirm(`Удалить черновик категории «${category.name}»?`)) return
+  if (!accessToken.value) return
+  const prayerCount = category._count?.prayerTexts || 0
+  const childCount = category._count?.children || 0
+  if (prayerCount || childCount) {
+    const contents = [
+      prayerCount ? `молитв: ${prayerCount}` : '',
+      childCount ? `дочерних групп: ${childCount}` : '',
+    ].filter(Boolean).join(', ')
+    showMessage(`Сначала переместите или удалите содержимое группы «${category.name}» (${contents}).`, true)
+    return
+  }
+  const kind = category.parentId ? 'подгруппу' : 'категорию'
+  if (!confirm(`Окончательно удалить ${kind} «${category.name}»? Это действие нельзя отменить.`)) return
   actionPendingId.value = category.id
   try {
     await deleteAdminPrayerCategory(accessToken.value, category.id)
@@ -878,7 +890,7 @@ const reject = async (
               <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</AppButton>
               <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</AppButton>
               <AppButton v-if="selectedCategory.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</AppButton>
-              <button v-if="selectedCategory.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию' : 'Удалить основную категорию' }}</button>
+              <button v-if="['DRAFT', 'ARCHIVED'].includes(selectedCategory.status)" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию навсегда' : 'Удалить категорию навсегда' }}</button>
             </div>
           </details>
 
