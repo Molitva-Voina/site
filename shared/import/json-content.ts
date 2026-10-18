@@ -58,91 +58,6 @@ const bodyHtml = (value: string) => value.split(/\n{2,}/)
   .map(paragraph => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`)
   .join('')
 
-const withoutAccents = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-
-const akathistSectionTitle = (paragraph: string) => {
-  const title = paragraph.replace(/\s+/g, ' ').trim()
-  const normalized = withoutAccents(title).replace(/[.:;]+$/g, '').trim()
-  if (/^(Кондак|Икос)\s+\d+$/iu.test(normalized)) return title.replace(/[.:;]+$/g, '').trim()
-  if (/^Предначинательные молитвы$/iu.test(normalized)) return title
-  if (/^(Тропарь|Величание)(?:\s*,?\s*глас\s+\d+)?$/iu.test(normalized)) return title
-  if (/^Молитв[аы](?:\s+(?:\d+(?:-я)?|первая|вторая|третья|иная|заключительная))?$/iu.test(normalized)) return title
-  return null
-}
-
-const uniquePrayerNames = (items: PrayerJsonItem[]) => {
-  const counts = new Map<string, number>()
-  return items.map((item) => {
-    const key = withoutAccents(item.name).toLocaleLowerCase('ru')
-    const count = (counts.get(key) || 0) + 1
-    counts.set(key, count)
-    if (count === 1) return item
-    const suffix = ` (повторение${count > 2 ? ` ${count - 1}` : ''})`
-    return { ...item, name: `${item.name.slice(0, 200 - suffix.length).trimEnd()}${suffix}` }
-  })
-}
-
-const splitAkathist = (item: PrayerJsonItem) => {
-  if (!/^акафист(?:\s|$)/iu.test(withoutAccents(item.name))) return null
-  const paragraphs = item.body.split(/\n{2,}/).map(paragraph => paragraph.trim()).filter(Boolean)
-  const result: PrayerJsonItem[] = []
-  let currentName = ''
-  let currentParagraphs: string[] = []
-  const flush = () => {
-    const body = currentParagraphs.join('\n\n').trim()
-    if (!currentName || !body) return
-    result.push({
-      name: currentName.slice(0, 200),
-      body,
-      bodyHtml: bodyHtml(body),
-      sortOrder: (result.length + 1) * 10,
-    })
-  }
-  for (const paragraph of paragraphs) {
-    const title = akathistSectionTitle(paragraph)
-    if (title) {
-      flush()
-      currentName = title
-      currentParagraphs = []
-      continue
-    }
-    if (!currentName) currentName = 'Вступление'
-    currentParagraphs.push(paragraph)
-  }
-  flush()
-  return result.length >= 8 ? uniquePrayerNames(result) : null
-}
-
-const nestedAkathistSlug = (parentSlug: string, prayerIndex: number) => {
-  const suffix = `-akafist-${prayerIndex + 1}`
-  return `${parentSlug.slice(0, Math.max(1, 160 - suffix.length))}${suffix}`
-}
-
-const expandAkathists = (category: PrayerJsonCategory): PrayerJsonCategory => {
-  const originalChildren = category.categories.map(expandAkathists)
-  const split = category.prayers.map((prayer, index) => ({ prayer, index, items: splitAkathist(prayer) }))
-  const onlyPrayer = split.length === 1 && split[0]?.items && originalChildren.length === 0
-  if (onlyPrayer) return { ...category, prayers: split[0]!.items!, categories: originalChildren }
-
-  const generatedChildren: PrayerJsonCategory[] = []
-  const prayers: PrayerJsonItem[] = []
-  for (const entry of split) {
-    if (!entry.items) {
-      prayers.push(entry.prayer)
-      continue
-    }
-    generatedChildren.push({
-      name: entry.prayer.name,
-      slug: nestedAkathistSlug(category.slug, entry.index),
-      description: `Части акафиста из группы «${category.name}».`,
-      sortOrder: entry.prayer.sortOrder,
-      prayers: entry.items,
-      categories: [],
-    })
-  }
-  return { ...category, prayers: uniquePrayerNames(prayers), categories: [...originalChildren, ...generatedChildren] }
-}
-
 const parsePrayer = (value: unknown, path: string, index: number): PrayerJsonItem => {
   const item = object(value, path)
   const body = string(item.body, `${path}.body`, 200000)
@@ -188,26 +103,9 @@ export const parsePrayerCatalogJson = (source: string): PrayerCatalogJson => {
   const result: PrayerCatalogJson = {
     kind: 'prayer-catalog',
     schemaVersion: 1,
-    categories: categories.map((item, index) => parseCategory(item, `categories[${index}]`, index, 1)).map(expandAkathists),
+    categories: categories.map((item, index) => parseCategory(item, `categories[${index}]`, index, 1)),
     prayers: prayers.map((item, index) => parsePrayer(item, `prayers[${index}]`, index)),
   }
-  const remainingRootPrayers: PrayerJsonItem[] = []
-  for (const [index, prayer] of result.prayers.entries()) {
-    const items = splitAkathist(prayer)
-    if (!items) {
-      remainingRootPrayers.push(prayer)
-      continue
-    }
-    result.categories.push({
-      name: prayer.name,
-      slug: `imported-akafist-${index + 1}`,
-      description: 'Акафист автоматически разделён на части при импорте.',
-      sortOrder: prayer.sortOrder,
-      prayers: items,
-      categories: [],
-    })
-  }
-  result.prayers = uniquePrayerNames(remainingRootPrayers)
   const categoryCount = (items: PrayerJsonCategory[]): number => items.reduce((sum, item) => sum + 1 + categoryCount(item.categories), 0)
   const prayerCount = (items: PrayerJsonCategory[]): number => items.reduce((sum, item) => sum + item.prayers.length + prayerCount(item.categories), 0)
   if (!categoryCount(result.categories) && !result.prayers.length) throw new Error('JSON не содержит категорий или молитв.')

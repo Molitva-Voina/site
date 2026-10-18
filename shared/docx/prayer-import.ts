@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import type { PrayerCatalogJson, PrayerJsonCategory } from '~/shared/import/json-content'
+import type { PrayerCatalogJson, PrayerJsonCategory, PrayerJsonItem } from '~/shared/import/json-content'
 
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -67,6 +67,31 @@ export interface DocxPrayerImportResult {
 export interface ParsePrayerDocxOptions {
   titleLevel?: number
   firstSortOrder?: number
+}
+
+export type DocxPrayerCatalogMode = 'prayerbook' | 'akathist'
+
+export interface ParsePrayerCatalogDocxOptions {
+  mode: DocxPrayerCatalogMode
+  groupLevel?: number | null
+  prayerLevel?: number
+  fallbackTitle?: string
+}
+
+export interface DocxPrayerCatalogResult {
+  catalog: PrayerCatalogJson
+  mode: DocxPrayerCatalogMode
+  groupLevel: number | null
+  prayerLevel: number | null
+  availableHeadingLevels: number[]
+  warnings: string[]
+  stats: {
+    paragraphs: number
+    skippedBeforeFirstPrayer: number
+    hyperlinks: number
+    unsupportedImages: number
+    fallbackFonts: string[]
+  }
 }
 
 export interface DocxMiracleImportItem {
@@ -617,96 +642,143 @@ const catalogSlug = (value: string) => value.toLocaleLowerCase('ru')
   .split('').map(character => catalogTransliteration[character] ?? character).join('')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 150)
 
-const catalogSubgroups = new Set([
-  'Псалмы, читаемые в смертельной опасности и перед боем',
-  'Во время бедствия и при нападении врагов',
-  'Молитвы о даровании мужества',
-  'Молитвы о даровании победы на море',
-  'Молитвы о сохранении жизни на поле брани',
-  'Молитвы о раненых',
-  'Молитвы об избавлении от плена',
-  'Молитвы о воинах, без вести пропавших',
-  'Молитвы об успехе в ратном деле',
-  'Молитвы о мире',
-])
+const truncatedName = (value: string, max: number, warnings: string[]) => {
+  if (value.length <= max) return value
+  warnings.push(`Название «${value.slice(0, 80)}…» сокращено до ${max} символов.`)
+  return `${value.slice(0, max - 1).trimEnd()}…`
+}
 
-export const parsePrayerCatalogDocx = async (source: ArrayBuffer): Promise<PrayerCatalogJson> => {
+export const parsePrayerCatalogDocx = async (
+  source: ArrayBuffer,
+  options: ParsePrayerCatalogDocxOptions,
+): Promise<DocxPrayerCatalogResult> => {
   if (source.byteLength > MAX_FILE_BYTES) throw new Error('DOCX должен быть не больше 20 МБ')
   const zip = await JSZip.loadAsync(source, { checkCRC32: true })
-  const documentXml = await xmlFromZip(zip, 'word/document.xml', true)
+  if (Object.keys(zip.files).length > 2500) throw new Error('В DOCX слишком много внутренних файлов')
+  const [documentXml, stylesXml, relationshipsXml, numberingXml] = await Promise.all([
+    xmlFromZip(zip, 'word/document.xml', true),
+    xmlFromZip(zip, 'word/styles.xml'),
+    xmlFromZip(zip, 'word/_rels/document.xml.rels'),
+    xmlFromZip(zip, 'word/numbering.xml'),
+  ])
+  const fallbackFonts = new Set<string>()
+  const styles = readStyles(stylesXml, fallbackFonts)
+  const relationships = readRelationships(relationshipsXml)
+  const numbering = readNumbering(numberingXml)
   const paragraphs = descendants(documentXml!, 'body').flatMap(body => elementChildren(body, 'p'))
-    .map(paragraph => descendants(paragraph, 't').map(node => node.textContent || '').join('').replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
+    .map(paragraph => paragraphInfo(paragraph, styles, relationships, numbering, fallbackFonts))
+  const availableHeadingLevels = Array.from(new Set(paragraphs
+    .map(paragraph => paragraph.headingLevel)
+    .filter((level): level is number => Boolean(level))))
+    .sort((a, b) => a - b)
+  const warnings: string[] = []
+  const hyperlinks = paragraphs.reduce((sum, paragraph) => sum + paragraph.hyperlinks, 0)
+  const unsupportedImages = Object.keys(zip.files).filter(path => path.startsWith('word/media/') && !zip.files[path]?.dir).length
+  if (unsupportedImages) warnings.push(`Изображения (${unsupportedImages}) не переносятся: редактор молитв поддерживает только текст и ссылки.`)
+  if (zip.file('word/footnotes.xml') || zip.file('word/endnotes.xml')) warnings.push('Сноски и концевые сноски не переносятся: редактор не поддерживает отдельный блок примечаний.')
+  if (fallbackFonts.size) warnings.push(`Неподдерживаемые шрифты заменены на Times New Roman: ${Array.from(fallbackFonts).sort().join(', ')}.`)
+  warnings.push('Цвет, подсветка, зачёркивание, верхний и нижний индекс удаляются, поскольку редактор их не поддерживает.')
+
+  const finish = (
+    catalog: PrayerCatalogJson,
+    groupLevel: number | null,
+    prayerLevel: number | null,
+    skippedBeforeFirstPrayer: number,
+  ): DocxPrayerCatalogResult => ({
+    catalog,
+    mode: options.mode,
+    groupLevel,
+    prayerLevel,
+    availableHeadingLevels,
+    warnings: Array.from(new Set(warnings)),
+    stats: {
+      paragraphs: paragraphs.length,
+      skippedBeforeFirstPrayer,
+      hyperlinks,
+      unsupportedImages,
+      fallbackFonts: Array.from(fallbackFonts).sort(),
+    },
+  })
+
+  if (options.mode === 'akathist') {
+    const firstHeadingIndex = paragraphs.findIndex(paragraph => Boolean(paragraph.headingLevel && paragraph.text))
+    const titleIndex = firstHeadingIndex
+    const rawTitle = titleIndex >= 0 ? paragraphs[titleIndex]!.text : ''
+    const fallbackTitle = (options.fallbackTitle || 'Акафист').replace(/\.docx$/i, '').trim()
+    const name = truncatedName(rawTitle || fallbackTitle, 200, warnings)
+    const bodyParagraphs = titleIndex >= 0 ? paragraphs.filter((_, index) => index !== titleIndex) : paragraphs
+    const body = bodyParagraphs.map(paragraph => paragraph.text).filter(Boolean).join('\n\n')
+    const titleLevel = titleIndex >= 0 ? paragraphs[titleIndex]!.headingLevel || 1 : 1
+    const prayer: PrayerJsonItem = {
+      name,
+      body,
+      bodyHtml: bodyHtmlFromParagraphs(bodyParagraphs, titleLevel),
+      sortOrder: 10,
+    }
+    if (!body.trim()) warnings.push('В документе не найден текст акафиста после заголовка.')
+    return finish({ kind: 'prayer-catalog', schemaVersion: 1, categories: [], prayers: [prayer] }, null, null, 0)
+  }
+
+  const prayerLevel = options.prayerLevel
+    || (availableHeadingLevels.includes(2) ? 2 : availableHeadingLevels[0] || 1)
+  const groupLevel = options.groupLevel === undefined
+    ? (availableHeadingLevels.includes(1) && prayerLevel !== 1 ? 1 : null)
+    : options.groupLevel
+  if (groupLevel !== null && groupLevel >= prayerLevel) {
+    throw new Error('Уровень заголовка группы должен быть выше уровня заголовка молитвы.')
+  }
+  if (!availableHeadingLevels.includes(prayerLevel)) warnings.push(`В документе нет заголовков уровня ${prayerLevel}: молитвы не найдены.`)
+  if (groupLevel !== null && !availableHeadingLevels.includes(groupLevel)) warnings.push(`В документе нет заголовков уровня ${groupLevel}: группы не найдены.`)
 
   const categories: PrayerJsonCategory[] = []
-  let insideAppendix = false
-  let section: (PrayerJsonCategory & { letter: string }) | null = null
-  let subgroup: PrayerJsonCategory | null = null
-  let currentPrayer: { name: string, paragraphs: string[] } | null = null
+  const rootPrayers: PrayerJsonItem[] = []
+  const reservedSlugs = new Set<string>()
+  let group: PrayerJsonCategory | null = null
+  let currentPrayer: { name: string, paragraphs: ParagraphInfo[] } | null = null
+  let skippedBeforeFirstPrayer = 0
   const flushPrayer = () => {
-    if (!currentPrayer || !section) return
-    const target = subgroup || section
-    const body = currentPrayer.paragraphs.join('\n\n').trim()
-    if (body) target.prayers.push({
-      name: currentPrayer.name,
+    if (!currentPrayer) return
+    const target = group?.prayers || rootPrayers
+    const body = currentPrayer.paragraphs.map(paragraph => paragraph.text).filter(Boolean).join('\n\n')
+    if (body.trim()) target.push({
+      name: truncatedName(currentPrayer.name, 200, warnings),
       body,
-      bodyHtml: currentPrayer.paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join(''),
-      sortOrder: (target.prayers.length + 1) * 10,
+      bodyHtml: bodyHtmlFromParagraphs(currentPrayer.paragraphs, prayerLevel),
+      sortOrder: (target.length + 1) * 10,
     })
+    else warnings.push(`Молитва «${currentPrayer.name}» не содержит текста и не может быть импортирована.`)
     currentPrayer = null
   }
 
-  for (const text of paragraphs) {
-    if (text === 'ПРИЛОЖЕНИЕ') {
-      insideAppendix = true
-      continue
-    }
-    if (!insideAppendix) continue
-    if (/^Приложение\s+[ЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯ]\./u.test(text)) {
+  for (const paragraph of paragraphs) {
+    if (groupLevel !== null && paragraph.headingLevel === groupLevel && paragraph.text) {
       flushPrayer()
-      break
-    }
-    const sectionMatch = text.match(/^Приложение\s+([АБВГД])\.\s*(.+)$/u)
-    if (sectionMatch) {
-      flushPrayer()
-      const letter = sectionMatch[1]!
-      const name = sectionMatch[2]!.trim()
-      section = {
-        letter,
+      const name = truncatedName(paragraph.text, 150, warnings)
+      const baseSlug = catalogSlug(name) || `group-${categories.length + 1}`
+      let slug = baseSlug
+      let suffix = 2
+      while (reservedSlugs.has(slug)) slug = `${baseSlug.slice(0, 145)}-${suffix++}`
+      reservedSlugs.add(slug)
+      group = {
         name,
-        slug: `prilozhenie-${catalogSlug(letter)}-${catalogSlug(name)}`,
+        slug,
         description: 'Импортировано из структурированного DOCX.',
         sortOrder: (categories.length + 1) * 10,
         prayers: [],
         categories: [],
       }
-      categories.push(section)
-      subgroup = null
+      categories.push(group)
       continue
     }
-    if (!section) continue
-    if (catalogSubgroups.has(text)) {
+    if (paragraph.headingLevel === prayerLevel && paragraph.text) {
       flushPrayer()
-      subgroup = {
-        name: text,
-        slug: catalogSlug(`${section.letter}-${text}`),
-        description: '',
-        sortOrder: (section.categories.length + 1) * 10,
-        prayers: [],
-        categories: [],
-      }
-      section.categories.push(subgroup)
+      currentPrayer = { name: paragraph.text, paragraphs: [] }
       continue
     }
-    const itemMatch = text.match(/^([АБВГД])(\d+)\.\s*(.+)$/u)
-    if (itemMatch && itemMatch[1] === section.letter) {
-      flushPrayer()
-      currentPrayer = { name: itemMatch[3]!.trim(), paragraphs: [] }
-      continue
-    }
-    if (currentPrayer) currentPrayer.paragraphs.push(text)
+    if (currentPrayer) currentPrayer.paragraphs.push(paragraph)
+    else if (paragraph.text) skippedBeforeFirstPrayer += 1
   }
   flushPrayer()
-  if (!categories.length) throw new Error('В DOCX не найдены структурированные приложения с молитвами.')
-  return { kind: 'prayer-catalog', schemaVersion: 1, categories, prayers: [] }
+  if (skippedBeforeFirstPrayer) warnings.push(`Вне молитв пропущено абзацев: ${skippedBeforeFirstPrayer}.`)
+  return finish({ kind: 'prayer-catalog', schemaVersion: 1, categories, prayers: rootPrayers }, groupLevel, prayerLevel, skippedBeforeFirstPrayer)
 }
