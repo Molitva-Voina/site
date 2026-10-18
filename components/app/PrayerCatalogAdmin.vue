@@ -49,6 +49,8 @@ const importSource = ref<ArrayBuffer | null>(null)
 const importResult = ref<DocxPrayerImportResult | null>(null)
 const importJson = ref<PrayerCatalogJson | null>(null)
 const importAtRoot = ref(false)
+const importRootPrayerDestinationId = ref('')
+const importCategoryDestinations = ref<Record<string, string>>({})
 const importTitleLevel = ref(1)
 const selectedImportKeys = ref<string[]>([])
 const importError = ref('')
@@ -110,7 +112,32 @@ const importJsonCategoryCount = computed(() => countJsonCategories(importJson.va
 const importJsonPrayerCount = computed(() => (
   (importJson.value?.prayers.length || 0) + countJsonPrayers(importJson.value?.categories || [])
 ))
+interface ImportJsonGroupRow {
+  key: string
+  depth: number
+  category: PrayerJsonCategory
+  parentName: string
+}
+const importJsonGroupRows = computed<ImportJsonGroupRow[]>(() => {
+  const rows: ImportJsonGroupRow[] = []
+  const walk = (items: PrayerJsonCategory[], depth: number, parentKey: string, parentName: string) => {
+    items.forEach((category, index) => {
+      const key = parentKey ? `${parentKey}.${index}` : String(index)
+      rows.push({ key, depth, category, parentName })
+      walk(category.categories, depth + 1, key, category.name)
+    })
+  }
+  walk(importJson.value?.categories || [], 0, '', '')
+  return rows
+})
 const importItemCount = computed(() => importJson.value ? importJsonPrayerCount.value : selectedImportItems.value.length)
+const importHasInvalidNames = computed(() => importJson.value
+  ? importJsonGroupRows.value.some(row => !row.category.name.trim() || row.category.prayers.some(prayer => !prayer.name.trim()))
+    || importJson.value.prayers.some(prayer => !prayer.name.trim())
+  : selectedImportItems.value.some(prayer => !prayer.name.trim()))
+const importNeedsRootPrayerDestination = computed(() => Boolean(
+  importJson.value?.prayers.length && !importRootPrayerDestinationId.value,
+))
 const importedDuplicateNames = computed(() => {
   const existing = new Set(prayers.value.map(prayer => prayer.name.trim().toLocaleLowerCase('ru')))
   return new Set((importResult.value?.prayers || [])
@@ -390,6 +417,8 @@ const resetImport = () => {
   importSource.value = null
   importResult.value = null
   importJson.value = null
+  importRootPrayerDestinationId.value = ''
+  importCategoryDestinations.value = {}
   importTitleLevel.value = 1
   selectedImportKeys.value = []
   importError.value = ''
@@ -398,7 +427,16 @@ const resetImport = () => {
 const openImportPrayers = (atRoot = false) => {
   resetImport()
   importAtRoot.value = atRoot
+  importRootPrayerDestinationId.value = atRoot ? '' : selectedCategory.value?.id || ''
   importDialog.value?.showModal()
+}
+
+const initializeImportCategoryDestinations = () => {
+  const defaultDestination = importAtRoot.value ? '' : selectedCategory.value?.id || ''
+  importCategoryDestinations.value = Object.fromEntries(importJsonGroupRows.value.map(row => [
+    row.key,
+    row.depth === 0 ? defaultDestination : '__inherit__',
+  ]))
 }
 
 const parseImportSource = async (titleLevel?: number) => {
@@ -432,6 +470,7 @@ const chooseImportFile = async (event: Event) => {
   const file = input.files?.[0]
   if (!file) return
   resetImport()
+  importRootPrayerDestinationId.value = importAtRoot.value ? '' : selectedCategory.value?.id || ''
   importFilename.value = file.name
   if (!/\.(docx|json)$/i.test(file.name)) {
     importError.value = 'Выберите файл в формате .docx или .json'
@@ -443,9 +482,7 @@ const chooseImportFile = async (event: Event) => {
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error('JSON должен быть не больше 10 МБ.')
       importJson.value = parsePrayerCatalogJson(await file.text())
-      if (importAtRoot.value && importJson.value.prayers.length) {
-        throw new Error('Молитвы верхнего уровня требуют категории. Поместите их в categories либо импортируйте файл из выбранной категории.')
-      }
+      initializeImportCategoryDestinations()
     }
     catch (error) {
       importJson.value = null
@@ -458,6 +495,7 @@ const chooseImportFile = async (event: Event) => {
     importPending.value = true
     try {
       importJson.value = await parsePrayerCatalogDocx(await file.arrayBuffer())
+      initializeImportCategoryDestinations()
     }
     catch (error) {
       importJson.value = null
@@ -534,11 +572,20 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish' | 'archive' | 'r
 
 const importPrayers = async () => {
   if (!accessToken.value || !importItemCount.value) return
+  if (importHasInvalidNames.value) {
+    importError.value = 'У каждой группы и молитвы должно быть название.'
+    return
+  }
+  if (importNeedsRootPrayerDestination.value) {
+    importError.value = 'Выберите категорию назначения для молитв верхнего уровня.'
+    return
+  }
   importPending.value = true
   importError.value = ''
   try {
     if (importJson.value) {
       const knownCategories = [...categories.value]
+      const reservedSlugs = new Set(knownCategories.map(category => category.slug))
       let imported = 0
       let createdCategories = 0
       let lastCategoryId = selectedCategory.value?.id || ''
@@ -563,17 +610,33 @@ const importPrayers = async () => {
         }
       }
 
-      const importCategories = async (items: PrayerJsonCategory[], parentId: string | null) => {
-        for (const item of items) {
+      const nextCategorySlug = (item: PrayerJsonCategory) => {
+        const fallback = item.slug.replace(/^-+|-+$/g, '') || 'group'
+        const base = (slugify(item.name) || fallback).slice(0, 150)
+        let candidate = base
+        let suffix = 2
+        while (reservedSlugs.has(candidate)) {
+          const ending = `-${suffix++}`
+          candidate = `${base.slice(0, 160 - ending.length)}${ending}`
+        }
+        reservedSlugs.add(candidate)
+        return candidate
+      }
+
+      const importCategories = async (items: PrayerJsonCategory[], parentId: string | null, parentKey: string) => {
+        for (const [index, item] of items.entries()) {
+          const key = parentKey ? `${parentKey}.${index}` : String(index)
+          const destination = importCategoryDestinations.value[key] ?? '__inherit__'
+          const categoryParentId = destination === '__inherit__' ? parentId : destination || null
           let category = knownCategories.find(candidate => (
-            candidate.parentId === parentId
+            candidate.parentId === categoryParentId
             && candidate.name.trim().toLocaleLowerCase('ru') === item.name.toLocaleLowerCase('ru')
           ))
           if (!category) {
             category = await createAdminPrayerCategory(accessToken.value!, {
-              parentId,
-              name: item.name,
-              slug: item.slug,
+              parentId: categoryParentId,
+              name: item.name.trim(),
+              slug: nextCategorySlug(item),
               description: item.description || undefined,
               sortOrder: item.sortOrder,
             })
@@ -582,17 +645,15 @@ const importPrayers = async () => {
           }
           lastCategoryId = category.id
           await importItems(category.id, item.prayers)
-          await importCategories(item.categories, category.id)
+          await importCategories(item.categories, category.id, key)
         }
       }
 
-      const parentId = importAtRoot.value ? null : selectedCategory.value?.id || null
       if (importJson.value.prayers.length) {
-        if (!parentId) throw new Error('Для молитв верхнего уровня не выбрана категория назначения.')
-        await importItems(parentId, importJson.value.prayers)
-        lastCategoryId = parentId
+        await importItems(importRootPrayerDestinationId.value, importJson.value.prayers)
+        lastCategoryId = importRootPrayerDestinationId.value
       }
-      await importCategories(importJson.value.categories, parentId)
+      await importCategories(importJson.value.categories, importAtRoot.value ? null : selectedCategory.value?.id || null, '')
       importDialog.value?.close()
       showMessage(`Импортировано молитв: ${imported}. Создано категорий: ${createdCategories}. Все материалы созданы как черновики.`)
       await loadCategories(lastCategoryId)
@@ -782,7 +843,7 @@ const reject = async (
               <summary>Действия категории</summary>
               <div class="prayer-action-menu__panel">
                 <AppButton variant="secondary" @click="openCreateCategory(selectedCategory.id)">Подкатегория</AppButton>
-                <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Изменить</AppButton>
+                <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Переименовать / переместить</AppButton>
                 <AppButton variant="secondary" @click="openImportPrayers(false)">Импортировать</AppButton>
                 <AppButton @click="openCreatePrayer">Добавить молитву</AppButton>
               </div>
@@ -882,9 +943,9 @@ const reject = async (
 
     <dialog ref="categoryDialog" class="product-dialog" aria-labelledby="category-dialog-title">
       <form class="product-form" @submit.prevent="saveCategory">
-        <header><div><p>ветка молитвослова</p><h2 id="category-dialog-title">{{ categoryMode === 'create' ? 'Новая категория' : 'Редактирование' }}</h2></div><button type="button" aria-label="Закрыть" @click="categoryDialog?.close()">×</button></header>
-        <label><span>Родительская категория</span><select v-model="categoryForm.parentId"><option value="">Верхний уровень</option><option v-for="row in availableParents" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
-        <label><span>Название</span><input v-model="categoryForm.name" required maxlength="150" placeholder="Например, Утренние молитвы"></label>
+        <header><div><p>группа молитв</p><h2 id="category-dialog-title">{{ categoryMode === 'create' ? 'Новая группа' : 'Переименование и перемещение группы' }}</h2></div><button type="button" aria-label="Закрыть" @click="categoryDialog?.close()">×</button></header>
+        <label><span>Расположение группы</span><select v-model="categoryForm.parentId"><option value="">Верхний уровень</option><option v-for="row in availableParents" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
+        <label><span>Название группы</span><input v-model="categoryForm.name" required maxlength="150" placeholder="Например, Акафист Архангелу Михаилу"></label>
         <label><span>Адрес в ссылке</span><input v-model="categoryForm.slug" required maxlength="160" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="utrennie-molitvy" @input="slugEdited = true"></label>
         <label><span>Описание</span><textarea v-model="categoryForm.description" rows="3" maxlength="5000" /></label>
         <footer><AppButton type="button" variant="secondary" @click="categoryDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !categoryForm.name.trim() || !categoryForm.slug.trim()">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
@@ -924,13 +985,64 @@ const reject = async (
         <p v-if="importError" class="product-message product-message--error" role="alert">{{ importError }}</p>
         <div v-if="importPending" class="product-state"><span class="product-spinner" /> Обрабатываем документ…</div>
 
-        <div v-if="importJson && !importPending" class="prayer-import__settings">
-          <div>
-            <span>Результат разбора файла</span>
-            <strong>{{ importJsonPrayerCount }} молитв · {{ importJsonCategoryCount }} категорий</strong>
-            <small>Существующие категории с тем же названием будут использованы, недостающие — созданы.</small>
+        <template v-if="importJson && !importPending">
+          <div class="prayer-import__settings">
+            <div>
+              <span>Результат разбора файла</span>
+              <strong>{{ importJsonPrayerCount }} молитв · {{ importJsonCategoryCount }} групп</strong>
+              <small>Акафисты автоматически разделены на кондаки, икосы и молитвы. До импорта можно переименовать любую группу и любой текст.</small>
+            </div>
           </div>
-        </div>
+
+          <section v-if="importJson.prayers.length" class="prayer-import-root-items">
+            <label>
+              <span>Категория для молитв верхнего уровня</span>
+              <select v-model="importRootPrayerDestinationId" required>
+                <option value="">Выберите категорию</option>
+                <option v-for="row in allTreeRows" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option>
+              </select>
+            </label>
+            <div class="prayer-import-name-list">
+              <label v-for="(prayer, index) in importJson.prayers" :key="index">
+                <span>Название молитвы {{ index + 1 }}</span>
+                <input v-model="prayer.name" required maxlength="200">
+              </label>
+            </div>
+          </section>
+
+          <div class="prayer-import-groups">
+            <article
+              v-for="row in importJsonGroupRows"
+              :key="row.key"
+              class="prayer-import-group"
+              :style="{ '--import-depth': row.depth }"
+            >
+              <header>
+                <label>
+                  <span>Название группы</span>
+                  <input v-model="row.category.name" required maxlength="150">
+                </label>
+                <label>
+                  <span>Расположение всей группы</span>
+                  <select v-model="importCategoryDestinations[row.key]">
+                    <option v-if="row.depth" value="__inherit__">Внутри группы «{{ row.parentName }}»</option>
+                    <option value="">Верхний уровень</option>
+                    <option v-for="categoryRow in allTreeRows" :key="categoryRow.category.id" :value="categoryRow.category.id">{{ `${'— '.repeat(categoryRow.depth)}${categoryRow.category.name}` }}</option>
+                  </select>
+                </label>
+              </header>
+              <details v-if="row.category.prayers.length">
+                <summary>Молитвы внутри группы: {{ row.category.prayers.length }}</summary>
+                <div class="prayer-import-name-list">
+                  <label v-for="(prayer, index) in row.category.prayers" :key="index">
+                    <span>Название {{ index + 1 }}</span>
+                    <input v-model="prayer.name" required maxlength="200">
+                  </label>
+                </div>
+              </details>
+            </article>
+          </div>
+        </template>
 
         <template v-if="importResult && !importPending">
           <div class="prayer-import__settings">
@@ -962,19 +1074,19 @@ const reject = async (
             <p>Выберите уровень заголовка, которым в документе отмечены названия молитв.</p>
           </div>
           <div v-else class="prayer-import__items">
-            <label v-for="prayer in importResult.prayers" :key="prayer.key" class="prayer-import-item" :class="{ 'prayer-import-item--duplicate': importedDuplicateNames.has(prayer.key) }">
+            <div v-for="prayer in importResult.prayers" :key="prayer.key" class="prayer-import-item" :class="{ 'prayer-import-item--duplicate': importedDuplicateNames.has(prayer.key) }">
               <input v-model="selectedImportKeys" type="checkbox" :value="prayer.key" :disabled="!prayer.body.trim()">
               <span>
-                <strong>{{ prayer.name }}</strong>
+                <input v-model="prayer.name" aria-label="Название молитвы" maxlength="200" :disabled="!prayer.body.trim()">
                 <small>{{ prayer.body.length.toLocaleString('ru-RU') }} знаков<span v-if="importedDuplicateNames.has(prayer.key)"> · название уже есть в категории</span></small>
               </span>
-            </label>
+            </div>
           </div>
         </template>
 
         <footer>
           <AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton>
-          <AppButton type="submit" :disabled="importPending || !importItemCount">
+          <AppButton type="submit" :disabled="importPending || !importItemCount || importHasInvalidNames || importNeedsRootPrayerDestination">
             {{ importPending ? 'Импортируем…' : `Импортировать (${importItemCount})` }}
           </AppButton>
         </footer>
