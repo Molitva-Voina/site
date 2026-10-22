@@ -3,6 +3,7 @@ import type {
   PrayerConnectionDto,
   PrayerConnectionHeartbeatDto,
   PrayerMediaAccessDto,
+  PrayerMessageDto,
   PrayerSessionDto,
   PrayerSessionMemberDto,
   PrayerSpeakerRequestDto,
@@ -271,5 +272,31 @@ export const getMyPrayerSpeakerRequests = async (accessToken: string, sessionId:
     `/api/v1/sessions/${sessionId}/speaker-requests/mine`,
     { headers: authHeaders(accessToken) },
   )
+  return response.data
+}
+
+export const getPrayerSessionMessages = async (
+  sessionId: string,
+  accessToken?: string | null,
+  afterId?: string,
+) => {
+  const response = await apiRequest<PrayerMessageDto[]>(`/api/v1/sessions/${sessionId}/messages`, {
+    query: { limit: 100, ...(afterId ? { afterId } : {}) },
+    headers: authHeaders(accessToken || null),
+  })
+  return response.data
+}
+
+export const sendPrayerSessionMessage = async (
+  accessToken: string,
+  sessionId: string,
+  text: string,
+  clientMessageId: string,
+) => {
+  const response = await apiRequest<PrayerMessageDto>(`/api/v1/sessions/${sessionId}/messages`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { text, clientMessageId },
+  })
   return response.data
 }

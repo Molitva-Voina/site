@@ -208,6 +208,13 @@ useSeoMeta({
             >{{ speakerRequestStatus === 'pending' ? 'Запрос на слово отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
           </section>
 
+          <PrayerNameChat
+            :session-id="id"
+            :access-token="accessToken"
+            :authenticated="authenticated"
+            :can-send="joined || isHost"
+          />
+
           <section v-if="canModerate" class="live-room__participants">
             <header><div><p>Участники</p><h3>Управление эфиром</h3></div><span>{{ members.length }}</span></header>
             <p>Выдавайте слово подключённым участникам и возвращайте их в режим слушателя.</p>

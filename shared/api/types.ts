@@ -96,6 +96,15 @@ export interface PrayerSpeakerRequestDto {
   createdAt?: string
 }
 
+export interface PrayerMessageDto {
+  id: string
+  sessionId: string
+  authorUserId?: string
+  body: string
+  status: 'published' | 'hidden' | 'deleted' | string
+  createdAt: string
+}
+
 export interface CommunityPostDto {
   id: string
   group?: { id: string, name: string, avatarUrl: string | null }
