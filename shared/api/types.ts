@@ -242,6 +242,19 @@ export interface PrayerCatalogItemDto {
   sortOrder: number
 }
 
+export type PersonalPrayerKind = 'PRAYER' | 'AKATHIST' | 'MOLEBEN'
+
+export interface PersonalPrayerDto {
+  id: string
+  kind: PersonalPrayerKind
+  name: string
+  body: string
+  bodyHtml: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
 export interface PrayerConnectionDto {
   connectionId: string
   heartbeatIntervalSeconds: number

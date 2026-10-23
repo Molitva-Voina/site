@@ -1,5 +1,5 @@
-import { apiRequest } from './client'
-import type { PrayerCatalogItemDto, PrayerCategoryDto } from './types'
+import { apiRequest, authHeaders } from './client'
+import type { PersonalPrayerDto, PersonalPrayerKind, PrayerCatalogItemDto, PrayerCategoryDto } from './types'
 
 export const getPrayerCategories = async () => {
   const response = await apiRequest<PrayerCategoryDto[]>('/api/v1/prayer-categories')
@@ -14,4 +14,44 @@ export const getPrayersByCategory = async (slug: string) => {
     query: { limit: 100 },
   })
   return response.data.prayers
+}
+
+export interface PersonalPrayerInput {
+  kind: PersonalPrayerKind
+  name: string
+  body: string
+  bodyHtml?: string | null
+  sortOrder?: number
+}
+
+export const getPersonalPrayers = async (accessToken: string) => {
+  const response = await apiRequest<PersonalPrayerDto[]>('/api/v1/me/personal-prayers', {
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const createPersonalPrayer = async (accessToken: string, input: PersonalPrayerInput) => {
+  const response = await apiRequest<PersonalPrayerDto>('/api/v1/me/personal-prayers', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: input,
+  })
+  return response.data
+}
+
+export const updatePersonalPrayer = async (accessToken: string, prayerId: string, input: PersonalPrayerInput) => {
+  const response = await apiRequest<PersonalPrayerDto>(`/api/v1/me/personal-prayers/${encodeURIComponent(prayerId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: input,
+  })
+  return response.data
+}
+
+export const deletePersonalPrayer = async (accessToken: string, prayerId: string) => {
+  await apiRequest(`/api/v1/me/personal-prayers/${encodeURIComponent(prayerId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  })
 }

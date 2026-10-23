@@ -178,6 +178,8 @@ useSeoMeta({
         </div>
       </header>
 
+      <PersonalPrayerLibrary />
+
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="categoriesPending" class="product-state"><span class="product-spinner" /> Открываем молитвослов…</div>
       <div v-else-if="!categories.length" class="product-empty-state">
