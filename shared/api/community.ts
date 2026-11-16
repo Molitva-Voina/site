@@ -33,7 +33,7 @@ const retryNetworkOnce = async (request: () => Promise<void>) => {
 export interface CreateCommunityPayload {
   name: string
   description?: string
-  groupType: 'PUBLIC'
+  groupType: 'PUBLIC' | 'INVITE_ONLY'
   allowComments: boolean
   timezone?: string
 }
@@ -72,9 +72,12 @@ const withPostAttachmentUrls = async (posts: CommunityPostDto[], accessToken?: s
     return { ...post, attachments }
   }))
 
-export const getCommunities = async (query: { limit?: number, q?: string } = {}) => {
-  const response = await apiRequest<CommunityDto[]>('/v1/groups', { query })
-  return withCommunityCovers(response.data)
+export const getCommunities = async (query: { limit?: number, q?: string } = {}, accessToken?: string | null) => {
+  const response = await apiRequest<CommunityDto[]>('/v1/groups', {
+    query,
+    headers: authHeaders(accessToken || null),
+  })
+  return withCommunityCovers(response.data, accessToken)
 }
 
 export const getMyCommunities = async (accessToken: string, limit = 50) => {
@@ -377,6 +380,24 @@ export const leaveCommunity = async (accessToken: string, id: string) => {
     method: 'DELETE',
     headers: authHeaders(accessToken),
   })
+}
+
+export const acceptCommunityInvitation = async (accessToken: string, token: string) => {
+  const response = await apiRequest<{ groupId: string }>('/v1/group-invitations/accept', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { token },
+  })
+  return response.data
+}
+
+export const createCommunityInvitation = async (accessToken: string, groupId: string) => {
+  const response = await apiRequest<{ id: string, token: string }>(`/v1/groups/${groupId}/invitations`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: {},
+  })
+  return response.data
 }
 
 export const getAllCommunityMembers = async (accessToken: string, id: string) => {

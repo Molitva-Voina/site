@@ -148,7 +148,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <AppShell title="Прямой эфир" active="broadcasts" :mobile-back-to="`/sessions/${id}`">
+  <AppShell title="Открытая молитва" :breadcrumb="isLive ? 'Подключено' : 'Подключение ...'" active="broadcasts" :mobile-back-to="`/translations?active=1`">
     <div v-if="request.pending.value" class="product-state"><span class="product-spinner" /> Открываем эфир…</div>
     <div v-else-if="request.error.value || !session" class="product-state product-state--error">
       <strong>Не удалось открыть эфир</strong>
@@ -156,31 +156,18 @@ useSeoMeta({
       <AppButton :to="`/sessions/${id}`" variant="secondary">К молитве</AppButton>
     </div>
 
-    <section v-else class="live-room">
-      <header class="live-room__header">
-        <div>
-          <NuxtLink :to="`/sessions/${id}`">← О молитве</NuxtLink>
-          <p><span /> {{ isLive ? 'Сейчас в эфире' : 'Трансляция не активна' }}</p>
-          <h2>{{ session.name }}</h2>
-          <strong>{{ dateLabel }}</strong>
-        </div>
-        <AppButton v-if="isHost && isLive" variant="danger" :disabled="actionPending" @click="finish">
-          {{ actionPending ? 'Завершаем…' : 'Завершить эфир' }}
-        </AppButton>
+    <section v-else class="legacy-live-room">
+      <header class="legacy-live-topbar">
+        <div class="legacy-live-avatar"><img v-if="session.coverUrl" :src="session.coverUrl" alt=""><span v-else>☦</span></div>
+        <div><h2>{{ session.name }}</h2><p>Участников: {{ members.length || session.guestOnlineCount || 0 }}</p></div>
+        <div class="legacy-live-controls"><span :class="canSpeak ? 'on' : 'off'">{{ canSpeak ? '🎙' : '🔇' }}</span><span class="on">🔊</span><button v-if="isHost && isLive" type="button" :disabled="actionPending" @click="finish">■</button></div>
       </header>
 
       <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
 
-      <div v-if="isLive" class="live-room__layout">
-        <main class="live-room__studio">
-          <div class="live-room__artwork" :class="{ 'live-room__artwork--empty': !session.coverUrl }">
-            <img v-if="session.coverUrl" :src="session.coverUrl" :alt="`Обложка ${session.name}`">
-            <img v-else src="/icons/logo-cross.svg" alt="" width="70" height="92">
-            <div><span>{{ canSpeak ? 'Ведущий' : 'Слушатель' }}</span><strong>{{ session.name }}</strong></div>
-          </div>
-
+      <div v-if="isLive" class="legacy-live-layout">
+        <main class="legacy-live-main">
           <PrayerBroadcastPlayer
-            v-if="authenticated && accessToken"
             :session-id="id"
             :access-token="accessToken"
             :initial-role="liveVoiceRole || session.me?.voiceRole"
@@ -188,18 +175,13 @@ useSeoMeta({
             @joined="joined = true"
             @role-change="liveVoiceRole = $event"
           />
-          <div v-else class="live-room__login">
-            <p>Войдите, чтобы слушать трансляцию и участвовать в молитве.</p>
-            <AppButton to="/login">Войти и слушать</AppButton>
+          <div v-if="!authenticated" class="legacy-live-login">
+            <p>Вы подключаетесь как гость и можете слушать эфир. Войдите, чтобы писать в чат и просить слово.</p>
+            <AppButton to="/login" variant="secondary">Войти</AppButton>
           </div>
-        </main>
-
-        <aside class="live-room__sidebar">
-          <section class="live-room__about">
-            <p>О трансляции</p>
+          <section class="legacy-live-prayer">
             <h3>{{ session.prayer?.name || session.name }}</h3>
-            <span>{{ session.description || 'Описание трансляции пока не добавлено.' }}</span>
-            <blockquote>{{ session.prayer?.text || 'Текст молитвы не добавлен.' }}</blockquote>
+            <p>{{ session.prayer?.text || 'Текст молитвы не добавлен.' }}</p>
             <AppButton
               v-if="authenticated && (joined || isHost) && !canSpeak && !canModerate"
               variant="secondary"
@@ -207,7 +189,8 @@ useSeoMeta({
               @click="requestToSpeak"
             >{{ speakerRequestStatus === 'pending' ? 'Запрос на слово отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
           </section>
-
+        </main>
+        <aside class="legacy-live-sidebar">
           <PrayerNameChat
             :session-id="id"
             :access-token="accessToken"
@@ -215,13 +198,13 @@ useSeoMeta({
             :can-send="joined || isHost"
           />
 
-          <section v-if="canModerate" class="live-room__participants">
+          <section v-if="canModerate" class="legacy-live-participants">
             <header><div><p>Участники</p><h3>Управление эфиром</h3></div><span>{{ members.length }}</span></header>
             <p>Выдавайте слово подключённым участникам и возвращайте их в режим слушателя.</p>
-            <div v-if="membersPending" class="live-room__participants-loading"><span class="product-spinner" /> Загружаем…</div>
-            <div v-else class="live-room__participant-list">
+            <div v-if="membersPending"><span class="product-spinner" /> Загружаем…</div>
+            <div v-else class="legacy-live-participant-list">
               <article v-for="member in members" :key="member.userId">
-                <span class="live-room__avatar">{{ (member.profile?.displayName || 'У').slice(0, 1) }}</span>
+                <span class="legacy-live-member-avatar">{{ (member.profile?.displayName || 'У').slice(0, 1) }}</span>
                 <div><strong>{{ member.profile?.displayName || `Участник ${member.userId}` }}</strong><span>{{ member.voiceRole === 'speaker' ? 'Вещает' : 'Слушает' }}{{ member.online ? ' · онлайн' : '' }}</span></div>
                 <button
                   v-if="member.role !== 'host'"
@@ -230,7 +213,7 @@ useSeoMeta({
                   :disabled="Boolean(voicePendingUserId)"
                   @click="changeVoiceRole(member, member.voiceRole === 'speaker' ? 'listener' : 'speaker')"
                 >{{ voicePendingUserId === member.userId ? '…' : member.voiceRole === 'speaker' ? 'Забрать слово' : 'Дать слово' }}</button>
-                <span v-else class="live-room__host-label">Ведущий</span>
+                <span v-else>Ведущий</span>
               </article>
               <p v-if="!members.length">Подключённых участников пока нет.</p>
             </div>
@@ -238,7 +221,7 @@ useSeoMeta({
         </aside>
       </div>
 
-      <div v-else class="live-room__ended">
+      <div v-else class="legacy-live-ended">
         <img src="/icons/logo-cross.svg" alt="" width="44" height="58">
         <h3>{{ session.status === 'finished' ? 'Эфир завершён' : 'Эфир ещё не начался' }}</h3>
         <p>На странице молитвы можно посмотреть описание и время проведения.</p>

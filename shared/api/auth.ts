@@ -4,9 +4,25 @@ import type { AuthTokenDto, CurrentUserDto, RegistrationStatusDto, UserProfileDt
 export interface RegisterPayload {
   email: string
   password: string
+  passwordConfirmation: string
   accountKind: 'LAYPERSON' | 'CLERGY' | 'CHURCH'
-  profile: { displayName: string }
+  profile: {
+    displayName?: string
+    phone?: string | null
+    address?: string | null
+    dioceseId?: string | null
+    churchName?: string | null
+    churchAddress?: string | null
+    supervisorName?: string | null
+    supervisorPhone?: string | null
+  }
   consents: Array<{ documentCode: string, documentVersion: string }>
+}
+
+export interface DioceseDto {
+  id: string
+  name: string
+  isActive: boolean
 }
 
 export type OAuthProvider = 'vk' | 'yandex'
@@ -20,7 +36,14 @@ export interface OAuthProviderDto {
 export interface OAuthRegistrationPayload {
   email?: string
   accountKind: 'LAYPERSON' | 'CLERGY' | 'CHURCH'
-  profile?: { displayName?: string }
+  profile?: {
+    displayName?: string
+    dioceseId?: string
+    churchName?: string
+    churchAddress?: string
+    supervisorName?: string
+    supervisorPhone?: string
+  }
   consents: Array<{ documentCode: string, documentVersion: string }>
 }
 
@@ -44,6 +67,11 @@ export const registerRequest = async (payload: RegisterPayload) => {
   await apiRequest<{ accepted: true }>('/api/v1/auth/register', { method: 'POST', body: payload })
 }
 
+export const diocesesRequest = async () => {
+  const response = await apiRequest<DioceseDto[]>('/api/v1/dioceses')
+  return response.data
+}
+
 export const refreshRequest = async () => {
   const response = await apiRequest<AuthTokenDto>('/api/v1/auth/refresh', { method: 'POST' })
   return response.data
@@ -63,6 +91,30 @@ export const updateProfileRequest = async (accessToken: string, profile: Partial
     body: profile,
   })
   return response.data
+}
+
+export const uploadAvatarRequest = async (accessToken: string, file: File) => {
+  const prepared = await apiRequest<{
+    uploadId: string
+    uploadUrl: string
+    method: 'PUT'
+    headers: Record<string, string>
+  }>('/api/v1/me/avatar/upload-url', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { fileName: file.name, contentType: file.type, size: file.size },
+  })
+  await $fetch(prepared.data.uploadUrl, {
+    method: 'PUT',
+    headers: prepared.data.headers,
+    body: file,
+  })
+  const committed = await apiRequest<UserProfileDto>('/api/v1/me/avatar', {
+    method: 'PUT',
+    headers: authHeaders(accessToken),
+    body: { uploadId: prepared.data.uploadId },
+  })
+  return committed.data
 }
 
 export const registrationStatusRequest = async (accessToken: string) => {

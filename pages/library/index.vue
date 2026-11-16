@@ -10,6 +10,8 @@ const page = ref(1)
 const pageSize = 12
 const total = ref(0)
 const totalPages = ref(1)
+const config = useRuntimeConfig()
+const coverUrl = (bookId: string) => `${String(config.public.apiBase || '').replace(/\/$/, '')}/api/v1/library/books/${encodeURIComponent(bookId)}/cover`
 
 const visiblePages = computed(() => {
   if (totalPages.value <= 7) return Array.from({ length: totalPages.value }, (_, index) => index + 1)
@@ -45,8 +47,6 @@ const loadBooks = async (targetPage = page.value) => {
   }
 }
 
-const submitSearch = () => loadBooks(1)
-
 const changePage = async (targetPage: number) => {
   if (pending.value || targetPage === page.value || targetPage < 1 || targetPage > totalPages.value) return
   await loadBooks(targetPage)
@@ -57,46 +57,27 @@ onMounted(loadBooks)
 
 useSeoMeta({
   title: 'Библиотека — Молитва Воина',
-  description: 'Православные книги и богослужебные тексты для чтения в браузере и скачивания.',
+  description: 'Библиотека Православной литературы.',
 })
 </script>
 
 <template>
-  <AppShell title="Библиотека" active="library">
-    <section class="product-page library-page" aria-labelledby="library-title">
-      <header class="product-page__hero library-hero">
-        <div>
-          <p>духовное чтение</p>
-          <h2 id="library-title">Книги, к которым можно вернуться</h2>
-          <span>Читайте опубликованные книги прямо на сайте или скачивайте PDF, чтобы сохранить его на устройстве.</span>
-        </div>
-        <form class="library-search" @submit.prevent="submitSearch">
-          <label class="product-search"><span aria-hidden="true">⌕</span><input v-model="search" type="search" placeholder="Название или описание" aria-label="Поиск по библиотеке"></label>
-          <AppButton type="submit" variant="secondary" :disabled="pending">Найти</AppButton>
-        </form>
-      </header>
+  <AppShell title="Библиотека" breadcrumb="Список книг" active="library">
+    <section class="legacy-library">
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <div v-if="pending" class="product-state"><span class="product-spinner" /> Собираем книги на полке…</div>
-      <div v-else-if="!books.length" class="product-empty-state">
-        <span aria-hidden="true">▤</span>
-        <p>библиотека</p>
-        <h2>{{ search ? 'Ничего не найдено' : 'Полка пока пуста' }}</h2>
-        <p>{{ search ? 'Попробуйте изменить поисковый запрос.' : 'Опубликованные администратором книги появятся здесь.' }}</p>
-      </div>
+      <div v-if="pending" class="legacy-loading">Загрузка…</div>
+      <div v-else-if="!books.length" class="legacy-alert">Книг не найдено</div>
 
       <template v-else>
-        <div class="library-grid-page">
-          <article v-for="book in books" :key="book.id" class="library-book-card">
-            <div class="library-book-card__body">
-              <p>электронная книга</p>
-              <h3><a :href="`/library/${encodeURIComponent(book.id)}`">{{ book.name }}</a></h3>
-              <span>{{ book.description || 'Описание книги пока не добавлено.' }}</span>
-              <small>{{ book.document ? `PDF · ${formatBytes(book.document.sizeBytes)}` : 'Документ готовится' }}</small>
-            </div>
+        <div class="legacy-library__list">
+          <article v-for="book in books" :key="book.id" class="legacy-library-book">
+            <img v-if="book.cover" :src="coverUrl(book.id)" alt="">
+            <span v-else class="legacy-library-book__cover">▤</span>
+            <div><h2>{{ book.name }}</h2><p>{{ book.description || 'Без описания' }}</p></div>
             <footer>
-              <a v-if="book.document" :href="`/library/${encodeURIComponent(book.id)}`" class="app-button app-button--primary">Читать</a>
-              <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="app-button app-button--secondary">Скачать</a>
+              <a v-if="book.document" :href="`/library/${encodeURIComponent(book.id)}`" class="legacy-btn legacy-btn--primary">Просмотр</a>
+              <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="legacy-btn legacy-btn--secondary">Скачать</a>
             </footer>
           </article>
         </div>

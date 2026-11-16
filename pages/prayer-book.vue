@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { getAllMyCommunities } from '~/shared/api/community'
-import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
+import { getPrayerById, getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import type { CommunityDto, PrayerCatalogItemDto, PrayerCategoryDto } from '~/shared/api/types'
 
 const { accessToken } = useAuth()
+const route = useRoute()
 const { hasApprovedReligiousAccount } = useProductAccess()
 const categories = ref<PrayerCategoryDto[]>([])
 const selectedCategoryId = ref('')
@@ -15,6 +16,9 @@ const prayersPending = ref(false)
 const errorMessage = ref('')
 const expandedIds = ref(new Set<string>())
 const openPrayerId = ref<string | null>(null)
+const requestedPrayer = ref<(PrayerCatalogItemDto & { category?: PrayerCategoryDto }) | null>(null)
+const pageTitle = computed(() => requestedPrayer.value?.name || 'Молитвослов')
+const pageBreadcrumb = computed(() => requestedPrayer.value ? requestedPrayer.value.name : 'Список молитв')
 let prayerRequest = 0
 
 const byParent = computed(() => {
@@ -77,6 +81,16 @@ const toggleCategory = (categoryId: string) => {
   expandedIds.value = next
 }
 
+const openCategory = async (category: PrayerCategoryDto) => {
+  if (selectedCategoryId.value === category.id) {
+    selectedCategoryId.value = ''
+    prayers.value = []
+    closePrayer()
+    return
+  }
+  await loadPrayers(category)
+}
+
 const closePrayer = () => {
   openPrayerId.value = null
 }
@@ -118,9 +132,20 @@ const loadCatalog = async () => {
   errorMessage.value = ''
   try {
     categories.value = await getPrayerCategories()
-    expandedIds.value = new Set(categories.value.map(category => category.id))
-    const first = categories.value.find(category => category.prayersCount > 0) || categories.value[0]
-    if (first) await loadPrayers(first)
+    expandedIds.value = new Set()
+    const requestedPrayerId = typeof route.query.prayer === 'string' ? route.query.prayer : ''
+    if (requestedPrayerId) {
+      requestedPrayer.value = await getPrayerById(requestedPrayerId)
+      const category = categories.value.find(item => item.id === requestedPrayer.value?.category?.id)
+      if (category) {
+        await loadPrayers(category)
+        openPrayerId.value = requestedPrayerId
+      }
+    }
+    else {
+      const first = categories.value.find(category => category.prayersCount > 0) || categories.value[0]
+      if (first) await loadPrayers(first)
+    }
   }
   catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить молитвослов'
@@ -168,91 +193,31 @@ useSeoMeta({
 </script>
 
 <template>
-  <AppShell title="Молитвослов" active="prayerbook">
-    <section class="product-page prayerbook-page" aria-labelledby="prayerbook-title">
-      <header class="product-page__hero prayerbook-hero">
-        <div>
-          <p>молитвенное правило</p>
-          <h2 id="prayerbook-title">Молитвы на каждый день</h2>
-          <span>Выберите раздел и читайте полный текст молитвы. Священнослужители и храмы могут сразу создать по ней трансляцию от лица своего сообщества.</span>
-        </div>
-      </header>
-
-      <PersonalPrayerLibrary />
-
+  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="prayerbook">
+    <section class="legacy-prayerbook">
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <div v-if="categoriesPending" class="product-state"><span class="product-spinner" /> Открываем молитвослов…</div>
-      <div v-else-if="!categories.length" class="product-empty-state">
-        <span aria-hidden="true">☦</span><p>молитвослов</p><h2>Молитвы скоро появятся</h2><p>Редакция ещё наполняет раздел.</p>
-      </div>
-
-      <div v-else class="prayerbook-layout">
-        <aside class="prayerbook-tree" aria-label="Разделы молитвослова">
-          <header><strong>Разделы</strong><span>{{ categories.length }}</span></header>
-          <div class="prayerbook-tree__list">
-            <div
-              v-for="row in visibleRows"
-              :key="row.category.id"
-              class="prayerbook-tree-row"
-              :class="{ active: selectedCategoryId === row.category.id }"
-              :style="{ '--tree-depth': row.depth }"
-            >
-              <button v-if="row.hasChildren" type="button" class="prayerbook-tree-row__toggle" :aria-label="expandedIds.has(row.category.id) ? 'Свернуть раздел' : 'Развернуть раздел'" @click="toggleCategory(row.category.id)">{{ expandedIds.has(row.category.id) ? '−' : '+' }}</button>
-              <span v-else class="prayerbook-tree-row__spacer" />
-              <button type="button" class="prayerbook-tree-row__main" @click="loadPrayers(row.category)">
-                <strong>{{ row.category.name }}</strong><small>{{ row.category.prayersCount }} молитв</small>
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        <section class="prayerbook-content">
-          <header v-if="selectedCategory" class="prayerbook-content__header">
-            <div><p>раздел молитвослова</p><h3>{{ selectedCategory.name }}</h3><span>{{ selectedCategory.description || 'Собрание православных молитв.' }}</span></div>
-            <label class="product-search"><span aria-hidden="true">⌕</span><input v-model="search" type="search" placeholder="Найти в разделе" aria-label="Поиск молитвы в разделе"></label>
-          </header>
-
-          <div v-if="prayersPending" class="product-state"><span class="product-spinner" /> Загружаем молитвы…</div>
-          <div v-else-if="!visiblePrayers.length" class="prayerbook-empty">
-            <span aria-hidden="true">☦</span><strong>{{ search ? 'Ничего не найдено' : 'В этом разделе пока нет молитв' }}</strong>
-          </div>
-          <div v-else class="prayerbook-list">
-            <article
-              v-for="prayer in visiblePrayers"
-              :key="prayer.id"
-              class="prayerbook-prayer"
-              :class="{ 'prayerbook-prayer--expanded': openPrayerId === prayer.id }"
-            >
-              <header class="prayerbook-prayer__header">
-                <div><p>молитва</p><h3>{{ prayer.name }}</h3></div>
-                <button
-                  type="button"
-                  class="prayerbook-prayer__toggle"
-                  :aria-expanded="openPrayerId === prayer.id"
-                  :aria-controls="`prayer-panel-${prayer.id}`"
-                  @click="togglePrayer(prayer.id)"
-                >
-                  <span>{{ openPrayerId === prayer.id ? 'Закрыть' : 'Читать' }}</span>
-                  <strong aria-hidden="true">{{ openPrayerId === prayer.id ? '×' : '↓' }}</strong>
-                </button>
-              </header>
-              <Transition name="prayer-expand">
-                <section
-                  v-if="openPrayerId === prayer.id"
-                  :id="`prayer-panel-${prayer.id}`"
-                  class="prayerbook-prayer__body"
-                  role="region"
-                  :aria-label="`Текст молитвы «${prayer.name}»`"
-                >
-                  <div v-if="prayer.bodyHtml" class="prayerbook-prayer__text prayer-rich-text" v-html="prayer.bodyHtml" />
-                  <div v-else class="prayerbook-prayer__text">{{ prayer.body }}</div>
-                  <footer v-if="selectedCategory">
-                    <AppButton :to="prayerBroadcastsLink(prayer, 'live')">Активные эфиры</AppButton>
-                    <AppButton :to="prayerBroadcastsLink(prayer, 'scheduled')" variant="secondary">Запланированные эфиры</AppButton>
-                    <AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Создать молитву</AppButton>
-                  </footer>
-                </section>
-              </Transition>
+      <div v-if="categoriesPending" class="legacy-loading">Загрузка…</div>
+      <article v-else-if="requestedPrayer" class="legacy-prayer-view">
+        <div v-if="requestedPrayer.bodyHtml" class="prayer-rich-text" v-html="requestedPrayer.bodyHtml" />
+        <p v-else>{{ requestedPrayer.body }}</p>
+        <AppButton v-if="canCreatePrayer" :to="createPrayerLink(requestedPrayer.id)">Запрос на молитву</AppButton>
+      </article>
+      <div v-else-if="!categories.length" class="legacy-alert">Категории молитв не найдены</div>
+      <div v-else class="legacy-prayer-accordion">
+        <section v-for="row in allRows" :key="row.category.id" class="legacy-prayer-category">
+          <button type="button" :class="{ open: selectedCategoryId === row.category.id }" @click="openCategory(row.category)">
+            <span>{{ row.category.name }}</span><span>⌄</span>
+          </button>
+          <div v-if="selectedCategoryId === row.category.id" class="legacy-prayer-category__body">
+            <div v-if="prayersPending" class="legacy-loading">Загрузка…</div>
+            <p v-else-if="!visiblePrayers.length" class="legacy-empty">В этой категории пока нет молитв.</p>
+            <article v-for="prayer in visiblePrayers" v-else :key="prayer.id" class="legacy-prayer-item">
+              <button type="button" :class="{ open: openPrayerId === prayer.id }" @click="togglePrayer(prayer.id)"><span>{{ prayer.name }}</span><span>⌄</span></button>
+              <div v-if="openPrayerId === prayer.id" class="legacy-prayer-item__body">
+                <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
+                <p v-else>{{ prayer.body }}</p>
+                <footer><button type="button" class="legacy-btn legacy-btn--secondary" @click="togglePrayer(prayer.id)">Смотреть полностью</button><AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Запрос на молитву</AppButton></footer>
+              </div>
             </article>
           </div>
         </section>

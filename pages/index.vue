@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
+const { authenticated } = useAuth()
 
 useSeoMeta({
   title: () => authenticated.value ? 'Главная — Молитва Воина' : 'Молитва Воина — соборная молитва онлайн',
@@ -10,13 +10,6 @@ useSeoMeta({
 </script>
 
 <template>
-  <AppShell v-if="!bootstrapped" title="Главная" active="home">
-    <div class="product-state" role="status">
-      <span v-if="!bootstrapError" class="product-spinner" />
-      {{ bootstrapError || 'Восстанавливаем сессию…' }}
-      <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton>
-    </div>
-  </AppShell>
-  <HomeFeed v-else-if="authenticated" />
+  <HomeFeed v-if="authenticated" />
   <LandingPage v-else />
 </template>

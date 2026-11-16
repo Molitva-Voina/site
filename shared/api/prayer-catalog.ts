@@ -16,6 +16,13 @@ export const getPrayersByCategory = async (slug: string) => {
   return response.data.prayers
 }
 
+export const getPrayerById = async (id: string) => {
+  const response = await apiRequest<PrayerCatalogItemDto & { category?: PrayerCategoryDto }>(
+    `/api/v1/prayers/${encodeURIComponent(id)}`,
+  )
+  return response.data
+}
+
 export interface PersonalPrayerInput {
   kind: PersonalPrayerKind
   name: string

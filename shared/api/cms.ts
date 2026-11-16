@@ -14,6 +14,16 @@ import type {
 export const landingCmsDomain = 'molitvavoina.ru'
 export const landingCmsSlug = 'landing'
 
+const currentLandingDomain = (requestedDomain?: string) => {
+  if (requestedDomain) {
+    const normalized = requestedDomain.toLowerCase()
+    return ['localhost', '127.0.0.1'].includes(normalized) ? landingCmsDomain : normalized
+  }
+  if (!import.meta.client) return landingCmsDomain
+  const hostname = window.location.hostname.toLowerCase()
+  return ['localhost', '127.0.0.1'].includes(hostname) ? landingCmsDomain : hostname
+}
+
 const listPageTypes = async (accessToken: string) => {
   const response = await apiRequest<CmsPageTypeDto[]>('/api/v1/admin/page-types', {
     headers: authHeaders(accessToken),
@@ -37,11 +47,11 @@ const listDomains = async (accessToken: string) => {
   return response.data
 }
 
-const createDomain = async (accessToken: string) => {
+const createDomain = async (accessToken: string, domainName = landingCmsDomain) => {
   const response = await apiRequest<CmsSeoDomainDto>('/api/v1/admin/seo-domains', {
     method: 'POST',
     headers: authHeaders(accessToken),
-    body: { domainName: landingCmsDomain, robotsTxtAllow: true },
+    body: { domainName, robotsTxtAllow: true },
   })
   return response.data
 }
@@ -56,12 +66,15 @@ const listPages = async (accessToken: string) => {
 
 export const getAdminLandingPage = async (accessToken: string) => {
   const pages = await listPages(accessToken)
-  return pages.find(page => page.slug === landingCmsSlug && page.domain?.domainName === landingCmsDomain) ?? null
+  const domain = currentLandingDomain()
+  return pages.find(page => page.slug === landingCmsSlug && page.domain?.domainName === domain)
+    ?? pages.find(page => page.slug === landingCmsSlug && page.domain?.domainName === landingCmsDomain)
+    ?? null
 }
 
-export const getPublishedLandingPage = async () => {
+export const getPublishedLandingPage = async (requestedDomain?: string) => {
   const response = await apiRequest<PublishedCmsPageDto>('/api/v1/pages/resolve', {
-    query: { domain: landingCmsDomain, slug: landingCmsSlug },
+    query: { domain: currentLandingDomain(requestedDomain), slug: landingCmsSlug },
   })
   return response.data
 }
@@ -73,7 +86,24 @@ const ensurePageType = async (accessToken: string) => {
 
 const ensureDomain = async (accessToken: string) => {
   const domains = await listDomains(accessToken)
-  return domains.find(domain => domain.domainName.toLowerCase() === landingCmsDomain) ?? await createDomain(accessToken)
+  const requested = currentLandingDomain()
+  return domains.find(domain => domain.domainName.toLowerCase() === requested)
+    ?? domains.find(domain => domain.domainName.toLowerCase() === landingCmsDomain)
+    ?? await createDomain(accessToken, requested)
+}
+
+export interface PublicContactChannelDto {
+  id: string
+  channelType: 'EMAIL' | 'PHONE' | 'WHATSAPP' | 'TELEGRAM'
+  label: string | null
+  value: string
+  isPrimary: boolean
+  sortOrder: number
+}
+
+export const getPublicContactChannels = async () => {
+  const response = await apiRequest<PublicContactChannelDto[]>('/api/v1/contact-channels')
+  return response.data
 }
 
 const createLandingPage = async (accessToken: string) => {
@@ -116,19 +146,35 @@ export const createLandingDraft = async (accessToken: string, pageId: string) =>
   return response.data
 }
 
-export const publishLandingUpdate = async (
+export const saveLandingDraft = async (
   accessToken: string,
   revision: LandingPageRevisionDto,
   document: LandingContentDocument,
 ) => {
-  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revision.id}/publish-update`, {
-    method: 'POST',
+  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revision.id}`, {
+    method: 'PATCH',
     headers: authHeaders(accessToken),
     body: {
       document,
       seo: revision.seo,
       expectedVersion: revision.version,
     },
+  })
+  return response.data
+}
+
+export const submitLandingRevision = async (accessToken: string, revisionId: string) => {
+  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revisionId}/submit`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const publishLandingRevision = async (accessToken: string, revisionId: string) => {
+  const response = await apiRequest<LandingPageRevisionDto>(`/api/v1/admin/page-revisions/${revisionId}/publish`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
   })
   return response.data
 }

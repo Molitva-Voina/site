@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
 import type { CommunityMemberDto, CommunityPostDto } from '~/shared/api/types'
+import { createCommunityInvitation } from '~/shared/api/community'
 
 interface WeeklySchedulePayload {
   timezone: string
@@ -129,6 +130,9 @@ const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
 const postToDelete = ref<CommunityPostDto | null>(null)
 const shareMessage = ref('')
+const invitePending = ref(false)
+const inviteLink = ref('')
+const inviteDialog = ref<HTMLDialogElement | null>(null)
 let shareMessageTimer: ReturnType<typeof setTimeout> | undefined
 let scheduleWindowSequence = 0
 
@@ -428,6 +432,36 @@ const setCoverImage = (event: Event) => {
   input.value = ''
 }
 
+const toggleLegacyComments = (event: Event) => {
+  emit('saveSettings', {
+    allowComments: (event.target as HTMLInputElement).checked,
+    autoPrayerSchedule: props.community.autoPrayerSchedule,
+  })
+}
+
+const openInvitation = async () => {
+  if (!props.accessToken || invitePending.value) return
+  invitePending.value = true
+  inviteLink.value = ''
+  try {
+    const invitation = await createCommunityInvitation(props.accessToken, props.community.id)
+    inviteLink.value = `${window.location.origin}/groups?invite=${encodeURIComponent(invitation.token)}`
+    inviteDialog.value?.showModal()
+  }
+  catch (error) {
+    announceShare(error instanceof Error ? error.message : 'Не удалось создать приглашение')
+  }
+  finally {
+    invitePending.value = false
+  }
+}
+
+const copyInvitation = async () => {
+  if (!inviteLink.value) return
+  await navigator.clipboard.writeText(inviteLink.value)
+  announceShare('Ссылка скопирована')
+}
+
 onBeforeUnmount(() => {
   clearPostImage()
   if (shareMessageTimer) clearTimeout(shareMessageTimer)
@@ -440,31 +474,28 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
 </script>
 
 <template>
-  <AppShell :title="props.community.title" active="communities" mobile-back-to="/communities">
+  <AppShell title="Новости сообщества" breadcrumb="Последние новости" active="communities" mobile-back-to="/communities">
     <div class="community-page">
-      <section class="community-cover" :class="{ 'community-cover--empty': !props.community.coverUrl }" aria-label="Обложка сообщества">
-        <img v-if="props.community.coverUrl" :src="props.community.coverUrl" :alt="`Обложка сообщества ${props.community.title}`">
-        <div v-else class="community-cover__fallback">
-          <img src="/icons/logo-cross.svg" alt="" width="54" height="72">
-          <span>Обложка сообщества</span>
+      <header class="legacy-community-profile">
+        <div class="legacy-community-profile__avatar">
+          <img v-if="props.community.coverUrl" :src="props.community.coverUrl" alt="">
+          <span v-else>{{ props.community.title.slice(0, 1).toUpperCase() }}</span>
+          <label v-if="props.isOwner"><input type="file" accept="image/jpeg,image/png,image/webp" hidden :disabled="props.coverPending" @change="setCoverImage">▣</label>
         </div>
-        <label v-if="props.isOwner" class="community-cover__action" :class="{ 'community-cover__action--pending': props.coverPending }">
-          <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="props.coverPending" @change="setCoverImage">
-          {{ props.coverPending ? 'Загружаем…' : props.community.coverUrl ? 'Изменить фото' : 'Добавить фото' }}
-        </label>
-      </section>
-      <header class="community-profile">
-        <p class="community-breadcrumbs"><NuxtLink to="/communities">Сообщества</NuxtLink> / {{ props.community.title }}</p>
-        <h2>{{ props.community.title }}</h2>
-        <p>{{ props.community.description || 'Описание сообщества пока не заполнено.' }}</p>
-        <strong>{{ props.community.membersLabel }} участников · {{ props.community.city }} · {{ props.membershipLabel }}</strong>
-        <div class="community-profile__actions">
-          <AppButton v-if="props.isOwner" variant="secondary" @click="openCommunityEditor">Изменить сообщество</AppButton>
-          <AppButton v-if="props.canManageSettings" variant="secondary" @click="openSettingsEditor">Настройки сообщества</AppButton>
-          <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить сообщество</AppButton>
-          <AppButton v-if="!props.authenticated" to="/login" variant="secondary">Войти, чтобы подписаться</AppButton>
+        <div class="legacy-community-profile__info">
+          <h2>{{ props.community.title }}</h2>
+          <p>{{ props.community.description }}</p>
+          <div class="community-meta">Основатель сообщества</div>
+          <div class="community-profile__actions">
+          <AppButton v-if="!props.authenticated" to="/?login=1" variant="secondary">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
-          <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Отписаться</AppButton>
+          <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Вы подписаны</AppButton>
+          <AppButton v-if="props.isOwner" @click="openPostEditor">Добавить пост</AppButton>
+          <AppButton v-if="props.isMember" variant="secondary" :disabled="invitePending" @click="openInvitation">Пригласить</AppButton>
+          <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить</AppButton>
+          <span>◎ Подписчиков: {{ props.community.membersLabel }}</span>
+          </div>
+          <label v-if="props.isOwner" class="legacy-allow-comments"><input :checked="props.community.allowComments" type="checkbox" @change="toggleLegacyComments"> Разрешить комментарии</label>
         </div>
         <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
       </header>
@@ -533,66 +564,9 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </form>
       </dialog>
 
-      <section v-if="props.community.live" class="community-live" aria-labelledby="live-title">
-        <span class="status-badge"><i /> Идёт сейчас</span>
-        <h2 id="live-title">{{ props.community.live.title }}</h2>
-        <p>{{ props.community.live.time }} · {{ props.community.live.participants }} участников</p>
-        <strong>Связь стабильна · текст синхронизирован</strong>
-        <div class="community-live__actions">
-          <AppButton :to="`/live/${props.community.live.id}`">Перейти в эфир</AppButton>
-          <details v-if="props.isOwner" class="live-management">
-            <summary>Управление эфиром</summary>
-            <button type="button" aria-label="Завершить эфир" @click="openFinishConfirm">Завершить эфир</button>
-          </details>
-        </div>
-      </section>
-      <section v-else class="community-no-live" aria-labelledby="no-live-title">
-        <h2 id="no-live-title">Сейчас нет действующей молитвы</h2>
-        <p>{{ props.community.scheduleWindows.length ? 'Регулярные часы молитвы указаны в недельном расписании ниже.' : 'Владелец сообщества пока не указал регулярные часы молитвы.' }}</p>
-        <AppButton
-          v-if="props.canCreatePrayer"
-          :to="`/broadcasts?community=${props.community.id}&create=1&mode=now`"
-        >Начать молитву</AppButton>
-      </section>
-
-      <section class="community-schedule" aria-labelledby="schedule-title">
-        <header>
-          <div>
-            <p>регулярные часы · {{ timezoneLabel(props.community.scheduleTimezone) }}</p>
-            <h2 id="schedule-title">Еженедельное расписание</h2>
-          </div>
-          <div class="community-schedule__actions">
-            <span v-if="props.community.autoPrayerSchedule" class="status-badge status-badge--live">Автозапуск включён</span>
-            <AppButton v-if="props.canManageSettings" @click="openScheduleEditor">
-              {{ props.community.scheduleWindows.length ? 'Редактировать расписание' : 'Настроить расписание' }}
-            </AppButton>
-          </div>
-        </header>
-        <p v-if="props.scheduleLoadError" class="product-message product-message--error" role="status">
-          {{ props.scheduleLoadError }}. Остальная страница сообщества продолжает работать.
-        </p>
-        <div v-if="scheduleDays.length" class="community-schedule__carousel community-schedule__week">
-          <CommunityScheduleCard
-            v-for="day in scheduleDays"
-            :key="day.weekday"
-            :day="day"
-          />
-        </div>
-        <div v-else class="community-schedule__empty">
-          <img src="/icons/logo-cross.svg" alt="" width="24" height="32">
-          <span>Владелец сообщества пока не указал регулярные часы молитвы.</span>
-        </div>
-      </section>
-
-      <CommunityPrayerRequests
-        :group-id="props.community.id"
-        :access-token="props.accessToken"
-        :can-moderate="props.canManageSettings || props.canModeratePostComments"
-      />
-
       <section class="community-feed" aria-labelledby="feed-title">
         <header>
-          <h2 id="feed-title">Лента сообщества</h2>
+          <h2 id="feed-title">Последние новости</h2>
           <div class="community-feed__actions">
             <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права участников</AppButton>
             <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
@@ -648,6 +622,15 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </div>
         <p v-if="shareMessage" class="post-share-feedback" role="status">{{ shareMessage }}</p>
       </section>
+
+      <dialog ref="inviteDialog" class="product-dialog" aria-labelledby="community-invite-title">
+        <form class="product-form" @submit.prevent="copyInvitation">
+          <header><h2 id="community-invite-title">Пригласить в сообщество</h2><button type="button" aria-label="Закрыть" @click="inviteDialog?.close()">×</button></header>
+          <p>Отправьте эту ссылку пользователю, которого хотите пригласить.</p>
+          <input :value="inviteLink" readonly @focus="($event.target as HTMLInputElement).select()">
+          <footer><AppButton type="submit">Копировать ссылку</AppButton><AppButton type="button" variant="secondary" @click="inviteDialog?.close()">Закрыть</AppButton></footer>
+        </form>
+      </dialog>
 
       <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="delete-post-title" @close="postToDelete = null">
         <form @submit.prevent="confirmDeletePost">

@@ -101,6 +101,43 @@ export const getAdminUser = async (accessToken: string, userId: string) => {
   return response.data
 }
 
+export const createAdminUser = async (
+  accessToken: string,
+  payload: { email: string, accountKind: AccountKind, profile: Partial<UserProfileDto> },
+) => {
+  const response = await apiRequest<AdminUserDto>('/api/v1/admin/users', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return response.data
+}
+
+export const updateAdminUser = async (
+  accessToken: string,
+  userId: string,
+  payload: { accountKind: AccountKind, profile: Partial<UserProfileDto> },
+) => {
+  const response = await apiRequest<AdminUserDto>(`/api/v1/admin/users/${userId}`, {
+    method: 'PATCH', headers: authHeaders(accessToken), body: payload,
+  })
+  return response.data
+}
+
+export const changeAdminUserStatus = async (
+  accessToken: string,
+  userId: string,
+  status: UserStatus,
+  reason: string,
+) => {
+  const response = await apiRequest<AdminUserDto>(`/api/v1/admin/users/${userId}/status`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: { status, reason },
+  })
+  return response.data
+}
+
 export const listAccountReviews = async (
   accessToken: string,
   params: { page?: number, limit?: number, status?: ReviewStatus, accountKind?: AccountKind } = {},

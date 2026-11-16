@@ -221,6 +221,7 @@ export interface PrayerSessionDto {
   integration?: { provider: string, status: string, updatedAt: string } | null
   me?: { role: string, voiceRole: string, status: string, mediaAccessVersion: string } | null
   capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, guestListen?: boolean }
+  initialInvitation?: { id: string, token: string, expiresAt: string | null, maxUses: number | null, useCount: number } | null
 }
 
 export interface PrayerCategoryDto {
@@ -420,6 +421,7 @@ export interface LandingContentSection {
 export interface LandingContentDocumentV2 {
   schemaVersion: 2
   settings: Record<string, unknown>
+  content?: Record<string, Record<string, unknown>>
   sections: LandingContentSection[]
 }
 

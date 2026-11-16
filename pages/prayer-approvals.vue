@@ -3,6 +3,9 @@ import { decidePrayerApproval, listPrayerApprovals, type PrayerApprovalDto } fro
 
 const { accessToken, bootstrapped, bootstrapError, bootstrap } = useAuth()
 const { canReviewPrayerSessions } = useProductAccess()
+const route = useRoute()
+const router = useRouter()
+const selectedType = computed(() => route.query.type === '2' ? 'approved' : route.query.type === '3' ? 'rejected' : 'pending')
 const approvals = ref<PrayerApprovalDto[]>([])
 const pending = ref(false)
 const busyId = ref('')
@@ -16,7 +19,7 @@ const load = async () => {
   pending.value = true
   errorMessage.value = ''
   try {
-    approvals.value = await listPrayerApprovals(accessToken.value)
+    approvals.value = await listPrayerApprovals(accessToken.value, selectedType.value)
   }
   catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить очередь'
@@ -51,25 +54,42 @@ const openReject = (approval: PrayerApprovalDto) => {
   rejectDialog.value?.showModal()
 }
 
-watch([accessToken, canReviewPrayerSessions], load, { immediate: true })
+const selectType = (type: '1' | '2' | '3') => router.push({ query: { ...route.query, type } })
+const dateTime = (value?: string | null) => value ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : ''
+
+watch([accessToken, canReviewPrayerSessions, selectedType], load, { immediate: true })
 useSeoMeta({ title: 'Благословения молитв — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell title="Благословения" active="prayer-approvals">
+  <AppShell title="Запросы на молитву" breadcrumb="Список запросов" active="prayer-approvals">
     <section class="product-page" aria-labelledby="approvals-title">
-      <header class="product-page__hero"><div><p>служебная очередь</p><h2 id="approvals-title">Заявки на молитвенные эфиры</h2><span>Проверьте содержание и примите решение до начала трансляции.</span></div><AppButton v-if="canReviewPrayerSessions" variant="secondary" :disabled="pending" @click="load">Обновить</AppButton></header>
+      <h2 id="approvals-title" class="visually-hidden">Список запросов</h2>
+      <div class="legacy-request-tabs">
+        <button type="button" :class="{ active: selectedType === 'pending' }" @click="selectType('1')">Новые</button>
+        <button type="button" class="success" :class="{ active: selectedType === 'approved' }" @click="selectType('2')">Благословленные</button>
+        <button type="button" class="danger" :class="{ active: selectedType === 'rejected' }" @click="selectType('3')">Отклоненные</button>
+      </div>
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
       <div v-else-if="!canReviewPrayerSessions" class="product-empty-state"><span aria-hidden="true">✓</span><h2>Недостаточно прав</h2><p>Нужно право на рассмотрение заявок Prayer.</p></div>
       <p v-else-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем очередь…</div>
-      <div v-else-if="canReviewPrayerSessions && approvals.length" class="workspace-list">
-        <article v-for="approval in approvals" :key="approval.session.id">
-          <div><p>{{ approval.session.urgency === 'sos' ? 'срочная заявка' : 'молитвенный эфир' }}</p><h3>{{ approval.session.name }}</h3><span>{{ approval.session.description || 'Описание не добавлено' }}</span></div>
-          <div class="workspace-actions"><AppButton variant="secondary" :disabled="Boolean(busyId)" @click="openReject(approval)">Отклонить</AppButton><AppButton :disabled="Boolean(busyId)" @click="decide(approval, true)">{{ busyId === approval.session.id ? 'Сохраняем…' : 'Благословить' }}</AppButton></div>
+      <div v-else-if="canReviewPrayerSessions && approvals.length" class="legacy-request-grid">
+        <article v-for="approval in approvals" :key="approval.session.id" class="legacy-request-card">
+          <header><span class="legacy-request-avatar">☦</span><div><p>{{ approval.session.urgency === 'sos' ? '(SOS) Срочная' : 'Трансляция' }}</p><h3>{{ approval.session.name }}</h3></div></header>
+          <p>{{ approval.session.description || 'Описание не добавлено' }}</p>
+          <table><tbody>
+            <tr><td>ID:</td><td>{{ approval.session.id }}</td></tr>
+            <tr><td>Молитва:</td><td>{{ approval.session.prayer?.name || (approval.session.urgency === 'sos' ? '(SOS) Срочная' : 'Не выбрано') }}</td></tr>
+            <tr><td>Дата создания:</td><td>{{ dateTime(approval.session.createdAt) }}</td></tr>
+            <tr><td>Дата начала:</td><td>{{ approval.session.urgency === 'sos' ? 'Немедленно' : dateTime(approval.session.plannedAt) }}</td></tr>
+            <tr><td>Дата окончания:</td><td>{{ dateTime(approval.session.plannedEndAt) }}</td></tr>
+            <tr><td>Причина отклонения:</td><td>{{ approval.reason || 'Не указано' }}</td></tr>
+          </tbody></table>
+          <div v-if="selectedType === 'pending'" class="legacy-request-actions"><button type="button" class="success" :disabled="Boolean(busyId)" @click="decide(approval, true)">Благословить</button><button type="button" class="danger" :disabled="Boolean(busyId)" @click="openReject(approval)">Отклонить</button></div>
         </article>
       </div>
-      <div v-else-if="canReviewPrayerSessions && !pending" class="product-empty-state"><span aria-hidden="true">✓</span><h2>Очередь пуста</h2><p>Новых заявок на рассмотрение нет.</p></div>
+      <div v-else-if="canReviewPrayerSessions && !pending" class="legacy-empty-row">Запросы не найдены.</div>
     </section>
 
     <dialog ref="rejectDialog" class="product-dialog" aria-labelledby="reject-approval-title">
@@ -82,12 +102,3 @@ useSeoMeta({ title: 'Благословения молитв — Молитва 
     </dialog>
   </AppShell>
 </template>
-
-<style scoped>
-.workspace-list { display: grid; gap: 1rem; }
-.workspace-list article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
-.workspace-list article p { color: var(--accent); font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-.workspace-list article span { color: var(--text-secondary); }
-.workspace-actions { display: flex; gap: .6rem; }
-@media (max-width: 720px) { .workspace-list article { align-items: stretch; flex-direction: column; } .workspace-actions { width: 100%; } }
-</style>

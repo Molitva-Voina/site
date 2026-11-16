@@ -87,9 +87,9 @@ export const changeMySupportStatus = async (
   return response.data
 }
 
-export const listPrayerApprovals = async (accessToken: string) => {
+export const listPrayerApprovals = async (accessToken: string, status = 'pending') => {
   const response = await apiRequest<PrayerApprovalDto[]>('/api/v1/moderation/approvals', {
-    query: { limit: 100 },
+    query: { limit: 100, status },
     headers: authHeaders(accessToken),
   })
   return response.data

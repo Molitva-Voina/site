@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   telemetry: false,
   devtools: { enabled: false },
   experimental: { appManifest: false },
-  css: ['~/assets/css/main.css', '~/assets/css/app.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/app.css', '~/assets/css/legacy-cabinet.css'],
   components: [{ path: '~/components', pathPrefix: false }],
   modules: ['@nuxtjs/color-mode'],
   runtimeConfig: {

@@ -1,465 +1,402 @@
 <script setup lang="ts">
 import LandingInlineEditor from '~/components/landing/LandingInlineEditor.vue'
+import { ApiError } from '~/shared/api/types'
+import { diocesesRequest, oauthProvidersRequest, type OAuthProvider } from '~/shared/api/auth'
+import { getPublicContactChannels } from '~/shared/api/cms'
+import { getLegalDocument } from '~/shared/api/landing'
 
-const {
-  broadcasts,
-  schedule,
-  communities,
-  books,
-  miracles,
-  sessionsPending,
-  sessionsError,
-  refreshSessions,
-  communitiesPending,
-  communitiesError,
-  refreshCommunities,
-  booksPending,
-  booksError,
-  refreshBooks,
-  miraclesPending,
-  miraclesError,
-  refreshMiracles,
-} = useLandingData()
-const editor = useLandingEditor()
+type ModalName = 'login' | 'recover' | 'register' | 'privacy' | 'terms' | 'generic' | null
+type AccountKind = 'LAYPERSON' | 'CLERGY' | 'CHURCH'
+interface CmsLink { id: string, label: string, href: string }
+interface CmsFeature { id: string, title: string, body: string, iconAssetId?: string | null, href?: string | null }
+
+const auth = useAuth()
+const landingEditor = useLandingEditor()
+await landingEditor.bootstrap()
+const route = useRoute()
 const clientMounted = ref(false)
-const inlineEditor = ref<{
-  stagePendingChanges: () => number
-  markPendingChangesSaved: () => void
-} | null>(null)
-const publishNotice = ref<string | null>(null)
-const editingEnabled = computed(() => clientMounted.value && editor.enabled.value)
-const heroFallbackUrl = '/images/hero.png'
-const heroBackgroundUrl = ref<string | null>(null)
-const heroBackgroundLoading = ref(true)
-let heroRequestVersion = 0
+const inlineEditor = ref<InstanceType<typeof LandingInlineEditor> | null>(null)
+const activeModal = ref<ModalName>(null)
+const previousAuthModal = ref<'login' | 'recover' | 'register' | null>(null)
+const menuOpen = ref(false)
+const scrolled = ref(false)
+const submitting = ref(false)
+const genericTitle = ref('')
+const genericText = ref('')
+const loginEmail = ref('')
+const loginPassword = ref('')
+const recoverEmail = ref('')
+const recoverAccepted = ref(false)
+const accountKind = ref<AccountKind>('LAYPERSON')
+const displayName = ref('')
+const email = ref('')
+const password = ref('')
+const passwordConfirmation = ref('')
+const phone = ref('')
+const address = ref('')
+const dioceseId = ref('')
+const churchName = ref('')
+const churchAddress = ref('')
+const supervisorName = ref('')
+const supervisorPhone = ref('')
+const registrationAccepted = ref(false)
+let revealObserver: IntersectionObserver | null = null
 
-const preloadImage = (url: string) => new Promise<void>((resolve, reject) => {
-  const image = new Image()
-  image.addEventListener('load', () => resolve(), { once: true })
-  image.addEventListener('error', () => reject(new Error('image-load-failed')), { once: true })
-  image.src = url
+const oauthProviders = await useAsyncData('legacy-landing-oauth-providers', oauthProvidersRequest, { default: () => [] })
+const dioceses = await useAsyncData('legacy-landing-dioceses', diocesesRequest, { default: () => [] })
+const legalDocuments = await useAsyncData('legacy-landing-legal-documents', async () => {
+  const [terms, privacy] = await Promise.all([getLegalDocument('terms'), getLegalDocument('privacy')])
+  return { terms, privacy }
 })
+const contacts = await useAsyncData('legacy-landing-contact-channels', getPublicContactChannels, { default: () => [] })
 
-const heroLegacySource = computed(() => {
-  const entry = Object.entries(editor.entries.value).find(([key, value]) => (
-    value.kind === 'image' && key.includes('section:nth-of-type(1)')
-  ))?.[1]
-  return typeof entry?.value === 'string' && entry.value.trim() ? entry.value.trim() : null
+const cmsContent = computed(() => {
+  const document = landingEditor.document.value
+  return document.schemaVersion === 2 ? document.content || {} : {}
 })
-
-watch([editor.ready, editor.heroBackgroundAssetId, heroLegacySource], async ([ready, assetId, legacySource]) => {
-  const requestVersion = ++heroRequestVersion
-  if (import.meta.server || !ready) {
-    heroBackgroundUrl.value = null
-    heroBackgroundLoading.value = true
-    return
+const cmsText = (section: string, field: string, fallback: string) => {
+  const value = cmsContent.value[section]?.[field]
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback
+}
+const cmsBoolean = (section: string, field: string, fallback: boolean) => {
+  const value = cmsContent.value[section]?.[field]
+  return typeof value === 'boolean' ? value : fallback
+}
+const isCmsLink = (value: unknown): value is CmsLink => Boolean(
+  value
+  && typeof value === 'object'
+  && typeof (value as CmsLink).id === 'string'
+  && typeof (value as CmsLink).label === 'string'
+  && typeof (value as CmsLink).href === 'string',
+)
+const isCmsFeature = (value: unknown): value is CmsFeature => Boolean(
+  value
+  && typeof value === 'object'
+  && typeof (value as CmsFeature).id === 'string'
+  && typeof (value as CmsFeature).title === 'string'
+  && typeof (value as CmsFeature).body === 'string',
+)
+const cmsLinks = (section: string, field: string) => {
+  const value = cmsContent.value[section]?.[field]
+  return Array.isArray(value) ? value.filter(isCmsLink) : []
+}
+const cmsFeatures = (section: string) => {
+  const value = cmsContent.value[section]?.items
+  return Array.isArray(value) ? value.filter(isCmsFeature) : []
+}
+const defaultHeaderNavigation: CmsLink[] = [
+  { id: 'about', label: 'О проекте', href: '#about' },
+  { id: 'how', label: 'Как это работает', href: '#how' },
+  { id: 'community', label: 'Сообщество', href: '#community' },
+  { id: 'spiritual', label: 'Духовная основа', href: '#spiritual' },
+  { id: 'contacts', label: 'Контакты', href: '#contacts' },
+]
+const defaultHeroActions: CmsLink[] = [
+  { id: 'start', label: 'Начать молитву', href: '#login' },
+  { id: 'about', label: 'Узнать больше', href: '#about' },
+]
+const defaultFeatures: CmsFeature[] = [
+  { id: 'create', title: 'Создавайте молитвы', body: 'Запускайте онлайн-молитвы в прямом эфире или планируйте их на определённое время. Аудиоконференция и чат — всё в одном месте.' },
+  { id: 'invite', title: 'Приглашайте участников', body: 'Приглашайте к участию родных, друзей или всех желающих. Молитвы могут быть открытыми для всех или частными — для узкого круга.' },
+  { id: 'text', title: 'Выбирайте текст молитвы', body: 'Подбирайте текст молитвы в соответствии с церковной традицией — в полном согласии с православным календарём и уставом.' },
+  { id: 'intention', title: 'Указывайте намерение', body: 'Определяйте цель молитвы — о здравии, упокоении, помощи в жизненных обстоятельствах или благодарение.' },
+  { id: 'join', title: 'Присоединяйтесь', body: 'Находите уже запланированные молитвы и участвуйте в них. Будьте вместе в вере, даже находясь далеко друг от друга.' },
+  { id: 'clergy', title: 'Благословение священнослужителей', body: 'Зарегистрированные священнослужители доступны на платформе. При желании вы можете обратиться к ним за благословением и духовным советом.' },
+]
+const defaultCommunityItems: CmsFeature[] = [
+  { id: 'groups', title: 'Сообщества по интересам', body: 'Создавайте и присоединяйтесь к группам по духовным темам, объединяйте единомышленников для совместного делания.' },
+  { id: 'stories', title: 'Размышления и свидетельства', body: 'Делитесь духовными размышлениями, свидетельствами и просьбами о молитве с другими участниками проекта.' },
+  { id: 'messages', title: 'Личные беседы', body: 'Общайтесь в личных беседах, поддерживайте друг друга в вере и укрепляйте братские связи.' },
+]
+const defaultCtaActions: CmsLink[] = [
+  { id: 'register', label: 'Зарегистрироваться', href: '#register' },
+  { id: 'create', label: 'Создать молитву', href: '#login' },
+]
+const headerNavigation = computed(() => cmsLinks('header', 'navigation').length ? cmsLinks('header', 'navigation') : defaultHeaderNavigation)
+const heroActions = computed(() => cmsLinks('hero', 'actions').length ? cmsLinks('hero', 'actions') : defaultHeroActions)
+const featureItems = computed(() => cmsFeatures('features').length ? cmsFeatures('features') : defaultFeatures)
+const communityItems = computed(() => cmsFeatures('community').length ? cmsFeatures('community') : defaultCommunityItems)
+const spiritualItems = computed(() => cmsFeatures('spiritual'))
+const communityActions = computed(() => cmsLinks('community', 'actions'))
+const ctaActions = computed(() => cmsLinks('cta', 'actions').length ? cmsLinks('cta', 'actions') : defaultCtaActions)
+const footerNavigation = computed(() => cmsLinks('footer', 'navigation'))
+const cmsAssetIds = computed(() => {
+  const ids = new Set<string>()
+  const add = (value: unknown) => { if (typeof value === 'string' && /^\d+$/.test(value)) ids.add(value) }
+  add(cmsContent.value.header?.logoAssetId)
+  add(cmsContent.value.hero?.backgroundAssetId)
+  add(cmsContent.value.about?.imageAssetId)
+  add(cmsContent.value.community?.imageAssetId)
+  add(cmsContent.value.cta?.backgroundAssetId)
+  ;['features', 'spiritual'].forEach(section => cmsFeatures(section).forEach(item => add(item.iconAssetId)))
+  return [...ids].sort()
+})
+const cmsAssetKey = computed(() => cmsAssetIds.value.join(','))
+const cmsAssets = await useAsyncData('legacy-landing-cms-assets', async () => Object.fromEntries(
+  await Promise.all(cmsAssetIds.value.map(async id => [id, (await landingEditor.getAssetPublicUrl(id)).url])),
+), { default: () => ({} as Record<string, string>), watch: [cmsAssetKey] })
+const assetUrl = (value: unknown) => typeof value === 'string' ? cmsAssets.data.value[value] || '' : ''
+const sectionAssetUrl = (section: string, field: string) => assetUrl(cmsContent.value[section]?.[field])
+const assetBackgroundStyle = (section: string, field: string) => {
+  const url = sectionAssetUrl(section, field)
+  return url ? { '--editor-background-image': `url("${url.replaceAll('"', '%22')}")` } : {}
+}
+const fallbackFeatureIcons = ['🔔', '👥', '📖', '🕯️', '📅', '⛪']
+const fallbackCommunityIcons = ['🌿', '✍️', '💬']
+const safeSetting = (field: string, fallback: string) => {
+  const document = landingEditor.document.value
+  const value = document.schemaVersion === 2 ? document.settings[field] : null
+  return typeof value === 'string' && /^[a-z0-9-]{1,40}$/i.test(value) ? value : fallback
+}
+const handleCmsAction = (event: MouseEvent, href: string) => {
+  if (href === '#login' || href === '/login') {
+    event.preventDefault()
+    openModal('login')
   }
-  heroBackgroundLoading.value = true
-  try {
-    const source = assetId
-      ? (await editor.getAssetPublicUrl(assetId)).url
-      : legacySource || heroFallbackUrl
-    await preloadImage(source)
-    if (requestVersion === heroRequestVersion) heroBackgroundUrl.value = source
+  else if (href === '#register' || href === '/register') {
+    event.preventDefault()
+    openModal('register')
   }
-  catch {
-    if (requestVersion === heroRequestVersion) heroBackgroundUrl.value = heroFallbackUrl
-  }
-  finally {
-    if (requestVersion === heroRequestVersion) heroBackgroundLoading.value = false
-  }
-}, { immediate: true })
-
-const heroBackgroundStyle = computed(() => ({
-  '--editor-background-image': heroBackgroundUrl.value
-    ? `url("${heroBackgroundUrl.value.replaceAll('"', '%22')}")`
-    : 'none',
-}))
-
+  closeMenu()
+}
 const publishLanding = async () => {
-  publishNotice.value = null
   inlineEditor.value?.stagePendingChanges()
-  stageRolePointChanges()
+  try {
+    await landingEditor.publish()
+    inlineEditor.value?.markPendingChangesSaved()
+  }
+  catch {
+    // useLandingEditor exposes the localized error in the toolbar.
+  }
+}
+const contactHref = (type: string, value: string) => type === 'EMAIL'
+  ? `mailto:${value}`
+  : type === 'PHONE' ? `tel:${value.replace(/[^+\d]/g, '')}`
+    : type === 'WHATSAPP' ? `https://wa.me/${value.replace(/\D/g, '')}`
+      : type === 'TELEGRAM' ? `https://t.me/${value.replace(/^@/, '')}` : '#'
 
-  if (!editor.hasDraftChanges.value && editor.pendingChanges.value === 0) {
-    publishNotice.value = 'Нет изменений для публикации.'
+const enabledOAuthProviders = computed(() => oauthProviders.data.value.filter(provider => provider.enabled))
+const currentLegalDocument = computed(() => activeModal.value === 'privacy'
+  ? legalDocuments.data.value?.privacy
+  : legalDocuments.data.value?.terms)
+const normalizeError = (error: unknown) => error instanceof ApiError
+  ? error.message
+  : error instanceof Error ? error.message : 'Не удалось выполнить действие. Попробуйте ещё раз.'
+
+const openModal = (modal: Exclude<ModalName, null>) => {
+  activeModal.value = modal
+  menuOpen.value = false
+}
+const closeModal = () => {
+  if ((activeModal.value === 'privacy' || activeModal.value === 'terms') && previousAuthModal.value) {
+    activeModal.value = previousAuthModal.value
+    previousAuthModal.value = null
     return
   }
+  activeModal.value = null
+  previousAuthModal.value = null
+}
+const openLegal = (type: 'privacy' | 'terms') => {
+  if (activeModal.value === 'login' || activeModal.value === 'register' || activeModal.value === 'recover') {
+    previousAuthModal.value = activeModal.value
+  }
+  activeModal.value = type
+}
+const showGeneric = (title: string, text: string) => {
+  genericTitle.value = title
+  genericText.value = text
+  activeModal.value = 'generic'
+}
 
+const submitLogin = async () => {
+  if (!loginEmail.value.trim()) return showGeneric('Ошибка', 'Не указан e-mail')
+  if (loginPassword.value.length < 6) return showGeneric('Ошибка', 'Пароль должен быть больше 6 символов')
+  submitting.value = true
   try {
-    const result = await editor.publish()
-    inlineEditor.value?.markPendingChangesSaved()
-    publishNotice.value = result.changedCount > 0
-      ? `Опубликовано изменений: ${result.changedCount}.`
-      : 'Изменения успешно опубликованы.'
+    await auth.login(loginEmail.value.trim(), loginPassword.value)
+    await navigateTo('/')
   }
-  catch {
-    // The editor toolbar renders the normalized API error.
-  }
+  catch (error) { showGeneric('Ошибка', normalizeError(error)) }
+  finally { submitting.value = false }
 }
 
-const liveParticipantsLabel = computed(() => {
-  if (sessionsPending.value) return 'Считаем участников…'
-  if (!broadcasts.value.length) return 'Активных трансляций сейчас нет'
-  const total = broadcasts.value.reduce((sum, item) => sum + item.viewers, 0)
-  return `Сейчас молятся: ${new Intl.NumberFormat('ru-RU').format(total)} человек`
-})
-
-const steps = [
-  { number: '01', icon: '/icons/book-open.svg', title: 'Выберите молитву', text: 'Найдите нужный текст в нашей библиотеке или выберите активное богослужение в расписании монастырей и храмов.' },
-  { number: '02', icon: '/icons/headphones.svg', title: 'Присоединяйтесь к эфиру', text: 'Слушайте чистое чтение священнослужителей, видя текст молитвы на экране синхронно с голосом чтеца.' },
-  { number: '03', icon: '/icons/heart.svg', title: 'Молитесь соборно', text: 'Объединяйте свои намерения с сотнями верующих. Где двое или трое собраны во имя Моё, там Я посреди них.' },
-]
-
-const roleBlueprints = [
-  { icon: '/icons/user.svg', title: 'Мирянин', text: 'Молится вместе с Церковью, участвует в сообществах и поддерживает храмы.', points: ['Присоединение к молитвенным трансляциям', 'Чтение интерактивных молитвенных текстов', 'Участие в духовных общинах и обсуждениях', 'Записки о здравии и упокоении'] },
-  { icon: '/icons/shield.svg', title: 'Священник', text: 'Ведёт трансляции, наставляет общины и совершает молитвенное поминовение.', points: ['Организация и ведение трансляций', 'Создание и модерирование общин', 'Пастырские наставления и ответы', 'Поминовение поданных записок'] },
-  { icon: '/icons/globe.svg', title: 'Храм', text: 'Публикует расписание и новости, проводит трансляции и собирает помощь на нужды прихода.', points: ['Управление официальным календарём', 'Стриминг праздничных богослужений', 'Сбор пожертвований на нужды', 'Официальные приходские новости'] },
-]
-
-const defaultRoles = roleBlueprints.map((role, roleIndex) => ({
-  ...role,
-  points: role.points.map((text, pointIndex) => ({ id: `${roleIndex}-${pointIndex}`, text })),
-}))
-
-const roles = ref(defaultRoles.map(role => ({
-  ...role,
-  points: role.points.map(point => ({ ...point })),
-})))
-
-const persistRolePoints = async () => {
-  const points = roles.value.map(role => role.points.map(point => ({ ...point })))
-  editor.setRolePoints(points)
+const submitRecover = async () => {
+  if (!recoverEmail.value.trim()) return showGeneric('Ошибка восстановления', 'Не указан e-mail')
+  if (!recoverAccepted.value) return showGeneric('Ошибка восстановления', 'Не принято соглашение')
+  submitting.value = true
   try {
-    await editor.save()
+    await auth.forgotPassword(recoverEmail.value.trim())
+    recoverEmail.value = ''
+    recoverAccepted.value = false
+    showGeneric('Восстановление доступа', '<p>На указанный Вами e-mail было отправлено письмо с новыми реквизитами к аккаунту.</p><p>Если письма нет во ВХОДЯЩИХ проверьте пожалуйста папку СПАМ.</p>')
   }
-  catch {
-    // The shared editor state already exposes the API error in the toolbar.
+  catch (error) { showGeneric('Ошибка восстановления', normalizeError(error)) }
+  finally { submitting.value = false }
+}
+
+const registrationErrors = () => {
+  const errors: string[] = []
+  if (accountKind.value !== 'CHURCH' && displayName.value.trim().length < 2) errors.push('не указано имя')
+  if (!email.value.trim()) errors.push('не указан e-mail')
+  if (password.value.length < 6) errors.push('пароль должен быть больше 6 символов')
+  if (!passwordConfirmation.value) errors.push('не введен пароль повторно')
+  if (password.value !== passwordConfirmation.value) errors.push('пароли не совпадают')
+  if (accountKind.value !== 'LAYPERSON') {
+    if (!dioceseId.value) errors.push('не выбрана епархия')
+    if (churchName.value.trim().length < 2) errors.push('не указано название храма')
+    if (churchAddress.value.trim().length < 2) errors.push('не указан адрес храма')
+    if (supervisorName.value.trim().length < 2) errors.push('не указано имя настоятеля')
   }
+  if (accountKind.value === 'CLERGY' && supervisorPhone.value.replace(/\D/g, '').length < 11) errors.push('некорректный телефон настоятеля')
+  if (!registrationAccepted.value) errors.push('не принято соглашение')
+  return errors
 }
 
-const addRolePoint = (roleIndex: number) => {
-  const role = roles.value[roleIndex]
-  if (!role) return
-  const point = { id: `extra-${Date.now()}-${role.points.length}`, text: 'Новый пункт' }
-  role.points.push(point)
-  editor.markChanged(`role-point:${roleIndex}:${point.id}`)
-}
-
-const saveRolePointStructure = async (event: Event) => {
-  const element = event.target as HTMLElement
-  const roleIndex = Number(element.dataset.roleIndex)
-  const pointId = element.dataset.rolePointId
-  const role = roles.value[roleIndex]
-  const point = role?.points.find(item => item.id === pointId)
-  if (point) point.text = element.textContent?.trim() || point.text
-  await persistRolePoints()
-}
-
-const deleteRolePoint = async (event: Event) => {
-  const element = event.target as HTMLElement
-  const roleIndex = Number(element.dataset.roleIndex)
-  const pointId = element.dataset.rolePointId
-  const role = roles.value[roleIndex]
-  if (!role || !pointId) return
-  role.points = role.points.filter(point => point.id !== pointId)
-  await persistRolePoints()
-}
-
-const stageRolePointChanges = () => {
-  if (import.meta.server) return 0
-
-  const renderedPoints = new Map<string, string>()
-  document.querySelectorAll<HTMLElement>('[data-editor-deletable="role-point"]').forEach((element) => {
-    const roleIndex = element.dataset.roleIndex
-    const pointId = element.dataset.rolePointId
-    if (roleIndex === undefined || !pointId) return
-    renderedPoints.set(`${roleIndex}:${pointId}`, element.textContent?.trim() || '')
-  })
-
-  roles.value.forEach((role, roleIndex) => {
-    role.points.forEach((point) => {
-      const rendered = renderedPoints.get(`${roleIndex}:${point.id}`)
-      if (rendered !== undefined) point.text = rendered
+const submitRegistration = async () => {
+  const errors = registrationErrors()
+  if (errors.length) return showGeneric('Ошибка', `<p><b>Обратите пожалуйста внимание:</b></p>${errors.map(error => `- ${error}<br>`).join('')}`)
+  if (!legalDocuments.data.value) return showGeneric('Ошибка', 'Не удалось получить актуальные версии документов.')
+  submitting.value = true
+  try {
+    const profile = accountKind.value === 'LAYPERSON'
+      ? { displayName: displayName.value.trim(), phone: phone.value.trim() || null, address: address.value.trim() || null }
+      : accountKind.value === 'CLERGY'
+        ? { displayName: displayName.value.trim(), dioceseId: dioceseId.value, churchName: churchName.value.trim(), churchAddress: churchAddress.value.trim(), supervisorName: supervisorName.value.trim(), supervisorPhone: supervisorPhone.value.trim() }
+        : { phone: phone.value.trim() || null, dioceseId: dioceseId.value, churchName: churchName.value.trim(), churchAddress: churchAddress.value.trim(), supervisorName: supervisorName.value.trim() }
+    await auth.register({
+      email: email.value.trim(),
+      password: password.value,
+      passwordConfirmation: passwordConfirmation.value,
+      accountKind: accountKind.value,
+      profile,
+      consents: [
+        { documentCode: legalDocuments.data.value.terms.code, documentVersion: legalDocuments.data.value.terms.version },
+        { documentCode: legalDocuments.data.value.privacy.code, documentVersion: legalDocuments.data.value.privacy.version },
+      ],
     })
-  })
-
-  const next = roles.value.map(role => role.points.map(point => ({ ...point })))
-  const saved = editor.rolePoints.value
-  const savedByKey = new Map<string, string>()
-  saved.forEach((points, roleIndex) => points.forEach(point => savedByKey.set(`${roleIndex}:${point.id}`, point.text)))
-  const nextByKey = new Map<string, string>()
-  next.forEach((points, roleIndex) => points.forEach(point => nextByKey.set(`${roleIndex}:${point.id}`, point.text)))
-
-  const changedKeys = new Set<string>()
-  savedByKey.forEach((value, key) => {
-    if (nextByKey.get(key) !== value) changedKeys.add(key)
-  })
-  nextByKey.forEach((value, key) => {
-    if (savedByKey.get(key) !== value) changedKeys.add(key)
-  })
-
-  if (changedKeys.size) {
-    editor.setRolePoints(next)
-    changedKeys.forEach(key => editor.markChanged(`role-point:${key}`))
+    showGeneric('Регистрация завершена', '<p>На Ваш ящик электронной почты отправлена ссылка для активации аккаунта и входа в систему.</p><p>Если письма нет во ВХОДЯЩИХ проверьте пожалуйста папку СПАМ.</p>')
   }
-  return changedKeys.size
+  catch (error) { showGeneric('Ошибка регистрации', normalizeError(error)) }
+  finally { submitting.value = false }
 }
 
-watch(editor.rolePoints, (savedPoints) => {
-  if (!savedPoints.length) return
-  roles.value.forEach((role, index) => {
-    if (Array.isArray(savedPoints[index])) {
-      role.points = savedPoints[index]!.map((point, pointIndex) => ({
-        ...point,
-        text: point.text.trim() || defaultRoles[index]?.points[pointIndex]?.text || 'Пункт роли',
-      }))
-    }
-  })
-}, { deep: true, immediate: true })
+const startOAuth = (provider: OAuthProvider) => {
+  if (!import.meta.client) return
+  const callback = new URL('/oauth/callback', window.location.origin)
+  callback.searchParams.set('intent', activeModal.value === 'register' ? 'register' : 'login')
+  callback.searchParams.set('provider', provider)
+  callback.searchParams.set('redirect', '/')
+  const start = new URL(`/api/v1/auth/oauth/${provider}/start`, window.location.origin)
+  start.searchParams.set('returnUrl', callback.toString())
+  window.location.assign(start)
+}
+const closeMenu = () => { menuOpen.value = false }
+const onScroll = () => { scrolled.value = window.scrollY > 40 }
 
-watch(editor.pendingChanges, (count) => {
-  if (count > 0) publishNotice.value = null
-})
-
-watch(editor.enabled, () => {
-  if (clientMounted.value) void editor.bootstrap(true)
-})
-
+watch(activeModal, (modal) => { if (import.meta.client) document.body.style.overflow = modal ? 'hidden' : '' })
 onMounted(() => {
   clientMounted.value = true
-  void editor.bootstrap(true)
+  if (landingEditor.enabled.value) void landingEditor.bootstrap(true)
+  else void landingEditor.bootstrap()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+  revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible')
+        revealObserver?.unobserve(entry.target)
+      }
+    })
+  }, { threshold: 0.15, rootMargin: '0px 0px -30px 0px' })
+  document.querySelectorAll('.legacy-landing .reveal').forEach(element => revealObserver?.observe(element))
+  const messages: Record<string, [string, string]> = {
+    register_success: ['Регистрация завершена', '<p>На Ваш ящик электронной почты отправлена ссылка для активации аккаунта и входа в систему.</p><p>Если письма нет во ВХОДЯЩИХ проверьте пожалуйста папку СПАМ.</p>'],
+    register_error: ['Ошибка регистрации', 'Регистрация пользователя неуспешна.'],
+    recover_send_mail: ['Восстановление доступа', '<p>На указанный Вами e-mail было отправлено письмо с новыми реквизитами к аккаунту.</p><p>Если письма нет во ВХОДЯЩИХ проверьте пожалуйста папку СПАМ.</p>'],
+    recover_error: ['Ошибка восстановления', 'Не удалось восстановить доступ. Попробуйте ещё раз.'],
+    recover_finish: ['Доступ восстановлен', '<p>На Ваш ящик электронной почты отправлены новые реквизиты для доступа к аккаунту.</p><p>Если письма нет во ВХОДЯЩИХ проверьте пожалуйста папку СПАМ.</p>'],
+    wait_activation: ['Регистрация завершена', '<p>Ваш аккаунт будет активирован после проверки. Просим немного подождать.</p>'],
+  }
+  const match = Object.keys(messages).find(key => key in route.query)
+  if (match) showGeneric(...messages[match]!)
+  else if ('register' in route.query) openModal('register')
+  else if ('recover' in route.query) openModal('recover')
+  else if ('login' in route.query) openModal('login')
+})
+watch(landingEditor.enabled, () => { if (clientMounted.value) void landingEditor.bootstrap(true) })
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  revealObserver?.disconnect()
+  document.body.style.overflow = ''
 })
 
-const platformFacts = [
-  ['Вместе', 'Соборная молитва'],
-  ['Бесплатно', 'Все основные возможности'],
-  ['Онлайн', 'Сообщества и эфиры'],
-  ['Всегда', 'Доступ к молитвослову'],
-]
+useHead({ link: [
+  { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+  { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap' },
+] })
 </script>
 
 <template>
   <div
-    id="top"
-    class="landing"
-    :class="{
-      'landing--editing': editingEnabled,
-      'landing--content-loading': !editor.ready.value,
-    }"
+    id="landing-cms-root"
+    class="legacy-landing"
+    :class="{ 'landing--editing': landingEditor.enabled.value }"
+    :data-cms-theme="safeSetting('theme', 'default')"
+    :data-header-variant="safeSetting('headerVariant', 'default')"
+    :data-footer-variant="safeSetting('footerVariant', 'default')"
   >
-    <a class="skip-link" href="#main">Перейти к содержанию</a>
-    <SiteHeader />
-
-    <div v-if="editingEnabled" class="editor-toolbar" role="status" data-editor-ui="true">
-      <span><i /> {{ editor.publishing.value ? 'Сохраняем и публикуем…' : 'Редактирование включено' }}</span>
-      <p v-if="editor.error.value" class="editor-toolbar__error">{{ editor.error.value }}</p>
-      <p v-else-if="publishNotice" class="editor-toolbar__success">{{ publishNotice }}</p>
-      <p v-else-if="editor.pendingChanges.value">Не сохранено изменений: {{ editor.pendingChanges.value }}</p>
-      <p v-else-if="editor.hasDraftChanges.value">Найдена прежняя неопубликованная версия</p>
-      <p v-else>Опубликована ревизия {{ editor.revision.value?.revisionNumber }}</p>
-      <p v-if="editor.savedAt.value">Опубликовано {{ editor.savedAt.value }}</p>
-      <button v-if="editor.canEdit.value" type="button" :disabled="editor.saving.value || editor.publishing.value" @click="publishLanding">Сохранить и опубликовать</button>
-      <a href="/landing">Выключить</a>
+    <div v-if="landingEditor.enabled.value" class="editor-toolbar" role="status" data-editor-ui="true">
+      <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
+      <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
+      <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
+      <NuxtLink to="/landing">Завершить редактирование</NuxtLink>
     </div>
-
-    <main id="main">
-      <section
-        class="hero"
-        :class="{ 'hero--loading': heroBackgroundLoading }"
-        aria-labelledby="hero-title"
-        data-editor-background="/images/hero.png"
-        data-editor-image-label="Главный фон"
-        :data-editor-current="heroBackgroundUrl || ''"
-        :style="heroBackgroundStyle"
-      >
-        <span v-if="heroBackgroundLoading" class="hero__background-loader" aria-hidden="true" data-editor-dynamic="loading" />
-        <div class="hero__inner">
-          <p class="live-pill" data-editor-dynamic="live-count"><span />{{ liveParticipantsLabel }}</p>
-          <div class="hero__copy">
-            <h1 id="hero-title" data-editor-dynamic="brand">Молитва Воина</h1>
-            <p class="hero__subtitle">Цифровое пространство для соборной молитвы</p>
-            <p class="hero__description">Перенесите дух общей храмовой молитвы в современный цифровой мир. Присоединяйтесь к прямым трансляциям богослужений, молитесь вместе со священнослужителями и единоверцами в реальном времени.</p>
-          </div>
-          <div class="hero__actions">
-            <BaseButton variant="primary" href="#broadcasts">Присоединиться к молитве</BaseButton>
-            <BaseButton href="#about">Узнать больше</BaseButton>
-          </div>
-        </div>
+    <nav id="navbar" class="navbar" :class="{ scrolled }">
+      <a href="#hero" class="nav-logo" @click="closeMenu">
+        <img
+          v-if="sectionAssetUrl('header', 'logoAssetId')"
+          class="nav-logo-image"
+          :src="sectionAssetUrl('header', 'logoAssetId')"
+          alt=""
+          data-editor-key="content.header.logoAssetId"
+        >
+        <span v-else class="nav-logo-icon">☦</span>
+        <span class="nav-logo-text" data-editor-key="content.header.brand">{{ cmsText('header', 'brand', 'МолитваВоина') }}</span>
+      </a>
+      <ul id="navLinks" class="nav-links" :class="{ active: menuOpen }">
+        <li v-for="item in headerNavigation" :key="item.id"><a :href="item.href" @click="handleCmsAction($event, item.href)">{{ item.label }}</a></li>
+        <li v-if="landingEditor.canManage.value && !landingEditor.enabled.value"><NuxtLink to="/landing?edit=1">Редактировать</NuxtLink></li>
+        <li><a href="#login" class="nav-cta" @click="handleCmsAction($event, '#login')">Присоединиться</a></li>
+      </ul>
+      <button id="burger" class="burger" :class="{ active: menuOpen }" type="button" aria-label="Меню" @click="menuOpen = !menuOpen"><span /><span /><span /></button>
+    </nav>
+    <main>
+      <section id="hero" class="hero">
+        <div class="hero-bg" data-editor-background data-editor-key="content.hero.backgroundAssetId" :data-editor-current="sectionAssetUrl('hero', 'backgroundAssetId')" :style="assetBackgroundStyle('hero', 'backgroundAssetId')" />
+        <div class="hero-content"><div class="hero-cross">☦</div><h1 class="hero-title" data-editor-key="content.hero.title">{{ cmsText('hero', 'title', 'Место общей молитвы, единства и духовной поддержки') }}</h1><p class="hero-subtitle" data-editor-key="content.hero.subtitle">{{ cmsText('hero', 'subtitle', 'Объединяйтесь в вере, поддерживайте друг друга и обращайтесь к Господу в едином духовном делании — находясь в разных уголках мира.') }}</p><div class="hero-buttons"><a v-for="(action, index) in heroActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)">{{ action.label }}</a></div></div>
+        <div class="hero-scroll"><div class="hero-scroll-line" /></div>
       </section>
-
-      <SectionDivider label="Врата Собора" />
-
-      <section id="broadcasts" class="section">
-        <SectionHeader eyebrow="молитва в реальном времени" title="Прямые трансляции соборных молитв" action="Все трансляции" href="/broadcasts" />
-        <LandingSectionSkeleton v-if="sessionsPending" variant="cards" :count="3" label="Загружаем активные трансляции…" />
-        <div v-else-if="broadcasts.length" class="card-grid card-grid--scroll">
-          <BroadcastCard v-for="broadcast in broadcasts" :key="broadcast.id" :broadcast="broadcast" />
-        </div>
-        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': sessionsError }">
-          <img src="/icons/headphones.svg" alt="" width="30" height="30">
-          <h3>{{ sessionsError ? 'Не удалось загрузить трансляции' : 'Активных трансляций сейчас нет' }}</h3>
-          <p>{{ sessionsError ? 'Проверьте соединение с сервером и повторите запрос.' : 'Как только начнётся соборная молитва, она появится здесь.' }}</p>
-          <button v-if="sessionsError" type="button" @click="() => refreshSessions()">Повторить</button>
-        </div>
-      </section>
-
-      <SectionDivider label="Свидетельства веры" />
-
-      <section id="miracles" class="section section--compact">
-        <SectionHeader eyebrow="с Божией помощью" title="Последние подтверждённые чудеса" action="Все чудеса" href="/miracles" />
-        <LandingSectionSkeleton v-if="miraclesPending" variant="cards" :count="3" label="Загружаем свидетельства о чудесах…" />
-        <div v-else-if="miracles.length" class="card-grid card-grid--scroll">
-          <article v-for="miracle in miracles" :key="miracle.id" class="landing-miracle-card" data-editor-dynamic="miracle">
-            <header>
-              <span aria-hidden="true">✧</span>
-              <time :datetime="miracle.publishedAt">{{ miracle.publishedLabel }}</time>
-            </header>
-            <div class="landing-miracle-card__body">
-              <h3>{{ miracle.title }}</h3>
-              <p>{{ miracle.body }}</p>
-            </div>
-            <footer>
-              <strong>{{ miracle.author }}</strong>
-              <span>{{ miracle.authorLabel }}</span>
-            </footer>
-          </article>
-        </div>
-        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': miraclesError }">
-          <span class="landing-section-state__symbol" aria-hidden="true">✧</span>
-          <h3>{{ miraclesError ? 'Не удалось загрузить свидетельства' : 'Первое свидетельство ещё впереди' }}</h3>
-          <p>{{ miraclesError ? 'Проверьте соединение с сервером и повторите запрос.' : 'После подтверждения модератором истории о помощи Божией появятся здесь.' }}</p>
-          <button v-if="miraclesError" type="button" @click="() => refreshMiracles()">Повторить</button>
-        </div>
-      </section>
-
-      <SectionDivider label="Духовный путь" />
-
-      <section id="about" class="section section--compact">
-        <SectionHeader eyebrow="духовный путь платформы" title="Как устроен процесс соборной молитвы" centered />
-        <div class="card-grid card-grid--steps">
-          <article v-for="step in steps" :key="step.number" class="step-card">
-            <header><span><img :src="step.icon" alt="" width="20" height="20"></span><b>{{ step.number }}</b></header>
-            <h3>{{ step.title }}</h3>
-            <p>{{ step.text }}</p>
-          </article>
-        </div>
-      </section>
-
-      <SectionDivider label="Расписание молитв" />
-
-      <section id="schedule" class="section">
-        <SectionHeader eyebrow="календарь собора" title="Предстоящие общие молитвы" action="Всё расписание" href="/schedule" />
-        <LandingSectionSkeleton v-if="sessionsPending" variant="schedule" :count="3" label="Загружаем расписание…" />
-        <div v-else-if="schedule.length" class="schedule-list">
-          <article v-for="item in schedule" :key="item.id" class="schedule-row" data-editor-dynamic="schedule">
-            <div class="schedule-row__time"><strong>{{ item.time }}</strong><span>{{ item.date }}</span></div>
-            <div class="schedule-row__title"><h3>{{ item.title }}</h3><p v-if="item.church"><img src="/icons/church-cross.svg" alt="" width="12" height="12">{{ item.church }}</p></div>
-            <p class="schedule-row__people"><img src="/icons/chart.svg" alt="" width="16" height="16">{{ item.participants === '—' ? 'Количество не указано' : `${item.participants} будут молиться` }}</p>
-            <BaseButton variant="primary" :href="item.href">Буду молиться</BaseButton>
-          </article>
-        </div>
-        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': sessionsError }">
-          <h3>{{ sessionsError ? 'Расписание временно недоступно' : 'Запланированных молитв пока нет' }}</h3>
-          <p>{{ sessionsError ? 'Проверьте соединение с сервером и повторите запрос.' : 'Новые молитвы появятся здесь после публикации.' }}</p>
-          <button v-if="sessionsError" type="button" @click="() => refreshSessions()">Повторить</button>
-        </div>
-      </section>
-
-      <SectionDivider label="Круг общения" />
-
-      <section id="communities" class="section section--compact">
-        <SectionHeader eyebrow="братское общение" title="Приходские и духовные сообщества" action="Все сообщества" href="/communities" />
-        <LandingSectionSkeleton v-if="communitiesPending" variant="cards" :count="3" label="Загружаем сообщества…" />
-        <div v-else-if="communities.length" class="card-grid card-grid--scroll">
-          <article v-for="community in communities" :key="community.id" class="community-card" data-editor-dynamic="community">
-            <div class="community-card__icon"><img src="/icons/logo-cross.svg" alt="" width="18" height="24"></div>
-            <h3>{{ community.title }}</h3>
-            <p v-if="community.description">{{ community.description }}</p>
-            <footer><span><img src="/icons/users.svg" alt="" width="16" height="16">{{ community.members }} участников</span><span><img src="/icons/message.svg" alt="" width="16" height="16">{{ community.posts }} записей</span></footer>
-          </article>
-        </div>
-        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': communitiesError }">
-          <img src="/icons/users.svg" alt="" width="30" height="30">
-          <h3>{{ communitiesError ? 'Не удалось загрузить сообщества' : 'Сообществ пока нет' }}</h3>
-          <p>{{ communitiesError ? 'Проверьте соединение с сервером и повторите запрос.' : 'Первое опубликованное сообщество появится здесь автоматически.' }}</p>
-          <button v-if="communitiesError" type="button" @click="() => refreshCommunities()">Повторить</button>
-        </div>
-      </section>
-
-      <SectionDivider label="Святые книги" />
-
-      <section id="library" class="section">
-        <SectionHeader eyebrow="слово божие и святые тексты" title="Библиотека богослужебных текстов" action="Вся библиотека" href="/library" />
-        <LandingSectionSkeleton v-if="booksPending" variant="books" :count="4" label="Загружаем библиотеку…" />
-        <div v-else-if="books.length" class="library-grid">
-          <NuxtLink v-for="(book, bookIndex) in books" :key="book.id" :to="book.href" class="book-card" data-editor-dynamic="book">
-            <LandingMedia
-              :src="book.image"
-              :fallback="`/images/book-${(bookIndex % 4) + 1}.png`"
-              :alt="book.title"
-              :width="296"
-              :height="380"
-            />
-            <div><p>{{ book.category }}</p><h3>{{ book.title }}</h3></div>
-          </NuxtLink>
-        </div>
-        <div v-else class="landing-section-state" :class="{ 'landing-section-state--error': booksError }">
-          <img src="/icons/book-open.svg" alt="" width="30" height="30">
-          <h3>{{ booksError ? 'Библиотека временно недоступна' : 'Книги пока не опубликованы' }}</h3>
-          <p>{{ booksError ? 'Проверьте соединение с сервером и повторите запрос.' : 'Опубликованные материалы появятся здесь автоматически.' }}</p>
-          <button v-if="booksError" type="button" @click="() => refreshBooks()">Повторить</button>
-        </div>
-      </section>
-
-      <SectionDivider label="Много званий — одна вера" />
-
-      <section
-        class="section section--compact roles-section"
-        @inline-editor-text-saved="saveRolePointStructure"
-        @inline-editor-text-deleted="deleteRolePoint"
-      >
-        <SectionHeader eyebrow="участники соборности" title="Для каждого на платформе своя роль" centered />
-        <div class="card-grid card-grid--scroll">
-          <article v-for="(role, roleIndex) in roles" :key="role.title" class="role-card">
-            <header><span><img :src="role.icon" alt="" width="24" height="24"></span><h3>{{ role.title }}</h3></header>
-            <p>{{ role.text }}</p>
-            <ul>
-              <li
-                v-for="point in role.points"
-                :key="point.id"
-                :data-editor-key="`role-point-${roleIndex}-${point.id}`"
-                data-editor-deletable="role-point"
-                :data-editor-new="point.id.startsWith('extra-') ? 'true' : undefined"
-                :data-role-index="roleIndex"
-                :data-role-point-id="point.id"
-              ><img src="/icons/bullet-cross.svg" alt="" width="10" height="10">{{ point.text }}</li>
-            </ul>
-            <button
-              v-if="editingEnabled"
-              class="role-card__add-point"
-              type="button"
-              data-editor-ui="true"
-              :aria-label="`Добавить пункт для роли ${role.title}`"
-              title="Добавить пункт"
-              @click="addRolePoint(roleIndex)"
-            />
-          </article>
-        </div>
-      </section>
-
-      <section class="statistics" aria-label="Возможности платформы" data-editor-dynamic="statistics">
-        <div v-for="fact in platformFacts" :key="fact[1]" class="stat-item"><strong>{{ fact[0] }}</strong><span>{{ fact[1] }}</span></div>
-      </section>
-
+      <section id="about" class="about"><div class="container"><div class="section-label reveal">О проекте</div><h2 class="section-title reveal" data-editor-key="content.about.title">{{ cmsText('about', 'title', 'Когда молитва объединяет') }}</h2><div class="about-content"><div class="about-text reveal"><p data-editor-key="content.about.body">{{ cmsText('about', 'body', 'В жизни каждого человека наступают моменты, когда особенно важно обратиться к Богу — с благодарностью, просьбой или покаянием. Но не всегда есть возможность быть рядом с близкими или собраться вместе в храме.') }}</p><p>Этот проект создан как <span class="highlight">пространство для совместной молитвы</span>, где люди могут объединяться в вере, поддерживать друг друга и обращаться к Господу в едином духовном делании, находясь в разных уголках мира.</p></div><div class="about-visual reveal reveal-delay-2"><img v-if="sectionAssetUrl('about', 'imageAssetId')" class="cms-section-image" :src="sectionAssetUrl('about', 'imageAssetId')" alt="" data-editor-key="content.about.imageAssetId"><div v-else class="about-card"><span class="about-card-icon">🕊️</span><div class="about-card-text">«Где двое или трое собраны во имя Моё, там Я посреди них»</div><div class="about-reference">Мф. 18:20</div></div></div></div></div></section>
+      <section id="how" class="how-it-works"><div class="container"><div class="section-label reveal">Как это работает</div><h2 class="section-title reveal" data-editor-key="content.features.title">{{ cmsText('features', 'title', 'Всё для совместной молитвы') }}</h2><p class="section-text reveal">Каждый пользователь может создать молитвенное пространство и пригласить к участию других верующих</p><div class="features-grid"><article v-for="(item, index) in featureItems" :key="item.id" class="feature-card reveal" :class="{ 'full-width': index === featureItems.length - 1 && featureItems.length % 3 === 0 }"><div class="feature-icon"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt=""><template v-else>{{ fallbackFeatureIcons[index] || '☦' }}</template></div><div><h3>{{ item.title }}</h3><p>{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></div></article></div></div></section>
+      <section id="community" class="community"><div class="container"><div class="section-label reveal">Сообщество и общение</div><h2 class="section-title reveal" data-editor-key="content.community.title">{{ cmsText('community', 'title', 'Больше, чем просто молитва') }}</h2><p class="section-text reveal" data-editor-key="content.community.body">{{ cmsText('community', 'body', 'Проект даёт возможность быть частью живой общины верующих') }}</p><img v-if="sectionAssetUrl('community', 'imageAssetId')" class="cms-section-image cms-section-image--wide" :src="sectionAssetUrl('community', 'imageAssetId')" alt="" data-editor-key="content.community.imageAssetId"><div class="community-grid"><article v-for="(item, index) in communityItems" :key="item.id" class="community-card reveal"><span class="community-card-icon">{{ fallbackCommunityIcons[index] || '☦' }}</span><h3>{{ item.title }}</h3><p>{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></article></div><div v-if="communityActions.length" class="cta-buttons cms-actions"><a v-for="(action, index) in communityActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)">{{ action.label }}</a></div></div></section>
+      <section id="spiritual" class="spiritual"><div class="container"><div class="section-label reveal">Духовная основа</div><h2 class="section-title reveal" data-editor-key="content.spiritual.title">{{ cmsText('spiritual', 'title', 'Верность традициям') }}</h2><div class="spiritual-box reveal"><p data-editor-key="content.spiritual.body">{{ cmsText('spiritual', 'body', 'Мы стремимся сохранить уважение к традициям Православной Церкви, понимая, что никакая онлайн-встреча не заменяет участия в Таинствах и живого присутствия в храме.') }}</p><template v-if="spiritualItems.length"><article v-for="item in spiritualItems" :key="item.id" class="cms-spiritual-item"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt=""><div><h3>{{ item.title }}</h3><p>{{ item.body }}</p></div></article></template><p v-else>Проект служит <span class="highlight">дополнением</span> — возможностью объединиться в молитве тогда, когда это особенно необходимо.</p></div></div></section>
+      <section id="cta" class="cta" data-editor-background data-editor-key="content.cta.backgroundAssetId" :data-editor-current="sectionAssetUrl('cta', 'backgroundAssetId')" :style="assetBackgroundStyle('cta', 'backgroundAssetId')"><div class="container"><div class="ornament-divider reveal"><span class="ornament-cross">☦</span></div><blockquote class="cta-quote reveal" data-editor-key="content.cta.title">{{ cmsText('cta', 'title', 'Где двое или трое собраны во имя Моё, там Я посреди них') }}</blockquote><div class="cta-ref reveal reveal-delay-1">Евангелие от Матфея 18:20</div><p class="cta-text reveal reveal-delay-2" data-editor-key="content.cta.body">{{ cmsText('cta', 'body', 'Присоединяйтесь к общей молитве, поддерживайте друг друга и укрепляйтесь в вере.') }}</p><div class="cta-buttons reveal reveal-delay-3"><a v-for="(action, index) in ctaActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)">{{ action.label }}</a></div></div></section>
+      <section id="contacts" class="contacts"><div class="container"><div class="section-label reveal">Контакты</div><h2 class="section-title reveal" data-editor-key="content.contacts.title">{{ cmsText('contacts', 'title', 'Свяжитесь с нами') }}</h2><p class="section-text reveal" data-editor-key="content.contacts.body">{{ cmsText('contacts', 'body', 'Если у вас возникли вопросы, предложения или вам нужна техническая помощь в использовании сервиса, наша команда всегда на связи.') }}</p><div v-if="cmsBoolean('contacts', 'showContactChannels', true)" class="contacts-grid reveal reveal-delay-2"><article v-for="channel in contacts.data.value" :key="channel.id" class="contact-card" data-editor-dynamic="contact"><span class="contact-icon">{{ channel.channelType === 'PHONE' ? '📞' : channel.channelType === 'EMAIL' ? '✉️' : '💬' }}</span><h3>{{ channel.label || channel.channelType }}</h3><a :href="contactHref(channel.channelType, channel.value)" class="contact-link">{{ channel.value }}</a><p v-if="channel.isPrimary" class="contact-note">Основной канал связи</p></article><p v-if="!contacts.pending.value && !contacts.data.value.length" class="contact-note">Контактные каналы пока не опубликованы.</p></div></div></section>
     </main>
+    <footer class="footer"><div class="footer-logo">☦ <span data-editor-key="content.footer.brand">{{ cmsText('footer', 'brand', 'МолитваВоина') }}</span></div><nav v-if="footerNavigation.length" class="footer-navigation" aria-label="Навигация в подвале"><a v-for="item in footerNavigation" :key="item.id" :href="item.href">{{ item.label }}</a></nav><div class="footer-ornament">✦ ✦ ✦</div><p class="footer-text">Место общей молитвы, единства и духовной поддержки</p><p class="footer-text footer-copyright">© {{ new Date().getFullYear() }} <span data-editor-key="content.footer.copyright">{{ cmsText('footer', 'copyright', 'Все права защищены') }}</span></p></footer>
+    <LandingInlineEditor v-if="clientMounted && landingEditor.ready.value" ref="inlineEditor" root-id="landing-cms-root" :editable="landingEditor.enabled.value" />
 
-    <SiteFooter />
-    <LandingInlineEditor
-      v-if="clientMounted && editor.ready.value"
-      ref="inlineEditor"
-      root-id="top"
-      :editable="editingEnabled"
-    />
+    <div class="modal-overlay" :class="{ active: activeModal === 'login' }" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="login-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="login-title" class="modal-title">Войти в свой аккаунт</h3><div v-if="enabledOAuthProviders.length" class="oauth-options"><button v-for="provider in enabledOAuthProviders" :key="provider.provider" type="button" class="oauth-button" :class="`oauth-button--${provider.provider}`" @click="startOAuth(provider.provider)"><span>{{ provider.provider === 'vk' ? 'VK' : 'Я' }}</span> Войти через {{ provider.provider === 'vk' ? 'ВКонтакте' : 'Яндекс' }}</button><div class="oauth-divider"><span>или по e-mail</span></div></div><form @submit.prevent="submitLogin"><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="loginEmail" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="form-group"><label class="form-label">Пароль <span class="required">*</span></label><input v-model="loginPassword" type="password" class="form-input" placeholder="Введите пароль" required maxlength="50"></div><div class="form-link-row"><a href="#" class="form-link" @click.prevent="openModal('recover')">Забыли пароль?</a></div><button type="submit" class="btn-submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Войти' }}</button><p class="form-footer">Если нет аккаунта, <a href="#" class="form-link" @click.prevent="openModal('register')">Зарегистрируйтесь</a></p></form></div></div></div>
+    <div class="modal-overlay" :class="{ active: activeModal === 'recover' }" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="recover-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="recover-title" class="modal-title">Восстановление доступа</h3><form @submit.prevent="submitRecover"><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="recoverEmail" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="checkbox-group"><input id="agreeRecover" v-model="recoverAccepted" type="checkbox" required><label class="checkbox-label" for="agreeRecover">принимаю условия <a href="#" class="form-link" @click.prevent="openLegal('privacy')">политики конфиденциальности</a> и <a href="#" class="form-link" @click.prevent="openLegal('terms')">пользовательского соглашения</a> <span class="required">*</span></label></div><button type="submit" class="btn-submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Восстановить доступ' }}</button><p class="form-footer">Если нет аккаунта, <a href="#" class="form-link" @click.prevent="openModal('register')">Зарегистрируйтесь</a></p></form></div></div></div>
+    <div class="modal-overlay" :class="{ active: activeModal === 'register' }" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="register-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="register-title" class="modal-title">Создайте свой аккаунт</h3><div v-if="enabledOAuthProviders.length" class="oauth-options"><button v-for="provider in enabledOAuthProviders" :key="provider.provider" type="button" class="oauth-button" :class="`oauth-button--${provider.provider}`" @click="startOAuth(provider.provider)"><span>{{ provider.provider === 'vk' ? 'VK' : 'Я' }}</span> Продолжить через {{ provider.provider === 'vk' ? 'ВКонтакте' : 'Яндекс' }}</button><div class="oauth-divider"><span>или по e-mail</span></div></div><form @submit.prevent="submitRegistration">
+      <div class="form-group"><div class="radio-group"><label class="radio-option"><input v-model="accountKind" type="radio" value="LAYPERSON"><span>Мирянин</span></label><label class="radio-option"><input v-model="accountKind" type="radio" value="CLERGY"><span>Священнослужитель</span></label><label class="radio-option"><input v-model="accountKind" type="radio" value="CHURCH"><span>Храм / Монастырь</span></label></div></div>
+      <div v-if="accountKind !== 'CHURCH'" class="form-group"><label class="form-label">Ваше имя <span class="required">*</span></label><input v-model="displayName" class="form-input" placeholder="Введите имя" required maxlength="192"></div><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="email" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="form-group"><label class="form-label">Пароль <span class="required">*</span></label><input v-model="password" type="password" class="form-input" placeholder="Введите пароль" required minlength="6" maxlength="50"></div><div class="form-group"><label class="form-label">Пароль повторно <span class="required">*</span></label><input v-model="passwordConfirmation" type="password" class="form-input" placeholder="Введите пароль повторно" required minlength="6" maxlength="50"></div><div v-if="accountKind !== 'CLERGY'" class="form-group"><label class="form-label">Ваш телефон</label><input v-model="phone" type="tel" class="form-input" placeholder="Введите телефон" maxlength="20"></div><div v-if="accountKind === 'LAYPERSON'" class="form-group"><label class="form-label">Адрес (город или населенный пункт)</label><input v-model="address" class="form-input" placeholder="Введите населенный пункт" maxlength="200"></div>
+      <template v-if="accountKind !== 'LAYPERSON'"><div class="form-group"><label class="form-label">Епархия <span class="required">*</span></label><select v-model="dioceseId" class="form-select" required><option value="">-- Не выбрано --</option><option v-for="diocese in dioceses.data.value" :key="diocese.id" :value="diocese.id">{{ diocese.name }}</option></select></div><div class="form-group"><label class="form-label">Название храма / монастыря <span class="required">*</span></label><input v-model="churchName" class="form-input" placeholder="Введите название храма / монастыря" required maxlength="100"></div><div class="form-group"><label class="form-label">Адрес храма / монастыря <span class="required">*</span></label><input v-model="churchAddress" class="form-input" placeholder="Введите адрес храма / монастыря" required maxlength="200"></div><div class="form-group"><label class="form-label">Имя настоятеля <span class="required">*</span></label><input v-model="supervisorName" class="form-input" placeholder="Введите имя настоятеля" required maxlength="192"></div><div v-if="accountKind === 'CLERGY'" class="form-group"><label class="form-label">Телефон настоятеля <span class="required">*</span></label><input v-model="supervisorPhone" type="tel" class="form-input" placeholder="Введите телефон настоятеля" required maxlength="20"></div></template>
+      <div class="checkbox-group"><input id="agreeRegister" v-model="registrationAccepted" type="checkbox" required><label class="checkbox-label" for="agreeRegister">принимаю условия <a href="#" class="form-link" @click.prevent="openLegal('privacy')">политики конфиденциальности</a> и <a href="#" class="form-link" @click.prevent="openLegal('terms')">пользовательского соглашения</a> <span class="required">*</span></label></div><button type="submit" class="btn-submit" :disabled="submitting || !legalDocuments.data.value">{{ submitting ? 'Подождите…' : 'Зарегистрироваться' }}</button><p class="form-footer">Уже есть аккаунт? <a href="#" class="form-link" @click.prevent="openModal('login')">Войти</a></p>
+    </form></div></div></div>
+    <div class="modal-overlay modal-docs" :class="{ active: activeModal === 'privacy' || activeModal === 'terms' }" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 class="modal-title">{{ activeModal === 'privacy' ? 'Политика конфиденциальности' : 'Пользовательское соглашение' }}</h3><div v-if="currentLegalDocument" class="docs-text" v-html="currentLegalDocument.body" /><p v-else class="docs-text">Документ временно недоступен.</p></div></div></div>
+    <div class="modal-overlay" :class="{ active: activeModal === 'generic' }" @click.self="closeModal"><div class="modal-container modal-container--small" role="alertdialog" aria-modal="true"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 class="modal-title">{{ genericTitle }}</h3><div class="modal-text" v-html="genericText" /><button type="button" class="btn-submit modal-action" @click="closeModal">Закрыть</button></div></div></div>
   </div>
 </template>
+
+<style scoped src="~/assets/css/legacy-landing.css"></style>

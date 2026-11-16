@@ -126,6 +126,7 @@ const submitRegister = async () => {
   await auth.register({
     email: email.value,
     password: password.value,
+    passwordConfirmation: passwordConfirm.value,
     accountKind: accountKind.value,
     profile: { displayName: displayName.value.trim() },
     consents: [

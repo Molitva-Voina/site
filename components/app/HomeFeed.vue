@@ -174,46 +174,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell title="Главная" active="home">
-    <section v-if="awaitingModeration" class="product-empty-state account-moderation-state" aria-labelledby="account-moderation-title">
-      <img src="/icons/logo-cross.svg" alt="" width="42" height="56">
-      <p>проверка аккаунта</p>
-      <h2 id="account-moderation-title">Ваш аккаунт на модерации</h2>
-      <p>Администратор проверяет данные служителя. После подтверждения сообщества, трансляции и публикации станут доступны автоматически.</p>
-      <AppButton to="/profile" variant="secondary">Открыть профиль</AppButton>
-    </section>
-
-    <div v-else class="home-feed-layout">
-      <section class="home-feed" aria-labelledby="home-feed-title">
-        <header class="home-feed__hero">
-          <div class="home-feed__welcome">
-            <span class="home-feed__avatar" aria-hidden="true">{{ user?.profile.displayName.slice(0, 1).toUpperCase() }}</span>
-            <div><p>добро пожаловать</p><h2 id="home-feed-title">{{ user?.profile.displayName }}</h2></div>
-          </div>
-          <p>Новости ваших сообществ, молитвенные трансляции и важные публикации — в одном месте.</p>
-          <AppButton v-if="ownedCommunity" :to="`/communities/${ownedCommunity.id}`">Создать публикацию</AppButton>
-          <AppButton v-else to="/communities" variant="secondary">Найти сообщество</AppButton>
-        </header>
-
-        <div class="home-feed__toolbar">
-          <div class="home-feed__tabs" role="tablist" aria-label="Фильтр ленты">
-            <button type="button" role="tab" :aria-selected="feedMode === 'all'" :class="{ active: feedMode === 'all' }" @click="feedMode = 'all'">Все публикации</button>
-            <button type="button" role="tab" :aria-selected="feedMode === 'mine'" :class="{ active: feedMode === 'mine' }" @click="feedMode = 'mine'">Мои сообщества</button>
-          </div>
-          <button class="home-feed__refresh" type="button" :disabled="pending" @click="loadHome">↻ <span>Обновить</span></button>
-        </div>
-
-        <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-        <p v-if="shareMessage" class="post-share-feedback" role="status">{{ shareMessage }}</p>
-        <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем публикации…</div>
-
-        <div v-else-if="visiblePosts.length" class="home-posts">
-          <article v-for="post in visiblePosts" :id="`post-${post.id}`" :key="post.id" class="home-post">
-            <header>
-              <NuxtLink class="home-post__community" :to="`/communities/${post.group?.id}`">
-                <span aria-hidden="true">{{ post.group?.name.slice(0, 1).toUpperCase() }}</span>
-                <div><strong>{{ post.group?.name }}</strong><small>{{ formatDate(post.createdAt) }}</small></div>
-              </NuxtLink>
+  <AppShell title="Новости сообществ" breadcrumb="Последние новости" active="home">
+    <section v-if="awaitingModeration" class="legacy-card legacy-empty">Ваш аккаунт ожидает проверки администратором.</section>
+    <section v-else class="legacy-dashboard-feed">
+      <p v-if="errorMessage" class="legacy-alert legacy-alert--error" role="alert">{{ errorMessage }}</p>
+      <p v-if="shareMessage" class="legacy-alert" role="status">{{ shareMessage }}</p>
+      <div v-if="pending" class="legacy-loading">Загрузка…</div>
+      <div v-else-if="visiblePosts.length" class="legacy-dashboard-feed__list">
+        <article v-for="post in visiblePosts" :id="`post-${post.id}`" :key="post.id" class="legacy-news-card">
+          <header>
+            <NuxtLink :to="`/communities/${post.group?.id}`" class="legacy-news-card__group">
+              <span class="legacy-news-card__group-logo">{{ post.group?.name.slice(0, 1).toUpperCase() }}</span>
+              <strong>{{ post.group?.name }}</strong>
+            </NuxtLink>
+            <div class="legacy-news-card__actions">
+              <NuxtLink :to="`/communities/${post.group?.id}`" class="legacy-btn legacy-btn--primary">Перейти в сообщество</NuxtLink>
               <PostActionsMenu
                 :title="post.title"
                 :share-path="`/posts/${post.id}`"
@@ -227,79 +202,44 @@ onBeforeUnmount(() => {
                 @toggle-comments="togglePostComments(post, $event)"
                 @shared="announceShare"
               />
-            </header>
-            <div class="home-post__author">
-              <span v-if="post.author?.avatarUrl"><img :src="post.author.avatarUrl" alt=""></span>
-              <span v-else aria-hidden="true">{{ post.author?.displayName.slice(0, 1).toUpperCase() }}</span>
-              <p>Автор: <strong>{{ post.author?.displayName || 'Пользователь' }}</strong></p>
             </div>
-            <h3>{{ post.title }}</h3>
-            <p class="home-post__body">{{ post.body }}</p>
-            <div v-if="post.attachments?.length" class="home-post__media" :class="{ 'home-post__media--grid': post.attachments.length > 1 }">
+          </header>
+          <div class="legacy-news-card__body">
+            <h2>{{ post.title }}</h2>
+            <p class="legacy-news-card__meta">▣ {{ formatDate(post.createdAt) }}
+              <template v-if="post.author?.displayName"> &nbsp; ○
+                <NuxtLink v-if="!isPostAuthor(post)" :to="`/messenger?id=${post.author?.id || post.author?.userId}`">{{ post.author.displayName }}</NuxtLink>
+                <span v-else>{{ post.author.displayName }}</span>
+              </template>
+            </p>
+            <p class="legacy-news-card__text">{{ post.body }}</p>
+            <div v-if="post.attachments?.length" class="legacy-news-card__media">
               <img v-for="attachment in post.attachments.filter(item => item.url)" :key="attachment.id" :src="attachment.url || ''" :alt="attachment.originalName" loading="lazy">
             </div>
-            <PostEngagement
-              :post="post"
-              :access-token="accessToken"
-              :current-user-id="user?.id || ''"
-              :can-comment="Boolean(post.group?.id && memberCommunityIds.has(post.group.id))"
-              :can-delete-any-comments="canDeleteAnyComments(post)"
-              :can-moderate-comments="canModeratePostComments(post)"
-            />
-            <footer>
-              <NuxtLink :to="`/posts/${post.id}`">Открыть публикацию →</NuxtLink>
-            </footer>
-          </article>
-          <AppButton v-if="nextCursor" variant="secondary" :disabled="loadingMore" @click="loadMore">
-            {{ loadingMore ? 'Загружаем…' : 'Показать ещё' }}
-          </AppButton>
-        </div>
-
-        <div v-else class="product-empty-state home-feed__empty">
-          <img src="/icons/logo-cross.svg" alt="" width="42" height="56">
-          <p>лента пока тиха</p>
-          <h2>{{ feedMode === 'mine' ? 'В ваших сообществах пока нет публикаций' : 'Публикаций пока нет' }}</h2>
-          <p>{{ feedMode === 'mine' ? 'Присоединитесь к новым сообществам или создайте первую запись.' : 'Новые записи сообществ появятся здесь автоматически.' }}</p>
-          <AppButton to="/communities">Перейти к сообществам</AppButton>
-        </div>
-
-        <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="home-delete-post-title" @close="postToDelete = null">
-          <form @submit.prevent="confirmDeletePost">
-            <h2 id="home-delete-post-title">Удалить публикацию?</h2>
-            <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества.</p>
-            <div>
-              <AppButton variant="secondary" type="button" :disabled="Boolean(postActionPendingId)" @click="closeDeletePostConfirm">Отмена</AppButton>
-              <AppButton variant="danger" type="submit" :disabled="Boolean(postActionPendingId)">{{ postActionPendingId ? 'Удаляем…' : 'Удалить' }}</AppButton>
-            </div>
-          </form>
-        </dialog>
-      </section>
-
-      <aside class="home-rail">
-        <section class="home-rail__section">
-          <header><div><p>ваш круг</p><h3>Сообщества</h3></div><NuxtLink to="/communities">Все</NuxtLink></header>
-          <p v-if="pending" class="home-rail__empty">Загружаем сообщества…</p>
-          <div v-else-if="communities.length" class="home-community-list">
-            <NuxtLink v-for="community in communities.slice(0, 5)" :key="community.id" :to="`/communities/${community.id}`">
-              <span><img v-if="community.avatarUrl" :src="community.avatarUrl" alt=""><b v-else>{{ community.name.slice(0, 1).toUpperCase() }}</b></span>
-              <div><strong>{{ community.name }}</strong><small>{{ community.memberCount }} участников</small></div>
-            </NuxtLink>
           </div>
-          <p v-else class="home-rail__empty">Вы пока не состоите в сообществах.</p>
-        </section>
+          <PostEngagement
+            :post="post"
+            :access-token="accessToken"
+            :current-user-id="user?.id || ''"
+            :can-comment="Boolean(post.group?.id && memberCommunityIds.has(post.group.id))"
+            :can-delete-any-comments="canDeleteAnyComments(post)"
+            :can-moderate-comments="canModeratePostComments(post)"
+          />
+        </article>
+        <button v-if="nextCursor" type="button" class="legacy-btn legacy-btn--secondary legacy-load-more" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Загрузка…' : 'Показать ещё' }}</button>
+      </div>
+      <div v-else class="legacy-card legacy-empty">Новостей пока нет.</div>
+    </section>
 
-        <section class="home-rail__section">
-          <header><div><p>общая молитва</p><h3>{{ liveSessions.length ? 'Сейчас в эфире' : 'Ближайшие эфиры' }}</h3></div><NuxtLink to="/broadcasts">Все</NuxtLink></header>
-          <p v-if="pending" class="home-rail__empty">Загружаем трансляции…</p>
-          <div v-else class="home-session-list">
-            <NuxtLink v-for="session in (liveSessions.length ? liveSessions : upcomingSessions)" :key="session.id" :to="session.status === 'live' ? `/live/${session.id}` : `/sessions/${session.id}`">
-              <span :class="{ live: session.status === 'live' }" aria-hidden="true">{{ session.status === 'live' ? '●' : '◷' }}</span>
-              <div><strong>{{ session.name }}</strong><small>{{ sessionDate(session) }}</small></div>
-            </NuxtLink>
-          </div>
-          <p v-if="!pending && !liveSessions.length && !upcomingSessions.length" class="home-rail__empty">Предстоящих трансляций пока нет.</p>
-        </section>
-      </aside>
-    </div>
+    <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="home-delete-post-title" @close="postToDelete = null">
+      <form @submit.prevent="confirmDeletePost">
+        <h2 id="home-delete-post-title">Удалить публикацию?</h2>
+        <p>«{{ postToDelete?.title }}»</p>
+        <div>
+          <AppButton variant="secondary" type="button" :disabled="Boolean(postActionPendingId)" @click="closeDeletePostConfirm">Отмена</AppButton>
+          <AppButton variant="danger" type="submit" :disabled="Boolean(postActionPendingId)">{{ postActionPendingId ? 'Удаление…' : 'Удалить' }}</AppButton>
+        </div>
+      </form>
+    </dialog>
   </AppShell>
 </template>

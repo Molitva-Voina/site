@@ -12,6 +12,7 @@ import {
   resendVerificationRequest,
   resetPasswordRequest,
   updateProfileRequest,
+  uploadAvatarRequest,
   type OAuthRegistrationPayload,
   type RegisterPayload,
 } from '~/shared/api/auth'
@@ -210,6 +211,19 @@ export const useAuth = () => {
     }
   }
 
+  const uploadAvatar = async (file: File) => {
+    if (!accessToken.value || !user.value) throw new Error('Требуется вход в аккаунт')
+    pending.value = true
+    try {
+      const profile = await uploadAvatarRequest(accessToken.value, file)
+      user.value = { ...user.value, profile }
+      return profile
+    }
+    finally {
+      pending.value = false
+    }
+  }
+
   const resetPassword = async (token: string, password: string) => {
     await resetPasswordRequest(token, password)
     clearAuth()
@@ -253,6 +267,7 @@ export const useAuth = () => {
     continueAsGuest,
     refresh,
     updateProfile,
+    uploadAvatar,
     confirmEmail: confirmEmailRequest,
     resendVerification: resendVerificationRequest,
     forgotPassword: forgotPasswordRequest,

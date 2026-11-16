@@ -85,7 +85,7 @@ const currentEntries = () => Object.fromEntries(
   Object.entries(editor.entries.value).map(([key, entry]) => [key, { ...entry }]),
 )
 
-const persistCurrentContent = async (successMessage = 'Изменение опубликовано') => {
+const persistCurrentContent = async (successMessage = 'Изменение сохранено в черновик') => {
   try {
     await editor.save()
     showMessage(successMessage)
@@ -99,7 +99,7 @@ const persistCurrentContent = async (successMessage = 'Изменение опу
 
 const persistEntries = async (
   entries: Record<string, StoredEntry>,
-  successMessage = 'Изменение опубликовано',
+  successMessage = 'Изменение сохранено в черновик',
 ) => {
   editor.setEntries(entries)
   return await persistCurrentContent(successMessage)
@@ -303,7 +303,7 @@ const saveImage = async (binding: ImageBinding) => {
     editor.setEntries(entries)
     editor.setImageAsset(binding.key, binding.pendingAssetId)
     editor.markChanged(binding.key)
-    if (!await persistCurrentContent('Изображение опубликовано')) return
+    if (!await persistCurrentContent('Изображение сохранено в черновик')) return
 
     binding.savedValue = readImage(binding.element)
     binding.pendingAssetId = null
@@ -551,19 +551,26 @@ const scan = () => {
   if (!rootElement) return
 
   clearDynamicDecorations()
+  const semanticDocument = editor.document.value.schemaVersion === 2
+  const textSelector = semanticDocument
+    ? '[data-editor-key]'
+    : 'h1, h2, h3, p, span, strong, small, time, a, button, li, summary, b'
+  const imageSelector = semanticDocument
+    ? 'img[data-editor-key], [data-editor-background][data-editor-key]'
+    : 'img[src^="/images/"], [data-editor-background]'
 
   if (!props.editable) {
-    rootElement.querySelectorAll<HTMLElement>('h1, h2, h3, p, span, strong, small, time, a, button, li, summary, b')
+    rootElement.querySelectorAll<HTMLElement>(textSelector)
       .forEach(applyStoredText)
-    rootElement.querySelectorAll<HTMLElement>('img[src^="/images/"], [data-editor-background]')
+    rootElement.querySelectorAll<HTMLElement>(imageSelector)
       .forEach(applyStoredImage)
     return
   }
 
-  rootElement.querySelectorAll<HTMLElement>('h1, h2, h3, p, span, strong, small, time, a, button, li, summary, b')
+  rootElement.querySelectorAll<HTMLElement>(textSelector)
     .forEach(decorateText)
 
-  rootElement.querySelectorAll<HTMLElement>('img[src^="/images/"], [data-editor-background]')
+  rootElement.querySelectorAll<HTMLElement>(imageSelector)
     .forEach(decorateImage)
 }
 

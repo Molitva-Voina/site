@@ -10,21 +10,36 @@ import type {
 } from './types'
 
 export interface CreatePrayerSessionPayload {
-  communityId: string
+  communityId?: string
   name: string
   description?: string
-  visibility: 'public'
-  format: 'regular'
-  urgency: 'normal'
+  visibility: 'public' | 'invite_only'
+  format: 'regular' | 'family'
+  urgency: 'normal' | 'sos'
   startImmediately?: boolean
   plannedAt?: string
   plannedEndAt?: string
-  prayerSource?: 'catalog' | 'custom'
+  prayerSource?: 'catalog' | 'custom' | 'unspecified'
   prayerTextId?: string
   prayerCategoryId?: string
   customPrayerName?: string
   customPrayerText?: string
+  assignedToUserId?: string
   clientRequestKey: string
+}
+
+export interface PrayerReviewerDto {
+  id: string
+  accountKind: string
+  displayName: string
+  dioceseId: string | null
+}
+
+export const getPrayerReviewers = async (accessToken: string, q?: string) => {
+  const response = await apiRequest<PrayerReviewerDto[]>('/api/v1/sessions/reviewers', {
+    headers: authHeaders(accessToken), query: q ? { q } : {},
+  })
+  return response.data
 }
 
 const withPrayerCover = async (session: PrayerSessionDto, accessToken?: string | null): Promise<PrayerSessionDto> => {
@@ -83,9 +98,13 @@ export const getAllPrayerSessions = async (query: {
   return withPrayerCovers(sessions, accessToken)
 }
 
-export const getMyPrayerSessions = async (accessToken: string, limit = 50) => {
+export const getMyPrayerSessions = async (
+  accessToken: string,
+  limit = 50,
+  query: { status?: 'draft' | 'scheduled' | 'live' | 'finished' | 'cancelled', approvalStatus?: string } = {},
+) => {
   const response = await apiRequest<PrayerSessionDto[]>('/api/v1/sessions/mine', {
-    query: { limit },
+    query: { limit, ...query },
     headers: authHeaders(accessToken),
   })
   return withPrayerCovers(response.data, accessToken)
@@ -231,6 +250,57 @@ export const closePrayerConnection = async (
   await apiRequest(`/api/v1/sessions/${sessionId}/connections/${connectionId}`, {
     method: 'DELETE',
     headers: authHeaders(accessToken),
+  })
+}
+
+export const issueGuestPrayerAccess = async (sessionId: string) => {
+  const response = await apiRequest<{ guestToken: string, expiresAt: string }>(
+    `/api/v1/sessions/${sessionId}/guest-access`,
+    { method: 'POST', body: {} },
+  )
+  return response.data
+}
+
+const guestHeaders = (guestToken: string) => ({ 'X-Guest-Token': guestToken })
+
+export const createGuestPrayerConnection = async (sessionId: string, guestToken: string) => {
+  const response = await apiRequest<PrayerConnectionDto>(`/api/v1/sessions/${sessionId}/guest-connections`, {
+    method: 'POST', headers: guestHeaders(guestToken),
+  })
+  return response.data
+}
+
+export const heartbeatGuestPrayerConnection = async (
+  sessionId: string,
+  connectionId: string,
+  guestToken: string,
+) => {
+  const response = await apiRequest<{ connectionId: string, status: string, role: 'listener' }>(
+    `/api/v1/sessions/${sessionId}/guest-connections/${connectionId}/heartbeat`,
+    { method: 'PUT', headers: guestHeaders(guestToken), body: {} },
+  )
+  return response.data
+}
+
+export const getGuestPrayerMediaAccess = async (
+  sessionId: string,
+  connectionId: string,
+  guestToken: string,
+) => {
+  const response = await apiRequest<PrayerMediaAccessDto>(
+    `/api/v1/sessions/${sessionId}/guest-connections/${connectionId}/media-token`,
+    { method: 'POST', headers: guestHeaders(guestToken), body: {} },
+  )
+  return response.data
+}
+
+export const closeGuestPrayerConnection = async (
+  sessionId: string,
+  connectionId: string,
+  guestToken: string,
+) => {
+  await apiRequest(`/api/v1/sessions/${sessionId}/guest-connections/${connectionId}`, {
+    method: 'DELETE', headers: guestHeaders(guestToken),
   })
 }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getMyCommunities } from '~/shared/api/community'
-import { createPrayerSession, getMyPrayerSessions, getPrayerSessions } from '~/shared/api/prayer'
+import { createPrayerSession, getMyPrayerSessions, getPrayerReviewers, getPrayerSessions } from '~/shared/api/prayer'
 import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
 import type { PrayerCategoryDto } from '~/shared/api/types'
@@ -15,13 +15,28 @@ const catalogPrayerFilterId = computed(() => route.query.create === '1'
 const catalogPrayerFilterName = computed(() => typeof route.query.prayerName === 'string'
   ? route.query.prayerName
   : '')
-type BroadcastFilter = 'all' | 'live' | 'scheduled'
+type BroadcastFilter = 'all' | 'live' | 'scheduled' | 'finished' | 'declined'
+const mineOnly = computed(() => route.query.mine === '1')
 const routeBroadcastFilter = computed<BroadcastFilter>(() => {
   const status = typeof route.query.status === 'string' ? route.query.status : ''
-  return status === 'live' || status === 'scheduled' ? status : 'all'
+  if ('active' in route.query) return 'live'
+  if ('future' in route.query) return 'scheduled'
+  if ('completed' in route.query) return 'finished'
+  if ('declined' in route.query) return 'declined'
+  return status === 'live' || status === 'scheduled' || status === 'finished' || status === 'declined' ? status : 'all'
 })
-const apiStatusFilter = computed<'live' | 'scheduled' | 'live,scheduled'>(() =>
-  routeBroadcastFilter.value === 'all' ? 'live,scheduled' : routeBroadcastFilter.value)
+const apiStatusFilter = computed<'live' | 'scheduled' | 'live,scheduled'>(() => {
+  const status = routeBroadcastFilter.value
+  return status === 'live' || status === 'scheduled' ? status : 'live,scheduled'
+})
+const pageTitle = computed(() => {
+  if (filter.value === 'live') return mineOnly.value ? 'Мои активные трансляции' : 'Активные трансляции'
+  if (filter.value === 'scheduled') return mineOnly.value ? 'Мои запланированные трансляции' : 'Предстоящие трансляции'
+  if (filter.value === 'finished') return 'Мои завершенные трансляции'
+  if (filter.value === 'declined') return 'Мои отклоненные трансляции'
+  return mineOnly.value ? 'Мои трансляции' : 'Трансляции'
+})
+const pageBreadcrumb = computed(() => `Список ${pageTitle.value.toLocaleLowerCase('ru')}`)
 const catalogStatusLabel = computed(() => routeBroadcastFilter.value === 'live'
   ? 'Активные эфиры'
   : routeBroadcastFilter.value === 'scheduled' ? 'Запланированные эфиры' : 'Все эфиры')
@@ -47,6 +62,8 @@ const requestedPrayerTextId = ref('')
 const deepLinkHandled = ref(false)
 const createForm = reactive({
   communityId: '',
+  legacyType: '1' as '1' | '2' | '3' | '4',
+  assignedToUserId: '',
   name: '',
   description: '',
   plannedAt: '',
@@ -54,6 +71,25 @@ const createForm = reactive({
   prayerCategorySlug: '',
   prayerTextId: '',
   customPrayerText: '',
+})
+const legacyTypeOptions = [
+  { value: '1', label: 'Открытая общая молитва' },
+  { value: '2', label: 'Закрытая молитва по приглашению' },
+  { value: '3', label: 'Семейная молитва по приглашению' },
+  { value: '4', label: 'SOS — срочная открытая молитва' },
+] as const
+const legacyTypeConfig = computed(() => ({
+  visibility: createForm.legacyType === '1' || createForm.legacyType === '4' ? 'public' : 'invite_only',
+  format: createForm.legacyType === '3' ? 'family' : 'regular',
+  urgency: createForm.legacyType === '4' ? 'sos' : 'normal',
+} as const))
+const reviewers = await useAsyncData('prayer-reviewers', () => accessToken.value
+  ? getPrayerReviewers(accessToken.value)
+  : Promise.resolve([]), { server: false, default: () => [], watch: [accessToken] })
+
+watch(() => createForm.legacyType, (type, previous) => {
+  if (type === '4') prayerContentMode.value = 'none'
+  else if (previous === '4' && prayerContentMode.value === 'none') prayerContentMode.value = 'catalog'
 })
 
 const toDateTimeLocal = (value: Date) => {
@@ -177,10 +213,12 @@ const setPrayerContentMode = (mode: 'catalog' | 'custom' | 'none') => {
 }
 
 const prayerContentValid = computed(() => {
+  if (createForm.legacyType === '4') return prayerContentMode.value === 'none'
   if (prayerContentMode.value === 'catalog') return Boolean(createForm.prayerTextId)
   if (prayerContentMode.value === 'custom') return Boolean(createForm.customPrayerText.trim())
   return true
 })
+const createNameValid = computed(() => createForm.legacyType === '4' || Boolean(createForm.name.trim()))
 
 const loadOwnedCommunities = async () => {
   if (!accessToken.value) {
@@ -200,8 +238,8 @@ const loadOwnedCommunities = async () => {
       ? [...eligible].sort((left, right) => Number(right.isChurchCommunity) - Number(left.isChurchCommunity))
       : eligible
     managedSessions.value = mine
-    if (!ownedCommunities.value.some(item => item.id === createForm.communityId) && ownedCommunities.value[0]) {
-      createForm.communityId = ownedCommunities.value[0].id
+    if (createForm.communityId && !ownedCommunities.value.some(item => item.id === createForm.communityId)) {
+      createForm.communityId = ''
     }
   }
   catch (error) {
@@ -221,21 +259,19 @@ watch([ownedCommunities, ownersPending, bootstrapped], async () => {
   const requestedCommunityId = typeof route.query.community === 'string' ? route.query.community : ''
   const requestedCategorySlug = typeof route.query.category === 'string' ? route.query.category : ''
   const requestedPrayerId = typeof route.query.prayer === 'string' ? route.query.prayer : ''
-  const community = ownedCommunities.value.find(item => item.id === requestedCommunityId) ?? ownedCommunities.value[0]
+  const community = ownedCommunities.value.find(item => item.id === requestedCommunityId)
   deepLinkHandled.value = true
-  if (community) {
-    createForm.communityId = community.id
-    if (requestedCategorySlug && requestedPrayerId) {
-      prayerContentMode.value = 'catalog'
-      requestedPrayerTextId.value = requestedPrayerId
-      createForm.prayerCategorySlug = requestedCategorySlug
-      await nextTick()
-      await loadCategoryPrayers(requestedCategorySlug)
-    }
-    setCreateMode(route.query.mode === 'schedule' ? 'schedule' : 'now')
+  createForm.communityId = community?.id || ''
+  if (requestedCategorySlug && requestedPrayerId) {
+    prayerContentMode.value = 'catalog'
+    requestedPrayerTextId.value = requestedPrayerId
+    createForm.prayerCategorySlug = requestedCategorySlug
     await nextTick()
-    openCreate()
+    await loadCategoryPrayers(requestedCategorySlug)
   }
+  setCreateMode(route.query.mode === 'schedule' ? 'schedule' : 'now')
+  await nextTick()
+  openCreate()
   const query = { ...route.query }
   delete query.create
   delete query.mode
@@ -247,11 +283,12 @@ watch([ownedCommunities, ownersPending, bootstrapped], async () => {
 
 const visibleSessions = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('ru')
-  const merged = new Map(sessions.data.value.map(session => [session.id, session]))
-  for (const session of managedSessions.value) merged.set(session.id, session)
+  const source = mineOnly.value ? managedSessions.value : sessions.data.value
+  const merged = new Map(source.map(session => [session.id, session]))
   return [...merged.values()].filter((session) => {
     if (catalogPrayerFilterId.value && session.prayerTextId !== catalogPrayerFilterId.value) return false
-    if (filter.value !== 'all' && session.status !== filter.value) return false
+    if (filter.value === 'declined' && session.approval?.status !== 'rejected') return false
+    if (filter.value !== 'all' && filter.value !== 'declined' && session.status !== filter.value) return false
     return !query || `${session.name} ${session.description || ''}`.toLocaleLowerCase('ru').includes(query)
   })
 })
@@ -262,12 +299,20 @@ const clearPrayerFilter = async () => {
   delete query.prayerName
   delete query.category
   delete query.status
+  delete query.active
+  delete query.future
+  delete query.completed
+  delete query.declined
   await router.replace({ query })
 }
 
 const setFilter = async (status: BroadcastFilter) => {
   filter.value = status
   const query = { ...route.query }
+  delete query.active
+  delete query.future
+  delete query.completed
+  delete query.declined
   if (status === 'all') delete query.status
   else query.status = status
   await router.replace({ query })
@@ -303,8 +348,8 @@ const clientRequestKey = () => {
 }
 
 const submitCreate = async () => {
-  if (!accessToken.value || !createForm.communityId
-    || !ownedCommunities.value.some(item => item.id === createForm.communityId)) return
+  if (!accessToken.value || (createForm.communityId
+    && !ownedCommunities.value.some(item => item.id === createForm.communityId))) return
   if (!scheduleTimeValid.value) {
     createError.value = 'Время окончания должно быть позже времени начала.'
     return
@@ -320,12 +365,13 @@ const submitCreate = async () => {
   createNotice.value = ''
   try {
     let created = await createPrayerSession(accessToken.value, {
-      communityId: createForm.communityId,
-      name: createForm.name.trim(),
+      ...(createForm.communityId ? { communityId: createForm.communityId } : {}),
+      name: createForm.legacyType === '4' ? 'SOS — срочная молитва' : createForm.name.trim(),
       description: createForm.description.trim() || undefined,
-      visibility: 'public',
-      format: 'regular',
-      urgency: 'normal',
+      visibility: legacyTypeConfig.value.visibility,
+      format: legacyTypeConfig.value.format,
+      urgency: legacyTypeConfig.value.urgency,
+      ...(createForm.assignedToUserId ? { assignedToUserId: createForm.assignedToUserId } : {}),
       startImmediately: createMode.value === 'now',
       ...(createMode.value === 'schedule'
         ? {
@@ -345,7 +391,7 @@ const submitCreate = async () => {
               customPrayerName: createForm.name.trim(),
               customPrayerText: createForm.customPrayerText.trim(),
             }
-          : { prayerSource: 'catalog' as const }),
+          : { prayerSource: 'unspecified' as const }),
       clientRequestKey: clientRequestKey(),
     })
     let coverWarning = ''
@@ -364,6 +410,10 @@ const submitCreate = async () => {
       }
     }
     createdSession.value = created
+    if (created.initialInvitation?.token) {
+      const invitationUrl = `${window.location.origin}/sessions/${created.id}?invite=${encodeURIComponent(created.initialInvitation.token)}`
+      createNotice.value = `Ссылка-приглашение: ${invitationUrl}`
+    }
     managedSessions.value = [createdSession.value, ...managedSessions.value.filter(item => item.id !== createdSession.value?.id)]
     createForm.name = ''
     createForm.description = ''
@@ -405,25 +455,15 @@ const statusLabel = (session: PrayerSessionDto) => {
   return 'Запланировано'
 }
 
-useSeoMeta({ title: 'Эфиры — Молитва Воина' })
+useSeoMeta({ title: 'Трансляции — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell title="Эфиры" active="broadcasts">
+  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="broadcasts">
     <section class="product-page" aria-labelledby="broadcasts-title">
-      <header class="product-page__hero">
-        <div>
-          <p>соборная молитва</p>
-          <h2 id="broadcasts-title">Прямые эфиры и расписание</h2>
-          <span>Подключайтесь к действующим молитвам или сохраните предстоящее событие в своём расписании.</span>
-        </div>
-        <AppButton v-if="ownedCommunities.length" @click="openCreate">Создать трансляцию</AppButton>
-        <span v-else-if="authenticated && ownersPending" class="product-access-note">Проверяем ваши сообщества…</span>
-        <button v-else-if="authenticated && ownersError" class="product-access-link" type="button" @click="loadOwnedCommunities">{{ ownersError }} — повторить</button>
-        <NuxtLink v-else-if="!authenticated" class="product-access-link" to="/login">Войдите, чтобы управлять эфирами</NuxtLink>
-        <span v-else class="product-access-note">Владелец сообщества может выдать вам право проводить молитвы.</span>
-      </header>
-
+      <div v-if="authenticated" class="product-page__actions">
+        <AppButton @click="openCreate">Создать трансляцию</AppButton>
+      </div>
       <p v-if="createdSession" class="product-message product-message--success" role="status">
         {{ createdSession.status === 'live' ? 'Эфир' : 'Молитва' }} «{{ createdSession.name }}» {{ createdSession.status === 'live' ? 'запущен' : 'запланирована' }}.
         <NuxtLink :to="`/sessions/${createdSession.id}`">Открыть</NuxtLink>
@@ -438,48 +478,34 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
         <button type="button" @click="clearPrayerFilter">Показать все эфиры</button>
       </div>
 
-      <div class="product-toolbar">
-        <div class="product-tabs" role="tablist" aria-label="Фильтр трансляций">
-          <button type="button" :class="{ active: filter === 'all' }" @click="setFilter('all')">Все</button>
-          <button type="button" :class="{ active: filter === 'live' }" @click="setFilter('live')">Сейчас в эфире</button>
-          <button type="button" :class="{ active: filter === 'scheduled' }" @click="setFilter('scheduled')">Предстоящие</button>
-        </div>
-        <label class="product-search">
-          <span aria-hidden="true">⌕</span>
-          <input v-model="search" type="search" placeholder="Поиск трансляции" aria-label="Поиск трансляции">
-        </label>
-      </div>
-
       <div v-if="sessions.pending.value" class="product-state" aria-live="polite"><span class="product-spinner" /> Загружаем эфиры…</div>
       <div v-else-if="sessions.error.value" class="product-state product-state--error">
         <strong>Не удалось загрузить эфиры</strong>
         <span>{{ sessions.error.value.message }}</span>
         <AppButton variant="secondary" @click="sessions.refresh">Повторить</AppButton>
       </div>
-      <div v-else-if="!visibleSessions.length" class="product-state">
-        <strong>{{ search ? 'По вашему запросу ничего не найдено' : filter === 'live' ? 'Сейчас нет активных эфиров' : 'Трансляций пока нет' }}</strong>
-        <span>{{ filter === 'live' ? 'Посмотрите предстоящие молитвы — к ним можно будет подключиться позже.' : 'Новые эфиры появятся здесь после публикации.' }}</span>
-      </div>
+      <div v-else-if="!visibleSessions.length" class="legacy-empty-row">Трансляции не найдены.</div>
 
-      <div v-else class="broadcast-catalog">
-        <article v-for="session in visibleSessions" :key="session.id" class="broadcast-catalog-card">
-          <div class="broadcast-catalog-card__visual">
+      <div v-else class="legacy-translation-grid">
+        <article v-for="session in visibleSessions" :key="session.id" class="legacy-translation-card">
+          <div class="legacy-translation-card__visual">
             <img v-if="session.coverUrl" :src="session.coverUrl" alt="" loading="lazy">
-            <img v-else class="broadcast-catalog-card__cross" src="/icons/logo-cross.svg" alt="" width="44" height="58">
-            <span class="status-badge" :class="{ 'status-badge--live': session.status === 'live' }">
-              <i v-if="session.status === 'live'" /> {{ statusLabel(session) }}
-            </span>
+            <span v-else class="legacy-translation-card__placeholder">☦</span>
+            <small :class="`legacy-translation-status legacy-translation-status--${session.approval?.status || 'approved'}`">{{ session.approval?.status === 'pending' ? 'На модерации' : session.approval?.status === 'rejected' ? 'Отклонена' : 'Благословлена' }}</small>
           </div>
-          <div class="broadcast-catalog-card__body">
-            <p>{{ dateLabel(session) }}</p>
-            <h3>{{ session.name }}</h3>
-            <span>{{ session.description || 'Описание молитвы будет добавлено позже.' }}</span>
-            <footer>
-              <span>{{ session.status === 'live' ? `${session.guestOnlineCount || 0} слушателей` : `${session.interestCount || 0} ждут начала` }}</span>
-              <AppButton :to="session.status === 'live' ? `/live/${session.id}` : `/sessions/${session.id}`" :variant="session.status === 'live' ? 'primary' : 'secondary'">
-                {{ session.status === 'live' ? 'Подключиться' : session.status === 'draft' ? 'Настроить' : 'Подробнее' }}
-              </AppButton>
-            </footer>
+          <div class="legacy-translation-card__body">
+            <h2>{{ session.name }}</h2>
+            <p>{{ session.description }}</p>
+            <div class="legacy-translation-card__actions">
+              <NuxtLink v-if="session.status === 'live' && session.approval?.status !== 'pending' && session.approval?.status !== 'rejected'" class="legacy-btn legacy-btn--primary" :to="`/translations?id=${session.id}`">Войти</NuxtLink>
+              <span v-else-if="session.status === 'scheduled'" class="legacy-btn legacy-btn--secondary">0 дн. 00ч:00м:00с</span>
+              <span v-else-if="session.approval?.status === 'pending'" class="legacy-btn legacy-btn--muted">Ожидает благословления</span>
+              <span v-else-if="session.approval?.status === 'rejected'" class="legacy-btn legacy-btn--muted">Заблокирована</span>
+              <span v-else class="legacy-btn legacy-btn--muted">Завершена</span>
+            </div>
+            <div v-if="session.status === 'live'" class="legacy-translation-card__participants">♙ {{ session.guestOnlineCount || 0 }}</div>
+            <button v-else-if="session.status === 'scheduled'" class="legacy-interest-button" type="button">Буду участвовать　🙏 {{ session.interestCount || 0 }}</button>
+            <time>◷ Дата: {{ dateLabel(session) }}</time>
           </div>
         </article>
       </div>
@@ -491,10 +517,26 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
           <div><p>новая молитва</p><h2 id="create-broadcast-title">Создать трансляцию</h2></div>
           <button type="button" aria-label="Закрыть" @click="closeCreate">×</button>
         </header>
-        <div class="product-form__field">
-          <span>Сообщество</span>
-          <CommunitySelect v-model="createForm.communityId" :communities="ownedCommunities" />
-        </div>
+        <label>
+          <span>Сообщество <small>необязательно</small></span>
+          <select v-model="createForm.communityId">
+            <option value="">Без сообщества</option>
+            <option v-for="community in ownedCommunities" :key="community.id" :value="community.id">{{ community.name }}</option>
+          </select>
+        </label>
+        <label>
+          <span>Тип молитвы</span>
+          <select v-model="createForm.legacyType">
+            <option v-for="item in legacyTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+        </label>
+        <label>
+          <span>Благословляющий <small>необязательно — система выберет автоматически</small></span>
+          <select v-model="createForm.assignedToUserId" :disabled="reviewers.pending.value">
+            <option value="">Выбрать автоматически</option>
+            <option v-for="reviewer in reviewers.data.value" :key="reviewer.id" :value="reviewer.id">{{ reviewer.displayName }}</option>
+          </select>
+        </label>
         <fieldset class="product-form__field broadcast-create-mode">
           <legend>Когда начать</legend>
           <div class="broadcast-create-mode__options" role="group" aria-label="Режим запуска трансляции">
@@ -512,20 +554,21 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
             <input v-model="createForm.plannedEndAt" type="datetime-local" required>
           </label>
         </div>
-        <label>
+        <label v-if="createForm.legacyType !== '4'">
           <span>Название молитвы</span>
           <input v-model="createForm.name" required maxlength="150" autofocus placeholder="Молитва о мире и укреплении веры">
         </label>
+        <p v-else class="product-form__hint">Название срочной трансляции будет задано автоматически.</p>
         <label>
           <span>Описание</span>
-          <textarea v-model="createForm.description" maxlength="10000" rows="4" placeholder="Коротко расскажите участникам о молитве" />
+          <textarea v-model="createForm.description" required maxlength="10000" rows="4" placeholder="Коротко расскажите участникам о молитве" />
         </label>
         <fieldset class="product-form__field broadcast-create-mode prayer-content-mode">
           <legend>Текст молитвы</legend>
           <div class="broadcast-create-mode__options prayer-content-mode__options" role="group" aria-label="Источник текста молитвы">
             <button type="button" :class="{ active: prayerContentMode === 'catalog' }" :aria-pressed="prayerContentMode === 'catalog'" @click="setPrayerContentMode('catalog')">Выбрать</button>
             <button type="button" :class="{ active: prayerContentMode === 'custom' }" :aria-pressed="prayerContentMode === 'custom'" @click="setPrayerContentMode('custom')">Написать</button>
-            <button type="button" :class="{ active: prayerContentMode === 'none' }" :aria-pressed="prayerContentMode === 'none'" @click="setPrayerContentMode('none')">Без текста</button>
+            <button v-if="createForm.legacyType === '4'" type="button" :class="{ active: prayerContentMode === 'none' }" :aria-pressed="prayerContentMode === 'none'" @click="setPrayerContentMode('none')">Без текста</button>
           </div>
         </fieldset>
         <template v-if="prayerContentMode === 'catalog'">
@@ -575,7 +618,7 @@ useSeoMeta({ title: 'Эфиры — Молитва Воина' })
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
           <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.communityId || !scheduleTimeValid || !prayerContentValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !createNameValid || !createForm.description.trim() || !scheduleTimeValid || !prayerContentValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
         </footer>
       </form>
     </dialog>

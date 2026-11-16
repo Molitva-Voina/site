@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createCommunity, getCommunities, getMyCommunities } from '~/shared/api/community'
+import { acceptCommunityInvitation, createCommunity, getCommunities, getMyCommunities, joinCommunity, leaveCommunity } from '~/shared/api/community'
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
@@ -7,7 +7,9 @@ const { accessToken, authenticated, bootstrapped, user } = useAuth()
 const { canCreateCommunities } = useProductAccess()
 const route = useRoute()
 const search = ref('')
-const scope = ref<'all' | 'mine'>('all')
+const scope = ref<'all' | 'mine'>(route.query.mine === '1' ? 'mine' : 'all')
+const pageTitle = computed(() => scope.value === 'mine' ? 'Мои сообщества' : 'Сообщества')
+const pageBreadcrumb = computed(() => scope.value === 'mine' ? 'Список моих сообществ' : 'Список сообществ')
 const myCommunities = ref<CommunityDto[]>([])
 const myPending = ref(false)
 const myError = ref('')
@@ -17,7 +19,13 @@ const createError = ref('')
 const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
-const createForm = reactive({ name: '', description: '', allowComments: true, timezone: 'Europe/Moscow' })
+const membershipPendingId = ref('')
+const inviteDialog = ref<HTMLDialogElement | null>(null)
+const inviteCommunity = ref<CommunityDto | null>(null)
+const inviteToken = ref('')
+const inviteError = ref('')
+const routeInviteHandled = ref(false)
+const createForm = reactive({ name: '', description: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY', timezone: 'Europe/Moscow' })
 const churchCommunity = computed(() => myCommunities.value.find(community => community.isChurchCommunity) ?? null)
 const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH' && !churchCommunity.value)
 const churchCreateLinkHandled = ref(false)
@@ -35,9 +43,10 @@ const timezoneOptions = [
   ['Asia/Kamchatka', 'Камчатка — UTC+12'],
 ] as const
 
-const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }), {
+const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }, accessToken.value), {
   server: false,
   default: () => [],
+  watch: [accessToken],
 })
 
 const loadMine = async () => {
@@ -59,6 +68,23 @@ const loadMine = async () => {
 }
 
 watch(accessToken, loadMine, { immediate: true })
+watch(() => route.query.mine, value => { scope.value = value === '1' ? 'mine' : 'all' })
+
+watch([bootstrapped, accessToken, () => route.query.invite], async ([ready, token, invitation]) => {
+  if (!ready || routeInviteHandled.value || typeof invitation !== 'string') return
+  if (!token) {
+    await navigateTo(`/?login=1&redirect=${encodeURIComponent(`/groups?invite=${invitation}`)}`)
+    return
+  }
+  routeInviteHandled.value = true
+  try {
+    const membership = await acceptCommunityInvitation(token, invitation)
+    await navigateTo(`/communities/${membership.groupId}`)
+  }
+  catch (error) {
+    inviteError.value = error instanceof Error ? error.message : 'Не удалось принять приглашение'
+  }
+}, { immediate: true })
 
 const visibleCommunities = computed(() => {
   const source = scope.value === 'mine' ? myCommunities.value : catalog.data.value
@@ -124,7 +150,7 @@ const submitCreate = async () => {
     let created = await createCommunity(accessToken.value, {
       name: createForm.name.trim(),
       description: createForm.description.trim() || undefined,
-      groupType: 'PUBLIC',
+      groupType: createForm.groupType,
       allowComments: createForm.allowComments,
       ...(creatingChurchCommunity.value ? { timezone: createForm.timezone } : {}),
     })
@@ -162,34 +188,55 @@ onBeforeUnmount(clearCreateCover)
 
 const memberLabel = (community: CommunityDto) => new Intl.NumberFormat('ru-RU').format(community.memberCount || 0)
 
+const toggleMembership = async (community: CommunityDto) => {
+  if (!accessToken.value || membershipPendingId.value) return
+  if (community.groupType === 'INVITE_ONLY' && community.membership?.status !== 'ACTIVE') {
+    inviteCommunity.value = community
+    inviteToken.value = ''
+    inviteError.value = ''
+    inviteDialog.value?.showModal()
+    return
+  }
+  membershipPendingId.value = community.id
+  try {
+    if (community.membership?.status === 'ACTIVE') await leaveCommunity(accessToken.value, community.id)
+    else await joinCommunity(accessToken.value, community.id)
+    await Promise.all([catalog.refresh(), loadMine()])
+  }
+  finally { membershipPendingId.value = '' }
+}
+
+const enterByInvite = async () => {
+  if (!accessToken.value || !inviteCommunity.value || !inviteToken.value.trim()) return
+  membershipPendingId.value = inviteCommunity.value.id
+  inviteError.value = ''
+  try {
+    await acceptCommunityInvitation(accessToken.value, inviteToken.value.trim())
+    inviteDialog.value?.close()
+    await Promise.all([catalog.refresh(), loadMine()])
+  }
+  catch (error) { inviteError.value = error instanceof Error ? error.message : 'Не удалось войти в сообщество' }
+  finally { membershipPendingId.value = '' }
+}
+
 useSeoMeta({ title: 'Сообщества — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell title="Сообщества" active="communities">
-    <section class="product-page" aria-labelledby="catalog-title">
-      <header class="product-page__hero">
-        <div>
-          <p>духовное общение</p>
-          <h2 id="catalog-title">Найдите своё сообщество</h2>
-          <span>Присоединяйтесь к приходам и молитвенным группам, следите за расписанием и участвуйте в общих эфирах.</span>
-        </div>
+  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="communities">
+    <section class="product-page">
+      <header class="legacy-list-actions">
         <AppButton v-if="canCreateCommunities" @click="openCreate">Создать сообщество</AppButton>
-        <NuxtLink v-else-if="!authenticated" class="product-access-link" to="/login">Войдите, чтобы управлять сообществами</NuxtLink>
-        <span v-else class="product-access-note">У аккаунта нет права создавать сообщества.</span>
+        <label class="product-search"><input v-model="search" type="search" placeholder="Найти..." aria-label="Поиск сообщества"></label>
       </header>
 
       <p v-if="createNotice" class="product-message" :class="{ 'product-message--error': createNotice.includes('но обложка') }" role="status">{{ createNotice }}</p>
 
-      <div class="product-toolbar">
+      <div v-if="authenticated" class="product-toolbar">
         <div class="product-tabs" role="tablist" aria-label="Список сообществ">
           <button type="button" :class="{ active: scope === 'all' }" @click="scope = 'all'">Все сообщества</button>
           <button v-if="authenticated" type="button" :class="{ active: scope === 'mine' }" @click="scope = 'mine'">Мои</button>
         </div>
-        <label class="product-search">
-          <span aria-hidden="true">⌕</span>
-          <input v-model="search" type="search" placeholder="Название или описание" aria-label="Поиск сообщества">
-        </label>
       </div>
 
       <div v-if="(scope === 'all' && catalog.pending.value) || (scope === 'mine' && myPending)" class="product-state" aria-live="polite">
@@ -210,35 +257,34 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <span>{{ search ? 'Попробуйте изменить поисковый запрос.' : canCreateCommunities ? 'Ваши права позволяют создать первое сообщество.' : 'Новые сообщества появятся здесь после публикации.' }}</span>
       </div>
 
-      <div v-else class="community-catalog__grid">
-        <NuxtLink v-for="community in visibleCommunities" :key="community.id" :to="`/communities/${community.id}`" class="community-catalog-card">
-          <div class="community-catalog-card__visual">
-            <img v-if="community.coverUrl" :src="community.coverUrl" :alt="`Обложка сообщества ${community.name}`" loading="lazy">
-            <img v-else class="community-catalog-card__cross" src="/icons/logo-cross.svg" alt="" width="38" height="50">
-            <span v-if="community.membership" class="status-badge">{{ community.membership.role === 'OWNER' ? 'Вы владелец' : 'Вы участник' }}</span>
-          </div>
-          <div class="community-catalog-card__body">
-            <h3>{{ community.name }}</h3>
-            <p>{{ community.description || 'Описание сообщества пока не заполнено.' }}</p>
-            <footer>{{ memberLabel(community) }} участников<span v-if="community.isChurchCommunity"> · Храм</span></footer>
-          </div>
-        </NuxtLink>
+      <div v-else class="legacy-community-grid">
+        <article v-for="community in visibleCommunities" :key="community.id" class="legacy-community-card">
+          <NuxtLink :to="`/communities/${community.id}`">
+            <img v-if="community.coverUrl" :src="community.coverUrl" alt="" loading="lazy">
+            <span v-else class="legacy-community-card__logo">{{ community.name.slice(0, 1).toUpperCase() }}</span>
+            <div><h2>{{ community.name }}</h2><p>{{ community.description }}</p></div>
+          </NuxtLink>
+          <footer>
+            <button v-if="authenticated && community.membership?.role !== 'OWNER'" type="button" :class="community.membership?.status === 'ACTIVE' ? 'legacy-btn legacy-btn--success' : community.groupType === 'INVITE_ONLY' ? 'legacy-btn legacy-btn--primary' : 'legacy-btn legacy-btn--info'" :disabled="membershipPendingId === community.id" @click="toggleMembership(community)">{{ community.membership?.status === 'ACTIVE' ? 'Вы подписаны' : community.groupType === 'INVITE_ONLY' ? 'Войти' : 'Подписаться' }}</button>
+            <span>◎ {{ memberLabel(community) }}</span>
+          </footer>
+        </article>
       </div>
     </section>
 
     <dialog ref="createDialog" class="product-dialog" aria-labelledby="create-community-title">
       <form class="product-form" @submit.prevent="submitCreate">
         <header>
-          <div><p>новое пространство</p><h2 id="create-community-title">Создать сообщество</h2></div>
+          <div><h2 id="create-community-title">Создать сообщество</h2></div>
           <button type="button" aria-label="Закрыть" @click="closeCreate">×</button>
         </header>
         <label>
-          <span>Название</span>
-          <input v-model="createForm.name" required maxlength="100" autofocus placeholder="Например, Приход святителя Николая">
+          <span>Название сообщества</span>
+          <input v-model="createForm.name" required maxlength="50" autofocus>
         </label>
         <label>
-          <span>Описание</span>
-          <textarea v-model="createForm.description" maxlength="5000" rows="5" placeholder="Расскажите о приходе, служении и общих молитвах" />
+          <span>Описание сообщества</span>
+          <textarea v-model="createForm.description" required maxlength="100" rows="5" />
         </label>
         <label v-if="creatingChurchCommunity">
           <span>Часовой пояс храма</span>
@@ -247,24 +293,22 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           </select>
           <small>Используется для расписания богослужений и общих молитв.</small>
         </label>
-        <div class="product-image-field">
-          <span>Заглавная фотография <small>необязательно</small></span>
-          <div v-if="createCoverPreview" class="product-image-field__preview">
-            <img :src="createCoverPreview" alt="Предпросмотр обложки сообщества">
-            <button type="button" aria-label="Убрать обложку" @click="clearCreateCover">×</button>
-          </div>
-          <label class="image-picker">
-            <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="createPending" @change="setCreateCover">
-            <span aria-hidden="true">＋</span>{{ createCover ? 'Заменить фотографию' : 'Выбрать фотографию' }}
-          </label>
-          <small>JPG, PNG или WebP, до 10 МБ.</small>
-        </div>
-        <label class="product-check"><input v-model="createForm.allowComments" type="checkbox"> Разрешить комментарии</label>
+        <fieldset class="legacy-radio-group"><label><input v-model="createForm.allowComments" type="radio" :value="true"> Комментарии разрешены</label><label><input v-model="createForm.allowComments" type="radio" :value="false"> Комментарии запрещены</label></fieldset>
+        <fieldset class="legacy-radio-group"><label><input v-model="createForm.groupType" type="radio" value="PUBLIC"> Открытое сообщество</label><label><input v-model="createForm.groupType" type="radio" value="INVITE_ONLY"> Закрытое сообщество</label></fieldset>
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
-          <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim()">{{ createPending ? 'Создаём…' : 'Создать' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.description.trim()">{{ createPending ? 'Создание…' : 'Создать сообщество' }}</AppButton>
         </footer>
+      </form>
+    </dialog>
+
+    <dialog ref="inviteDialog" class="product-dialog" aria-labelledby="enter-community-title">
+      <form class="product-form" @submit.prevent="enterByInvite">
+        <header><h2 id="enter-community-title">Это закрытое сообщество</h2><button type="button" aria-label="Закрыть" @click="inviteDialog?.close()">×</button></header>
+        <p>Для входа Вам необходимо ввести пригласительный код (инвайт)</p>
+        <input v-model="inviteToken" required maxlength="50" autocomplete="off">
+        <p v-if="inviteError" class="product-message product-message--error" role="alert">{{ inviteError }}</p>
+        <footer><AppButton type="submit" :disabled="Boolean(membershipPendingId) || !inviteToken.trim()">Войти</AppButton><AppButton type="button" variant="secondary" @click="inviteDialog?.close()">Закрыть</AppButton></footer>
       </form>
     </dialog>
   </AppShell>

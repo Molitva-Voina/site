@@ -4,7 +4,9 @@ import {
   getCmsAssetPublicUrl,
   getLandingEditor,
   getPublishedLandingPage,
-  publishLandingUpdate,
+  publishLandingRevision,
+  saveLandingDraft,
+  submitLandingRevision,
   uploadLandingImage,
 } from '~/shared/api/cms'
 import { ApiError } from '~/shared/api/types'
@@ -18,6 +20,12 @@ import type {
   LandingPageRevisionDto,
   PublishedCmsPageDto,
 } from '~/shared/api/types'
+import {
+  applySemanticLandingEntries,
+  applySemanticLandingImage,
+  isSemanticLandingEntryKey,
+  semanticEntriesFromDocument,
+} from '~/shared/landing/editor-content.mjs'
 
 const emptyLegacyContent = (): LandingContentDocumentV1 => ({
   schemaVersion: 1,
@@ -54,6 +62,11 @@ const normalizeContent = (raw: unknown): LandingContentDocument => {
       schemaVersion: 2,
       settings: value.settings && typeof value.settings === 'object'
         ? { ...(value.settings as Record<string, unknown>) }
+        : {},
+      content: value.content && typeof value.content === 'object'
+        ? Object.fromEntries(Object.entries(value.content as Record<string, unknown>)
+            .filter(([, section]) => section && typeof section === 'object')
+            .map(([key, section]) => [key, { ...(section as Record<string, unknown>) }]))
         : {},
       sections: sections.map(section => ({ ...section, props: { ...section.props } })),
     }
@@ -92,7 +105,7 @@ const orderedSections = (document: LandingContentDocumentV2) => [...document.sec
 
 const entriesFromContent = (document: LandingContentDocument) => {
   if (!isRevisionContent(document)) return document.entries
-  const entries: Record<string, LandingContentEntry> = {}
+  const entries: Record<string, LandingContentEntry> = semanticEntriesFromDocument(document)
   document.sections.forEach((section) => {
     const legacyEntries = section.props.legacyEntries
     if (!Array.isArray(legacyEntries)) return
@@ -133,9 +146,11 @@ const entriesIntoRevision = (
   document: LandingContentDocumentV2,
   entries: Record<string, LandingContentEntry>,
 ) => {
-  const sections = orderedSections(document).map(section => ({ ...section, props: { ...section.props } }))
+  const semanticDocument = applySemanticLandingEntries(document, entries) as LandingContentDocumentV2
+  const sections = orderedSections(semanticDocument).map(section => ({ ...section, props: { ...section.props } }))
   const grouped = new Map<number, Array<Record<string, unknown>>>()
   Object.entries(entries).forEach(([key, entry]) => {
+    if (isSemanticLandingEntryKey(key)) return
     const number = sectionNumberFromEntryKey(key)
     if (!grouped.has(number)) grouped.set(number, [])
     grouped.get(number)!.push({ key, ...entry })
@@ -143,11 +158,12 @@ const entriesIntoRevision = (
   sections.forEach((section, index) => {
     section.props.legacyEntries = grouped.get(index + 1) ?? []
   })
-  return { ...document, sections }
+  return { ...semanticDocument, sections }
 }
 
 export const useLandingEditor = () => {
   const route = useRoute()
+  const requestUrl = useRequestURL()
   const auth = useAuth()
   const page = useState<CmsPageDto | null>('landing-cms-page', () => null)
   const publishedPage = useState<PublishedCmsPageDto | null>('landing-cms-published-page', () => null)
@@ -172,7 +188,7 @@ export const useLandingEditor = () => {
     && hasPermission('content.cms.manage'),
   ))
   const canPublish = computed(() => hasPermission('content.publish'))
-  const canEdit = computed(() => canManage.value && canPublish.value)
+  const canEdit = computed(() => canManage.value)
   const enabled = computed(() => canEdit.value && route.query.edit === '1')
   const pendingChanges = computed(() => dirtyKeys.value.length)
 
@@ -190,7 +206,7 @@ export const useLandingEditor = () => {
   }
 
   const loadPublicContent = async () => {
-    publishedPage.value = await getPublishedLandingPage().catch((requestError) => {
+    publishedPage.value = await getPublishedLandingPage(requestUrl.hostname).catch((requestError) => {
       if (requestError instanceof ApiError && requestError.status === 404) return null
       throw requestError
     })
@@ -205,7 +221,10 @@ export const useLandingEditor = () => {
     if (!auth.accessToken.value) throw new Error('Сессия администратора недоступна.')
     page.value ??= await ensureAdminLandingPage(auth.accessToken.value)
     const editor = await getLandingEditor(auth.accessToken.value, page.value.id)
-    if (editor.draftRevision) return editor.draftRevision
+    if (editor.draftRevision) {
+      if (['DRAFT', 'REJECTED'].includes(editor.draftRevision.status)) return editor.draftRevision
+      throw new Error('Ревизия уже отправлена на проверку и недоступна для изменений.')
+    }
     try {
       return await createLandingDraft(auth.accessToken.value, page.value.id)
     }
@@ -237,7 +256,7 @@ export const useLandingEditor = () => {
   }
 
   const bootstrap = async (force = false) => {
-    if ((ready.value && !force) || loading.value || import.meta.server) return
+    if ((ready.value && !force) || loading.value) return
     const editorModeRequested = enabled.value
     loading.value = true
     error.value = null
@@ -261,18 +280,17 @@ export const useLandingEditor = () => {
       throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
     }
     if (!canEdit.value) {
-      throw new Error('Недостаточно прав для редактирования и публикации лендинга.')
+      throw new Error('Недостаточно прав для редактирования лендинга.')
     }
     saving.value = true
-    publishing.value = true
     error.value = null
     const desiredContent = JSON.parse(JSON.stringify(content.value)) as LandingContentDocument
     try {
-      if (!revision.value || !['DRAFT', 'REJECTED', 'IN_REVIEW'].includes(revision.value.status)) {
+      if (!revision.value || !['DRAFT', 'REJECTED'].includes(revision.value.status)) {
         revision.value = await acquireEditableRevision()
       }
       try {
-        revision.value = await publishLandingUpdate(auth.accessToken.value, revision.value, desiredContent)
+        revision.value = await saveLandingDraft(auth.accessToken.value, revision.value, desiredContent)
       }
       catch (requestError) {
         const revisionMissing = requestError instanceof ApiError
@@ -281,22 +299,21 @@ export const useLandingEditor = () => {
         if (!revisionMissing) throw requestError
 
         revision.value = await acquireEditableRevision()
-        revision.value = await publishLandingUpdate(auth.accessToken.value, revision.value, desiredContent)
+        revision.value = await saveLandingDraft(auth.accessToken.value, revision.value, desiredContent)
       }
       content.value = normalizeContent(revision.value.document)
-      publishedChecksum.value = revision.value.checksum
       dirtyKeys.value = []
-      hasDraftChanges.value = false
+      hasDraftChanges.value = publishedChecksum.value === null
+        || revision.value.checksum !== publishedChecksum.value
       markSaved()
       return revision.value
     }
     catch (requestError) {
-      error.value = requestError instanceof Error ? requestError.message : 'Не удалось сохранить и опубликовать лендинг.'
+      error.value = requestError instanceof Error ? requestError.message : 'Не удалось сохранить черновик лендинга.'
       throw requestError
     }
     finally {
       saving.value = false
-      publishing.value = false
     }
   }
 
@@ -304,12 +321,35 @@ export const useLandingEditor = () => {
     if (!auth.accessToken.value) {
       throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
     }
-    if (!canEdit.value) {
+    if (!canPublish.value) {
       throw new Error('Недостаточно прав для публикации лендинга.')
     }
     const changedCount = pendingChanges.value
-    const current = await save()
-    return { revision: current, changedCount }
+    publishing.value = true
+    error.value = null
+    try {
+      let current = revision.value
+      if (!current || changedCount > 0 || ['DRAFT', 'REJECTED'].includes(current.status)) current = await save()
+      if (current.status === 'DRAFT') current = await submitLandingRevision(auth.accessToken.value, current.id)
+      if (current.status !== 'IN_REVIEW') {
+        throw new Error(`Ревизия в статусе ${current.status} не может быть опубликована.`)
+      }
+      current = await publishLandingRevision(auth.accessToken.value, current.id)
+      revision.value = current
+      content.value = normalizeContent(current.document)
+      publishedChecksum.value = current.checksum
+      dirtyKeys.value = []
+      hasDraftChanges.value = false
+      markSaved()
+      return { revision: current, changedCount }
+    }
+    catch (requestError) {
+      error.value = requestError instanceof Error ? requestError.message : 'Не удалось опубликовать лендинг.'
+      throw requestError
+    }
+    finally {
+      publishing.value = false
+    }
   }
 
   const setEntries = (entries: Record<string, LandingContentEntry>) => {
@@ -345,6 +385,11 @@ export const useLandingEditor = () => {
 
   const setImageAsset = (entryKey: string, assetId: string) => {
     if (!isRevisionContent(content.value)) throw new Error('CMS asset поддерживается только схемой лендинга v2.')
+    const semanticDocument = applySemanticLandingImage(content.value, entryKey, assetId)
+    if (semanticDocument) {
+      content.value = semanticDocument as LandingContentDocumentV2
+      return
+    }
     const ordered = orderedSections(content.value)
     const targetIndex = Math.max(0, sectionNumberFromEntryKey(entryKey) - 1)
     const targetId = ordered[targetIndex]?.id ?? 'hero-main'
@@ -369,6 +414,8 @@ export const useLandingEditor = () => {
 
   const heroBackgroundAssetId = computed(() => {
     if (!isRevisionContent(content.value)) return null
+    const semanticAssetId = content.value.content?.hero?.backgroundAssetId
+    if (typeof semanticAssetId === 'string') return semanticAssetId
     const assetId = content.value.sections.find(section => section.id === 'hero-main')?.props.backgroundAssetId
     return typeof assetId === 'string' ? assetId : null
   })
@@ -392,6 +439,7 @@ export const useLandingEditor = () => {
     pendingChanges,
     hasDraftChanges: readonly(hasDraftChanges),
     revision: readonly(revision),
+    document: readonly(content),
     entries: computed(() => entriesFromContent(content.value)),
     rolePoints: computed(() => rolePointsFromContent(content.value)),
     heroBackgroundAssetId,

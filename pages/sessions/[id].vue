@@ -181,6 +181,10 @@ const refreshWhenStatusChanges = async () => {
 }
 
 watch(session, (value) => {
+  if (value?.status === 'live') {
+    void navigateTo(`/live/${id.value}`, { replace: true })
+    return
+  }
   joined.value = value?.me?.status === 'active'
   if (liveStatusTimer) {
     clearInterval(liveStatusTimer)

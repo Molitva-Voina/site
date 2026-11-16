@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import {
+  closeGuestPrayerConnection,
   closePrayerConnection,
+  createGuestPrayerConnection,
   createPrayerConnection,
+  getGuestPrayerMediaAccess,
   getPrayerMediaAccess,
+  heartbeatGuestPrayerConnection,
   heartbeatPrayerConnection,
+  issueGuestPrayerAccess,
   joinPrayerSession,
 } from '~/shared/api/prayer'
 import type { PrayerMediaAccessDto } from '~/shared/api/types'
 
 const props = defineProps<{
   sessionId: string
-  accessToken: string
+  accessToken?: string | null
   initialRole?: string | null
   initialMediaAccessVersion?: string | null
 }>()
@@ -33,6 +38,7 @@ const volume = ref(0.85)
 const elapsedSeconds = ref(0)
 
 let connectionId = ''
+let guestToken = ''
 let mediaAccessVersion = props.initialMediaAccessVersion || ''
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined
 let pingTimer: ReturnType<typeof setInterval> | undefined
@@ -222,7 +228,9 @@ const openMedia = async () => {
   stopMedia()
   const generation = mediaGeneration
   status.value = reconnectAttempt ? 'reconnecting' : 'connecting'
-  const access = await getPrayerMediaAccess(props.accessToken, props.sessionId, connectionId)
+  const access = guestToken
+    ? await getGuestPrayerMediaAccess(props.sessionId, connectionId, guestToken)
+    : await getPrayerMediaAccess(props.accessToken!, props.sessionId, connectionId)
   if (generation !== mediaGeneration || manualDisconnect) return
   role.value = access.role
   emit('roleChange', access.role)
@@ -283,7 +291,11 @@ const openMedia = async () => {
 const heartbeat = async () => {
   if (!connectionId || manualDisconnect) return
   try {
-    const current = await heartbeatPrayerConnection(props.accessToken, props.sessionId, connectionId)
+    if (guestToken) {
+      await heartbeatGuestPrayerConnection(props.sessionId, connectionId, guestToken)
+      return
+    }
+    const current = await heartbeatPrayerConnection(props.accessToken!, props.sessionId, connectionId)
     const roleChanged = current.voiceRole !== role.value
     const versionChanged = Boolean(mediaAccessVersion && current.mediaAccessVersion !== mediaAccessVersion)
     mediaAccessVersion = current.mediaAccessVersion
@@ -304,9 +316,17 @@ const connect = async () => {
   errorMessage.value = ''
   status.value = 'connecting'
   try {
-    await joinPrayerSession(props.accessToken, props.sessionId)
-    emit('joined')
-    const connection = await createPrayerConnection(props.accessToken, props.sessionId)
+    const connection = props.accessToken
+      ? await (async () => {
+          await joinPrayerSession(props.accessToken!, props.sessionId)
+          emit('joined')
+          return await createPrayerConnection(props.accessToken!, props.sessionId)
+        })()
+      : await (async () => {
+          const admission = await issueGuestPrayerAccess(props.sessionId)
+          guestToken = admission.guestToken
+          return await createGuestPrayerConnection(props.sessionId, guestToken)
+        })()
     connectionId = connection.connectionId
     heartbeatTimer = setInterval(() => { void heartbeat() }, Math.max(5, connection.heartbeatIntervalSeconds) * 1000)
     await openMedia()
@@ -323,10 +343,17 @@ const disconnect = async (closeRemote = true) => {
   clearTimers()
   stopMedia()
   const activeConnectionId = connectionId
+  const activeGuestToken = guestToken
   connectionId = ''
+  guestToken = ''
   reconnectAttempt = 0
   if (closeRemote && activeConnectionId) {
-    await closePrayerConnection(props.accessToken, props.sessionId, activeConnectionId).catch(() => undefined)
+    if (activeGuestToken) {
+      await closeGuestPrayerConnection(props.sessionId, activeConnectionId, activeGuestToken).catch(() => undefined)
+    }
+    else if (props.accessToken) {
+      await closePrayerConnection(props.accessToken, props.sessionId, activeConnectionId).catch(() => undefined)
+    }
   }
   status.value = 'idle'
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getLegalDocument } from '~/shared/api/landing'
-import { oauthRegistrationContextRequest, type OAuthRegistrationContextDto } from '~/shared/api/auth'
+import { diocesesRequest, oauthRegistrationContextRequest, type OAuthRegistrationContextDto } from '~/shared/api/auth'
 import { ApiError } from '~/shared/api/types'
 
 const route = useRoute()
@@ -21,7 +21,15 @@ const form = reactive({
   displayName: '',
   email: '',
   accountKind: 'LAYPERSON' as 'LAYPERSON' | 'CLERGY' | 'CHURCH',
+  dioceseId: '',
+  churchName: '',
+  churchAddress: '',
+  supervisorName: '',
+  supervisorPhone: '',
   accepted: false,
+})
+const dioceses = await useAsyncData('oauth-registration-dioceses', diocesesRequest, {
+  immediate: intent.value === 'register', default: () => [],
 })
 
 const legalRequest = await useAsyncData('oauth-registration-legal-documents', async () => {
@@ -83,6 +91,17 @@ const completeRegistration = async () => {
     errorMessage.value = 'Подтвердите согласие с документами.'
     return
   }
+  if (form.accountKind !== 'LAYPERSON') {
+    if (!form.dioceseId || form.churchName.trim().length < 2 || form.churchAddress.trim().length < 2
+      || form.supervisorName.trim().length < 2) {
+      errorMessage.value = 'Заполните епархию, храм, адрес и имя настоятеля.'
+      return
+    }
+    if (form.accountKind === 'CLERGY' && form.supervisorPhone.replace(/\D/g, '').length < 11) {
+      errorMessage.value = 'Укажите корректный телефон настоятеля.'
+      return
+    }
+  }
   if (!legalRequest.data.value) {
     errorMessage.value = 'Не удалось получить актуальные версии документов.'
     return
@@ -92,9 +111,16 @@ const completeRegistration = async () => {
     const currentUser = await auth.oauthRegister(flowCode.value, {
       email: registrationContext.value.requiredFields.email ? form.email.trim() : undefined,
       accountKind: form.accountKind,
-      profile: registrationContext.value.requiredFields.displayName
-        ? { displayName: form.displayName.trim() }
-        : undefined,
+      profile: form.accountKind === 'LAYPERSON'
+        ? (registrationContext.value.requiredFields.displayName ? { displayName: form.displayName.trim() } : {})
+        : {
+            ...(registrationContext.value.requiredFields.displayName ? { displayName: form.displayName.trim() } : {}),
+            dioceseId: form.dioceseId,
+            churchName: form.churchName.trim(),
+            churchAddress: form.churchAddress.trim(),
+            supervisorName: form.supervisorName.trim(),
+            ...(form.accountKind === 'CLERGY' ? { supervisorPhone: form.supervisorPhone.trim() } : {}),
+          },
       consents: [
         { documentCode: legalRequest.data.value.terms.code, documentVersion: legalRequest.data.value.terms.version },
         { documentCode: legalRequest.data.value.privacy.code, documentVersion: legalRequest.data.value.privacy.version },
@@ -137,7 +163,10 @@ const loadRegistrationContext = async () => {
 const missingRequiredField = computed(() => Boolean(
   !registrationContext.value
   || (registrationContext.value.requiredFields.displayName && !form.displayName.trim())
-  || (registrationContext.value.requiredFields.email && !form.email.trim()),
+  || (registrationContext.value.requiredFields.email && !form.email.trim())
+  || (form.accountKind !== 'LAYPERSON' && (!form.dioceseId || !form.churchName.trim()
+    || !form.churchAddress.trim() || !form.supervisorName.trim()))
+  || (form.accountKind === 'CLERGY' && form.supervisorPhone.replace(/\D/g, '').length < 11)
 ))
 
 onMounted(() => {
@@ -203,6 +232,19 @@ useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регис
             </select>
             <small v-if="form.accountKind !== 'LAYPERSON'">После регистрации аккаунт должен подтвердить администратор.</small>
           </label>
+          <template v-if="form.accountKind !== 'LAYPERSON'">
+            <label>
+              <span>Епархия</span>
+              <select v-model="form.dioceseId" required>
+                <option value="" disabled>Выберите епархию</option>
+                <option v-for="diocese in dioceses.data.value" :key="diocese.id" :value="diocese.id">{{ diocese.name }}</option>
+              </select>
+            </label>
+            <label><span>Название храма / монастыря</span><input v-model="form.churchName" required maxlength="100"></label>
+            <label><span>Адрес храма / монастыря</span><input v-model="form.churchAddress" required maxlength="200"></label>
+            <label><span>Имя настоятеля</span><input v-model="form.supervisorName" required maxlength="192"></label>
+            <label v-if="form.accountKind === 'CLERGY'"><span>Телефон настоятеля</span><input v-model="form.supervisorPhone" required maxlength="20" type="tel"></label>
+          </template>
           <label class="consent-field">
             <input v-model="form.accepted" type="checkbox" required>
             <span>Я принимаю <NuxtLink to="/legal/terms" target="_blank">условия использования</NuxtLink> и <NuxtLink to="/legal/privacy" target="_blank">политику конфиденциальности</NuxtLink>.</span>

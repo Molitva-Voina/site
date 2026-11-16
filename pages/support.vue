@@ -13,7 +13,7 @@ import {
   type SupportConversationDto,
 } from '~/shared/api/workspace'
 
-const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
+const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap, user } = useAuth()
 const { canUseSupportWorkspace } = useProductAccess()
 const conversations = ref<SupportConversationDto[]>([])
 const selected = ref<SupportConversationDto | null>(null)
@@ -45,6 +45,9 @@ const load = async () => {
       selected.value = canUseSupportWorkspace.value
         ? await getSupportConversation(accessToken.value, selected.value.id)
         : await getMySupportConversation(accessToken.value, selected.value.id)
+    }
+    else if (!canUseSupportWorkspace.value && conversations.value[0]) {
+      selected.value = await getMySupportConversation(accessToken.value, conversations.value[0].id)
     }
   }
   catch (error) {
@@ -107,6 +110,31 @@ const createConversation = async () => {
   finally { createPending.value = false }
 }
 
+const sendLegacySupport = async () => {
+  const body = reply.value.trim()
+  if (!accessToken.value || canUseSupportWorkspace.value || actionPending.value || !body) return
+  actionPending.value = true
+  errorMessage.value = ''
+  try {
+    if (selected.value && selected.value.status !== 'CLOSED') {
+      await replyMySupportConversation(accessToken.value, selected.value.id, body)
+    }
+    else {
+      const created = await createSupportConversation(accessToken.value, {
+        title: 'Обращение в поддержку',
+        body,
+      })
+      selected.value = created
+    }
+    reply.value = ''
+    await load()
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось отправить сообщение'
+  }
+  finally { actionPending.value = false }
+}
+
 const setMyStatus = async (reopen: boolean) => {
   if (!accessToken.value || !selected.value || canUseSupportWorkspace.value) return
   actionPending.value = true
@@ -132,19 +160,23 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell title="Поддержка" active="support">
-    <section class="product-page" aria-labelledby="support-title">
-      <header class="product-page__hero"><div><p>{{ canUseSupportWorkspace ? 'служебный раздел' : 'помощь и обратная связь' }}</p><h2 id="support-title">{{ canUseSupportWorkspace ? 'Обращения пользователей' : 'Мои обращения' }}</h2><span>{{ canUseSupportWorkspace ? 'Назначайте обращения, отвечайте и управляйте их статусом.' : 'Задайте вопрос службе поддержки и следите за ответами в одном месте.' }}</span></div><AppButton v-if="authenticated" variant="secondary" :disabled="pending" @click="load">Обновить</AppButton></header>
+  <AppShell :title="canUseSupportWorkspace ? 'Поддержка' : 'Помощь'" breadcrumb="Поддержка пользователей" active="support">
+    <section class="product-page">
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
       <div v-else-if="!authenticated" class="product-empty-state"><span aria-hidden="true">?</span><h2>Войдите, чтобы обратиться в поддержку</h2><p>История обращений доступна только в вашем аккаунте.</p><AppButton to="/login">Войти</AppButton></div>
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <form v-if="authenticated && !canUseSupportWorkspace" class="support-create product-form" @submit.prevent="createConversation">
-        <header><div><p>новое обращение</p><h3>Написать в поддержку</h3></div></header>
-        <label><span>Тема</span><input v-model="createForm.title" required maxlength="200" placeholder="Кратко опишите вопрос"></label>
-        <label><span>Сообщение</span><textarea v-model="createForm.body" required maxlength="10000" rows="5" placeholder="Расскажите подробнее, что произошло" /></label>
-        <footer><AppButton type="submit" :disabled="createPending || !createForm.title.trim() || !createForm.body.trim()">{{ createPending ? 'Отправляем…' : 'Создать обращение' }}</AppButton></footer>
-      </form>
-      <div v-if="authenticated" class="support-workspace">
+      <div v-if="authenticated && !canUseSupportWorkspace" class="legacy-support-chat">
+        <div class="legacy-support-chat__messages">
+          <div v-if="pending" class="legacy-loading">Загрузка…</div>
+          <ul v-else>
+            <li v-for="item in selected?.messages || []" :key="item.id" :class="{ right: item.senderUserId === user?.id }">
+              <p>{{ item.body }}</p><small>{{ item.senderUserId === user?.id ? 'Мое сообщение' : 'Администрация' }}</small>
+            </li>
+          </ul>
+        </div>
+        <form @submit.prevent="sendLegacySupport"><input v-model="reply" required maxlength="500" autocomplete="off" placeholder="Введите Ваше сообщение..."><button type="submit" :disabled="actionPending || !reply.trim()">➤</button></form>
+      </div>
+      <div v-else-if="authenticated" class="support-workspace">
         <aside><div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем…</div><button v-for="item in conversations" v-else :key="item.id" type="button" :class="{ active: selected?.id === item.id }" @click="openConversation(item)"><strong>{{ item.title }}</strong><span>{{ statusLabel(item.status) }}</span></button><p v-if="!pending && !conversations.length">Обращений пока нет.</p></aside>
         <article v-if="selected" class="support-detail">
           <header><div><p>обращение #{{ selected.id }}</p><h3>{{ selected.title }}</h3><span>{{ statusLabel(selected.status) }}</span></div><AppButton v-if="canUseSupportWorkspace" variant="secondary" :disabled="actionPending" @click="assignToMe">Назначить мне</AppButton></header>
@@ -173,5 +205,16 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
 .support-messages { display: grid; gap: .75rem; max-height: 420px; overflow: auto; }
 .support-messages > div { padding: .9rem; border-radius: .8rem; background: var(--bg-surface); }
 .support-detail form { display: grid; gap: .75rem; }
+.legacy-support-chat { overflow: hidden; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; }
+.legacy-support-chat__messages { height: calc(100vh - 320px); min-height: 320px; overflow-y: auto; padding: 24px; background: #f7f8fa; }
+.legacy-support-chat__messages ul { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.legacy-support-chat__messages li { max-width: min(75%, 620px); }
+.legacy-support-chat__messages li.right { justify-self: end; text-align: right; }
+.legacy-support-chat__messages li p { display: inline-block; margin: 0; padding: 10px 14px; border-radius: 3px; background: #fff; color: #212529; text-align: left; box-shadow: 0 1px 2px rgb(56 65 74 / 12%); }
+.legacy-support-chat__messages li.right p { background: #dff0e5; }
+.legacy-support-chat__messages li small { display: block; margin-top: 5px; color: #b3b3b3; }
+.legacy-support-chat > form { display: flex; gap: 10px; padding: 16px 20px; border-top: 1px solid #e9ebec; }
+.legacy-support-chat > form input { min-width: 0; flex: 1; padding: 9px 12px; border: 1px solid #e9ebec; border-radius: 4px; background: #f3f6f9; }
+.legacy-support-chat > form button { width: 42px; border: 0; border-radius: 4px; background: #0ab39c; color: #fff; }
 @media (max-width: 850px) { .support-workspace { grid-template-columns: 1fr; } }
 </style>
