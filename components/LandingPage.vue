@@ -133,7 +133,10 @@ const cmsAssetIds = computed(() => {
 })
 const cmsAssetKey = computed(() => cmsAssetIds.value.join(','))
 const cmsAssets = await useAsyncData('legacy-landing-cms-assets', async () => Object.fromEntries(
-  await Promise.all(cmsAssetIds.value.map(async id => [id, (await landingEditor.getAssetPublicUrl(id)).url])),
+  await Promise.all(cmsAssetIds.value.map(async id => [
+    id,
+    await landingEditor.getAssetPublicUrl(id).then(asset => asset.url).catch(() => ''),
+  ])),
 ), { default: () => ({} as Record<string, string>), watch: [cmsAssetKey] })
 const assetUrl = (value: unknown) => typeof value === 'string' ? cmsAssets.data.value[value] || '' : ''
 const sectionAssetUrl = (section: string, field: string) => assetUrl(cmsContent.value[section]?.[field])
