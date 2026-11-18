@@ -125,7 +125,7 @@
 .legacy-nav-item--featured { border: 1px solid #0e2247; background: #0e2247; color: #fff; }
 .legacy-nav-children { display: grid; gap: 2px; margin: -2px 0 6px 41px; }
 .legacy-nav-children a { color: rgba(255,255,255,.68); font-size: 12px; line-height: 1.35; padding: 5px 8px; text-decoration: none; }
-.legacy-nav-children a:hover, .legacy-nav-children a.router-link-exact-active { color: #fff; }
+.legacy-nav-children a:hover, .legacy-nav-children a.router-link-exact-active, .legacy-nav-children a.active { color: #fff; font-weight: 700; }
 .legacy-empty-row { padding: 8px 0; color: #444; }
 .legacy-translation-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
 .legacy-translation-card { display: flex; gap: 12px; min-height: 120px; padding: 10px; background: #fff; border: 1px solid #eef0f3; border-radius: 4px; box-shadow: 0 1px 2px rgba(30,45,70,.04); }
@@ -228,6 +228,12 @@
 .legacy-page-title span { color: #878a99; font-size: 12px; }
 .legacy-cabinet-footer { min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 24px; background: #fff; color: #98a6ad; font-size: 13px; }
 .legacy-sidebar-overlay { display: none; }
+
+@media (min-width: 992px) {
+  .legacy-cabinet-shell--collapsed .legacy-sidebar { transform: translateX(-100%); }
+  .legacy-cabinet-shell--collapsed .legacy-topbar { left: 0; }
+  .legacy-cabinet-shell--collapsed .legacy-main-area { margin-left: 0; }
+}
 
 /* Existing business components keep their behavior but use the PHP cabinet palette. */
 .legacy-cabinet-shell .product-card,
@@ -442,6 +448,9 @@
 .legacy-community-card p { display: -webkit-box; margin: 0; overflow: hidden; color: #878a99; font-size: 13px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .legacy-community-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .legacy-community-card footer > span { color: #878a99; font-size: 13px; }
+.legacy-community-card__moderation { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e9ebec; }
+.legacy-community-card__moderation button { min-height: 30px; padding: 5px 9px; border: 1px solid #f06548; border-radius: 3px; background: #fff; color: #d84f36; font-size: 11px; cursor: pointer; }
+.legacy-community-card__moderation button:last-child { border-color: #878a99; color: #62666f; }
 @media (max-width: 1200px) { .legacy-community-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .legacy-community-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .legacy-community-grid { grid-template-columns: 1fr; } }

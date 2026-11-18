@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
   accessToken?: string | null
   canDeleteAnyPost?: boolean
   canModeratePostComments?: boolean
+  canModerateGroup?: boolean
+  communityModerationPending?: boolean
   commentVisibilityPendingId?: string
   coverPending?: boolean
   communityPending?: boolean
@@ -66,6 +68,8 @@ const props = withDefaults(defineProps<{
   accessToken: null,
   canDeleteAnyPost: false,
   canModeratePostComments: false,
+  canModerateGroup: false,
+  communityModerationPending: false,
   commentVisibilityPendingId: '',
   coverPending: false,
   communityPending: false,
@@ -87,6 +91,7 @@ const emit = defineEmits<{
   updatePost: [payload: { postId: string, title: string, body: string }]
   deletePost: [postId: string]
   togglePostComments: [payload: { postId: string, hidden: boolean }]
+  moderateCommunity: [payload: { action: 'suspend' | 'archive', reason: string }]
   uploadCover: [file: File]
   saveCommunity: [payload: { name: string, description: string }]
   deleteCommunity: []
@@ -133,6 +138,9 @@ const shareMessage = ref('')
 const invitePending = ref(false)
 const inviteLink = ref('')
 const inviteDialog = ref<HTMLDialogElement | null>(null)
+const moderationDialog = ref<HTMLDialogElement | null>(null)
+const moderationAction = ref<'suspend' | 'archive'>('suspend')
+const moderationReason = ref('')
 let shareMessageTimer: ReturnType<typeof setTimeout> | undefined
 let scheduleWindowSequence = 0
 
@@ -462,6 +470,20 @@ const copyInvitation = async () => {
   announceShare('Ссылка скопирована')
 }
 
+const openCommunityModeration = (action: 'suspend' | 'archive') => {
+  if (!props.canModerateGroup) return
+  moderationAction.value = action
+  moderationReason.value = action === 'suspend'
+    ? 'Сообщество временно заблокировано модератором'
+    : 'Сообщество убрано из общего каталога модератором'
+  moderationDialog.value?.showModal()
+}
+
+const submitCommunityModeration = () => {
+  if (!props.canModerateGroup || props.communityModerationPending || moderationReason.value.trim().length < 3) return
+  emit('moderateCommunity', { action: moderationAction.value, reason: moderationReason.value.trim() })
+}
+
 onBeforeUnmount(() => {
   clearPostImage()
   if (shareMessageTimer) clearTimeout(shareMessageTimer)
@@ -474,7 +496,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
 </script>
 
 <template>
-  <AppShell title="Новости сообщества" breadcrumb="Последние новости" active="communities" mobile-back-to="/communities">
+  <AppShell title="Новости сообщества" breadcrumb="Последние новости" :active="$route.query.from === 'mine' ? 'my-communities' : 'communities'" :mobile-back-to="$route.query.from === 'mine' ? '/communities?mine=1' : '/communities'">
     <div class="community-page">
       <header class="legacy-community-profile">
         <div class="legacy-community-profile__avatar">
@@ -493,6 +515,8 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <AppButton v-if="props.isOwner" @click="openPostEditor">Добавить пост</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" :disabled="invitePending" @click="openInvitation">Пригласить</AppButton>
           <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить</AppButton>
+          <AppButton v-if="props.canModerateGroup" variant="danger" :disabled="props.communityModerationPending" @click="openCommunityModeration('suspend')">Заблокировать</AppButton>
+          <AppButton v-if="props.canModerateGroup" variant="secondary" :disabled="props.communityModerationPending" @click="openCommunityModeration('archive')">Убрать из каталога</AppButton>
           <span>◎ Подписчиков: {{ props.community.membersLabel }}</span>
           </div>
           <label v-if="props.isOwner" class="legacy-allow-comments"><input :checked="props.community.allowComments" type="checkbox" @change="toggleLegacyComments"> Разрешить комментарии</label>
@@ -629,6 +653,16 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <p>Отправьте эту ссылку пользователю, которого хотите пригласить.</p>
           <input :value="inviteLink" readonly @focus="($event.target as HTMLInputElement).select()">
           <footer><AppButton type="submit">Копировать ссылку</AppButton><AppButton type="button" variant="secondary" @click="inviteDialog?.close()">Закрыть</AppButton></footer>
+        </form>
+      </dialog>
+
+      <dialog ref="moderationDialog" class="confirm-dialog" aria-labelledby="community-page-moderation-title">
+        <form @submit.prevent="submitCommunityModeration">
+          <h2 id="community-page-moderation-title">{{ moderationAction === 'suspend' ? 'Заблокировать сообщество?' : 'Убрать сообщество из каталога?' }}</h2>
+          <p>«{{ props.community.title }}» перестанет отображаться в общем списке и будет недоступно обычным пользователям.</p>
+          <label><span>Причина</span><textarea v-model="moderationReason" required minlength="3" maxlength="5000" /></label>
+          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
+          <div><AppButton type="button" variant="secondary" :disabled="props.communityModerationPending" @click="moderationDialog?.close()">Отмена</AppButton><AppButton type="submit" variant="danger" :disabled="props.communityModerationPending || moderationReason.trim().length < 3">{{ props.communityModerationPending ? 'Сохраняем…' : moderationAction === 'suspend' ? 'Заблокировать' : 'Убрать из каталога' }}</AppButton></div>
         </form>
       </dialog>
 

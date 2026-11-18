@@ -14,8 +14,28 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.doesNotMatch(shell, /label: 'Категории', to: '\/prayers_categories'/)
   assert.match(secondaryItems, /label: 'Мои сообщества'/)
   assert.match(secondaryItems, /label: 'Мои трансляции'/)
+  assert.match(secondaryItems, /id: 'my-communities'/)
+  assert.match(secondaryItems, /id: 'my-broadcasts'/)
   assert.match(secondaryItems, /label: 'Профиль', to: '\/profile'/)
+  assert.match(shell, /const isChildActive = \(to: string\)/)
+  assert.match(shell, /legacy-cabinet-shell--collapsed/)
   assert.match(shell, /navigateTo\('\/landing', \{ replace: true \}\)/)
+})
+
+test('community catalog keeps all and mine separate and exposes group moderation', async () => {
+  const catalog = await source('../pages/communities/index.vue')
+  const detail = await source('../pages/communities/[id].vue')
+  const view = await source('../components/app/CommunityView.vue')
+  const api = await source('../shared/api/community.ts')
+
+  assert.doesNotMatch(catalog, /role="tablist" aria-label="Список сообществ"/)
+  assert.match(catalog, /scope === 'mine' \? 'my-communities' : 'communities'/)
+  assert.match(catalog, /scope\.value === 'mine' \? myCommunities\.value : catalog\.data\.value/)
+  assert.match(catalog, />Заблокировать</)
+  assert.match(catalog, />Убрать из каталога</)
+  assert.match(detail, /hasPermission\('community\.groups\.moderate'\)/)
+  assert.match(view, /emit\('moderateCommunity'/)
+  assert.match(api, /\/v1\/admin\/groups\/\$\{id\}\/\$\{action\}/)
 })
 
 test('user administration uses action labels, pagination and closing status dialog', async () => {

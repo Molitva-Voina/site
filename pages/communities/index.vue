@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { acceptCommunityInvitation, createCommunity, getCommunities, getMyCommunities, joinCommunity, leaveCommunity } from '~/shared/api/community'
+import { acceptCommunityInvitation, createCommunity, getCommunities, getMyCommunities, joinCommunity, leaveCommunity, moderateCommunity } from '~/shared/api/community'
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
 const { accessToken, authenticated, bootstrapped, user } = useAuth()
-const { canCreateCommunities } = useProductAccess()
+const { canCreateCommunities, hasPermission } = useProductAccess()
 const route = useRoute()
 const search = ref('')
 const scope = ref<'all' | 'mine'>(route.query.mine === '1' ? 'mine' : 'all')
@@ -20,6 +20,12 @@ const createNotice = ref('')
 const createCover = ref<File | null>(null)
 const createCoverPreview = ref('')
 const membershipPendingId = ref('')
+const moderationDialog = ref<HTMLDialogElement | null>(null)
+const moderationTarget = ref<CommunityDto | null>(null)
+const moderationAction = ref<'suspend' | 'archive'>('suspend')
+const moderationReason = ref('')
+const moderationPending = ref(false)
+const moderationError = ref('')
 const inviteDialog = ref<HTMLDialogElement | null>(null)
 const inviteCommunity = ref<CommunityDto | null>(null)
 const inviteToken = ref('')
@@ -29,6 +35,7 @@ const createForm = reactive({ name: '', description: '', allowComments: true, gr
 const churchCommunity = computed(() => myCommunities.value.find(community => community.isChurchCommunity) ?? null)
 const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH' && !churchCommunity.value)
 const churchCreateLinkHandled = ref(false)
+const canModerateGroups = computed(() => hasPermission('community.groups.moderate'))
 const timezoneOptions = [
   ['Europe/Kaliningrad', 'Калининград — UTC+2'],
   ['Europe/Moscow', 'Москва — UTC+3'],
@@ -165,7 +172,7 @@ const submitCreate = async () => {
       }
     }
     myCommunities.value = [created, ...myCommunities.value.filter(community => community.id !== created.id)]
-    scope.value = 'mine'
+    await navigateTo({ path: '/communities', query: { mine: '1' } })
     createForm.name = ''
     createForm.description = ''
     clearCreateCover()
@@ -219,11 +226,48 @@ const enterByInvite = async () => {
   finally { membershipPendingId.value = '' }
 }
 
+const openCommunityModeration = (community: CommunityDto, action: 'suspend' | 'archive') => {
+  moderationTarget.value = community
+  moderationError.value = ''
+  moderationAction.value = action
+  moderationReason.value = action === 'suspend'
+    ? 'Сообщество временно заблокировано модератором'
+    : 'Сообщество убрано из общего каталога модератором'
+  moderationDialog.value?.showModal()
+}
+
+const closeCommunityModeration = () => {
+  if (!moderationPending.value) moderationDialog.value?.close()
+}
+
+const submitCommunityModeration = async () => {
+  if (!accessToken.value || !moderationTarget.value || !canModerateGroups.value || moderationPending.value) return
+  moderationPending.value = true
+  moderationError.value = ''
+  try {
+    await moderateCommunity(
+      accessToken.value,
+      moderationTarget.value.id,
+      moderationAction.value,
+      moderationReason.value.trim(),
+    )
+    moderationDialog.value?.close()
+    moderationTarget.value = null
+    await Promise.all([catalog.refresh(), loadMine()])
+  }
+  catch (error) {
+    moderationError.value = error instanceof Error ? error.message : 'Не удалось изменить доступность сообщества'
+  }
+  finally {
+    moderationPending.value = false
+  }
+}
+
 useSeoMeta({ title: 'Сообщества — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="communities">
+  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="scope === 'mine' ? 'my-communities' : 'communities'">
     <section class="product-page">
       <header class="legacy-list-actions">
         <AppButton v-if="canCreateCommunities" @click="openCreate">Создать сообщество</AppButton>
@@ -231,13 +275,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
       </header>
 
       <p v-if="createNotice" class="product-message" :class="{ 'product-message--error': createNotice.includes('но обложка') }" role="status">{{ createNotice }}</p>
-
-      <div v-if="authenticated" class="product-toolbar">
-        <div class="product-tabs" role="tablist" aria-label="Список сообществ">
-          <button type="button" :class="{ active: scope === 'all' }" @click="scope = 'all'">Все сообщества</button>
-          <button v-if="authenticated" type="button" :class="{ active: scope === 'mine' }" @click="scope = 'mine'">Мои</button>
-        </div>
-      </div>
+      <p v-if="moderationError" class="product-message product-message--error" role="alert">{{ moderationError }}</p>
 
       <div v-if="(scope === 'all' && catalog.pending.value) || (scope === 'mine' && myPending)" class="product-state" aria-live="polite">
         <span class="product-spinner" /> Загружаем сообщества…
@@ -259,7 +297,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
 
       <div v-else class="legacy-community-grid">
         <article v-for="community in visibleCommunities" :key="community.id" class="legacy-community-card">
-          <NuxtLink :to="`/communities/${community.id}`">
+          <NuxtLink :to="scope === 'mine' ? `/communities/${community.id}?from=mine` : `/communities/${community.id}`">
             <img v-if="community.coverUrl" :src="community.coverUrl" alt="" loading="lazy">
             <span v-else class="legacy-community-card__logo">{{ community.name.slice(0, 1).toUpperCase() }}</span>
             <div><h2>{{ community.name }}</h2><p>{{ community.description }}</p></div>
@@ -268,6 +306,10 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
             <button v-if="authenticated && community.membership?.role !== 'OWNER'" type="button" :class="community.membership?.status === 'ACTIVE' ? 'legacy-btn legacy-btn--success' : community.groupType === 'INVITE_ONLY' ? 'legacy-btn legacy-btn--primary' : 'legacy-btn legacy-btn--info'" :disabled="membershipPendingId === community.id" @click="toggleMembership(community)">{{ community.membership?.status === 'ACTIVE' ? 'Вы подписаны' : community.groupType === 'INVITE_ONLY' ? 'Войти' : 'Подписаться' }}</button>
             <span>◎ {{ memberLabel(community) }}</span>
           </footer>
+          <div v-if="canModerateGroups && scope === 'all'" class="legacy-community-card__moderation">
+            <button type="button" @click="openCommunityModeration(community, 'suspend')">Заблокировать</button>
+            <button type="button" @click="openCommunityModeration(community, 'archive')">Убрать из каталога</button>
+          </div>
         </article>
       </div>
     </section>
@@ -309,6 +351,15 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <input v-model="inviteToken" required maxlength="50" autocomplete="off">
         <p v-if="inviteError" class="product-message product-message--error" role="alert">{{ inviteError }}</p>
         <footer><AppButton type="submit" :disabled="Boolean(membershipPendingId) || !inviteToken.trim()">Войти</AppButton><AppButton type="button" variant="secondary" @click="inviteDialog?.close()">Закрыть</AppButton></footer>
+      </form>
+    </dialog>
+
+    <dialog ref="moderationDialog" class="confirm-dialog" aria-labelledby="community-moderation-title" @close="moderationTarget = null">
+      <form @submit.prevent="submitCommunityModeration">
+        <h2 id="community-moderation-title">{{ moderationAction === 'suspend' ? 'Заблокировать сообщество?' : 'Убрать сообщество из каталога?' }}</h2>
+        <p>«{{ moderationTarget?.name }}» перестанет отображаться в общем списке и не будет доступно обычным пользователям.</p>
+        <label><span>Причина</span><textarea v-model="moderationReason" required minlength="3" maxlength="5000" /></label>
+        <div><AppButton type="button" variant="secondary" :disabled="moderationPending" @click="closeCommunityModeration">Отмена</AppButton><AppButton type="submit" variant="danger" :disabled="moderationPending || moderationReason.trim().length < 3">{{ moderationPending ? 'Сохраняем…' : moderationAction === 'suspend' ? 'Заблокировать' : 'Убрать из каталога' }}</AppButton></div>
       </form>
     </dialog>
   </AppShell>

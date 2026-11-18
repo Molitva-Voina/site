@@ -11,6 +11,7 @@ import {
   getCommunitySchedule,
   joinCommunity,
   leaveCommunity,
+  moderateCommunity,
   replaceCommunitySchedule,
   setCommunityMemberPrayerPermission,
   setCommunityMemberPublishing,
@@ -54,6 +55,7 @@ const settingsSaveVersion = ref(0)
 const deletingPostId = ref('')
 const postDeleteVersion = ref(0)
 const commentVisibilityPendingId = ref('')
+const communityModerationPending = ref(false)
 
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
@@ -113,6 +115,7 @@ const hasPermission = (permission: string) => Boolean(
 )
 const canDeleteAnyPost = computed(() => isOwner.value || hasPermission('community.content.delete_any'))
 const canModeratePostComments = computed(() => isOwner.value || hasPermission('community.content.moderate'))
+const canModerateGroup = computed(() => hasPermission('community.groups.moderate'))
 const canPost = computed(() => {
   const membership = details.data.value?.community.membership
   return membership?.status === 'ACTIVE' && (membership.role === 'OWNER' || membership.canPublish === true)
@@ -396,6 +399,22 @@ const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedul
   }
 }
 
+const moderateGroup = async (payload: { action: 'suspend' | 'archive', reason: string }) => {
+  if (!accessToken.value || !canModerateGroup.value || communityModerationPending.value) return
+  communityModerationPending.value = true
+  actionError.value = ''
+  try {
+    await moderateCommunity(accessToken.value, id.value, payload.action, payload.reason)
+    await navigateTo('/communities')
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить доступность сообщества'
+  }
+  finally {
+    communityModerationPending.value = false
+  }
+}
+
 const saveSchedule = async (payload: WeeklySchedulePayload) => {
   if (!accessToken.value || !canManageSettings.value) return
   schedulePending.value = true
@@ -445,6 +464,8 @@ useSeoMeta({
     :access-token="accessToken"
     :can-delete-any-post="canDeleteAnyPost"
     :can-moderate-post-comments="canModeratePostComments"
+    :can-moderate-group="canModerateGroup"
+    :community-moderation-pending="communityModerationPending"
     :comment-visibility-pending-id="commentVisibilityPendingId"
     :cover-pending="coverPending"
     :community-pending="communityPending"
@@ -463,6 +484,7 @@ useSeoMeta({
     @update-post="updatePost"
     @delete-post="deletePost"
     @toggle-post-comments="togglePostComments"
+    @moderate-community="moderateGroup"
     @upload-cover="uploadCover"
     @save-community="saveCommunity"
     @delete-community="removeCommunity"
@@ -472,7 +494,7 @@ useSeoMeta({
     @change-prayer-permission="changePrayerPermission"
     @change-settings-permission="changeSettingsPermission"
   />
-  <AppShell v-else title="Сообщество" active="communities" mobile-back-to="/communities">
+  <AppShell v-else title="Сообщество" :active="route.query.from === 'mine' ? 'my-communities' : 'communities'" :mobile-back-to="route.query.from === 'mine' ? '/communities?mine=1' : '/communities'">
     <div v-if="details.pending.value" class="product-state"><span class="product-spinner" /> Загружаем сообщество…</div>
     <div v-else class="product-state product-state--error">
       <strong>Не удалось открыть сообщество</strong>

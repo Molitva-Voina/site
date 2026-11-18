@@ -459,7 +459,7 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="broadcasts">
+  <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="mineOnly ? 'my-broadcasts' : 'broadcasts'">
     <section class="product-page" aria-labelledby="broadcasts-title">
       <div v-if="authenticated" class="product-page__actions">
         <AppButton @click="openCreate">Создать трансляцию</AppButton>

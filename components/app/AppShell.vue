@@ -2,7 +2,7 @@
 const props = withDefaults(defineProps<{
   title?: string
   breadcrumb?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
+  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -13,8 +13,10 @@ const props = withDefaults(defineProps<{
 
 const auth = useAuth()
 const route = useRoute()
+const router = useRouter()
 const { accountKindLabel, canAccessModeration, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
 const sidebarOpen = ref(false)
+const sidebarCollapsed = ref(false)
 const profileOpen = ref(false)
 
 const profileName = computed(() => auth.user.value?.profile.churchName
@@ -28,11 +30,11 @@ const navItems = computed(() => [
     ? [{ id: 'prayer-requests', icon: '⊕', label: 'Запрос на молитву', to: '/prayer-requests', featured: true }]
     : []),
   { id: 'home', icon: '▤', label: 'Главная', to: '/' },
-  { id: 'communities', icon: '♙', label: 'Сообщества', to: '/groups' },
+  { id: 'communities', icon: '♙', label: 'Сообщества', to: '/communities' },
   ...(!isAdmin.value
-    ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/translations?active=1', children: [
-        { label: 'Активные', to: '/translations?active=1' },
-        { label: 'Предстоящие', to: '/translations?future=1' },
+    ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/broadcasts?active=1', children: [
+        { label: 'Активные', to: '/broadcasts?active=1' },
+        { label: 'Предстоящие', to: '/broadcasts?future=1' },
       ] }]
     : [{ id: 'prayer-approvals', icon: '◉', label: 'Трансляции', to: '/requests?type=1', children: [
         { label: 'На модерации', to: '/requests?type=1' },
@@ -47,18 +49,27 @@ const navItems = computed(() => [
 ] as const)
 
 const secondaryItems = computed(() => [
-  { id: 'communities', icon: '♡', label: 'Мои сообщества', to: '/my_groups' },
-  { id: 'broadcasts', icon: '◉', label: 'Мои трансляции', to: '/my_translations?active=1', children: [
-    { label: 'Активные', to: '/my_translations?active=1' },
-    { label: 'Запланированные', to: '/my_translations?future=1' },
-    { label: 'Завершенные', to: '/my_translations?completed=1' },
-    { label: 'Отклоненные', to: '/my_translations?declined=1' },
+  { id: 'my-communities', icon: '♡', label: 'Мои сообщества', to: '/communities?mine=1' },
+  { id: 'my-broadcasts', icon: '◉', label: 'Мои трансляции', to: '/broadcasts?mine=1&active=1', children: [
+    { label: 'Активные', to: '/broadcasts?mine=1&active=1' },
+    { label: 'Запланированные', to: '/broadcasts?mine=1&future=1' },
+    { label: 'Завершенные', to: '/broadcasts?mine=1&completed=1' },
+    { label: 'Отклоненные', to: '/broadcasts?mine=1&declined=1' },
   ] },
   { id: 'profile', icon: '◯', label: 'Профиль', to: '/profile' },
   { id: 'more', icon: '✉', label: 'Контакты', to: '/contacts' },
 ] as const)
 
 const isActive = (id: string) => props.active === id
+const isChildActive = (to: string) => {
+  const target = router.resolve(to)
+  if (route.path !== target.path) return false
+  return Object.entries(target.query).every(([key, value]) => String(route.query[key] || '') === String(value || ''))
+}
+const toggleSidebar = () => {
+  if (window.matchMedia('(max-width: 991px)').matches) sidebarOpen.value = !sidebarOpen.value
+  else sidebarCollapsed.value = !sidebarCollapsed.value
+}
 const logout = async () => {
   profileOpen.value = false
   sidebarOpen.value = false
@@ -75,9 +86,9 @@ watch(() => route.fullPath, () => {
 </script>
 
 <template>
-  <div class="app-shell legacy-cabinet-shell">
+  <div class="app-shell legacy-cabinet-shell" :class="{ 'legacy-cabinet-shell--collapsed': sidebarCollapsed }">
     <header class="app-topbar legacy-topbar">
-      <button class="legacy-menu-button" type="button" aria-label="Меню" :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen">
+      <button class="legacy-menu-button" type="button" :aria-label="sidebarCollapsed ? 'Показать меню' : 'Скрыть меню'" :aria-expanded="sidebarOpen || !sidebarCollapsed" @click="toggleSidebar">
         <span /><span /><span />
       </button>
       <NuxtLink class="legacy-mobile-logo" to="/">Молитва Воина</NuxtLink>
@@ -107,7 +118,7 @@ watch(() => route.fullPath, () => {
             :aria-current="isActive(item.id) ? 'page' : undefined"
           ><span aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span></NuxtLink>
           <div v-if="'children' in item && item.children" class="legacy-nav-children">
-            <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to">{{ child.label }}</NuxtLink>
+            <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to" :class="{ active: isChildActive(child.to) }" :aria-current="isChildActive(child.to) ? 'page' : undefined">{{ child.label }}</NuxtLink>
           </div>
         </template>
         <hr>
@@ -118,7 +129,7 @@ watch(() => route.fullPath, () => {
             :class="{ 'app-nav-item--active': isActive(item.id) }"
           ><span aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span></NuxtLink>
           <div v-if="'children' in item && item.children" class="legacy-nav-children">
-            <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to">{{ child.label }}</NuxtLink>
+            <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to" :class="{ active: isChildActive(child.to) }" :aria-current="isChildActive(child.to) ? 'page' : undefined">{{ child.label }}</NuxtLink>
           </div>
         </template>
         <button class="app-nav-item legacy-nav-item legacy-logout" type="button" @click="logout"><span aria-hidden="true">↪</span><span>Выход</span></button>

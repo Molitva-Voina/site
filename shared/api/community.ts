@@ -367,6 +367,20 @@ export const deleteCommunity = async (accessToken: string, id: string) => {
   return response.data
 }
 
+export const moderateCommunity = async (
+  accessToken: string,
+  id: string,
+  action: 'suspend' | 'archive' | 'unsuspend',
+  reason: string,
+) => {
+  const response = await apiRequest<{ status: 'ok' }>(`/v1/admin/groups/${id}/${action}`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { reason },
+  })
+  return response.data
+}
+
 export const joinCommunity = async (accessToken: string, id: string) => {
   const response = await apiRequest(`/v1/groups/${id}/join`, {
     method: 'POST',
