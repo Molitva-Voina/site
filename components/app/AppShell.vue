@@ -61,10 +61,11 @@ const secondaryItems = computed(() => [
 ] as const)
 
 const isActive = (id: string) => props.active === id
+const navigationQueryKeys = ['mine', 'active', 'future', 'completed', 'declined', 'type'] as const
 const isChildActive = (to: string) => {
   const target = router.resolve(to)
   if (route.path !== target.path) return false
-  return Object.entries(target.query).every(([key, value]) => String(route.query[key] || '') === String(value || ''))
+  return navigationQueryKeys.every(key => String(route.query[key] || '') === String(target.query[key] || ''))
 }
 const toggleSidebar = () => {
   if (window.matchMedia('(max-width: 991px)').matches) sidebarOpen.value = !sidebarOpen.value

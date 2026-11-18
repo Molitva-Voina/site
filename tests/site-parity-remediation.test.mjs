@@ -18,6 +18,7 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(secondaryItems, /id: 'my-broadcasts'/)
   assert.match(secondaryItems, /label: 'Профиль', to: '\/profile'/)
   assert.match(shell, /const isChildActive = \(to: string\)/)
+  assert.match(shell, /navigationQueryKeys = \['mine', 'active', 'future', 'completed', 'declined', 'type'\]/)
   assert.match(shell, /legacy-cabinet-shell--collapsed/)
   assert.match(shell, /navigateTo\('\/landing', \{ replace: true \}\)/)
 })
