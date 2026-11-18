@@ -449,6 +449,7 @@
             margin-top: 50px;
         }
         .community-card {
+            min-width: 0;
             background: var(--bg-card);
             border: 1px solid var(--border-primary);
             border-radius: var(--radius);
@@ -456,6 +457,7 @@
             text-align: center;
             transition: all 0.35s;
             box-shadow: var(--shadow-sm);
+            overflow: hidden;
         }
         .community-card:hover {
             transform: translateY(-5px);
@@ -464,15 +466,30 @@
         }
         .community-card-icon { font-size: 40px; margin-bottom: 18px; display: block; color: var(--primary); }
         .community-card h3 {
+            display: -webkit-box;
+            max-width: 100%;
+            overflow: hidden;
             font-size: 20px;
+            line-height: 1.35;
             font-weight: 600;
             color: var(--text-dark);
             margin-bottom: 10px;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
         }
         .community-card p {
+            display: -webkit-box;
+            max-width: 100%;
+            overflow: hidden;
             font-size: 15px;
             line-height: 1.65;
             color: var(--text-medium);
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
         }
 
         /* ===== SPIRITUAL ===== */

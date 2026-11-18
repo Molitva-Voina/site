@@ -21,10 +21,10 @@ defineProps<{ broadcast: Broadcast }>()
       </div>
       <div>
         <h3>{{ broadcast.title }}</h3>
-        <p v-if="broadcast.church" class="meta"><img src="/icons/church-cross.svg" alt="" width="14" height="14">{{ broadcast.church }}</p>
+        <p v-if="broadcast.church" class="meta"><img src="/icons/church-cross.svg" alt="" width="14" height="14"><span>{{ broadcast.church }}</span></p>
       </div>
       <footer>
-        <span class="meta"><img src="/icons/users.svg" alt="" width="16" height="16">{{ broadcast.viewers }} молятся</span>
+        <span class="meta"><img src="/icons/users.svg" alt="" width="16" height="16"><span>{{ broadcast.viewers }} молятся</span></span>
         <BaseButton :href="broadcast.href">Присоединиться</BaseButton>
       </footer>
     </div>

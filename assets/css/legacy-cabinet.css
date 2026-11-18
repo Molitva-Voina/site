@@ -128,7 +128,7 @@
 .legacy-nav-children a:hover, .legacy-nav-children a.active { color: #fff; font-weight: 700; }
 .legacy-empty-row { padding: 8px 0; color: #444; }
 .legacy-translation-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
-.legacy-translation-card { display: flex; gap: 12px; min-height: 120px; padding: 10px; background: #fff; border: 1px solid #eef0f3; border-radius: 4px; box-shadow: 0 1px 2px rgba(30,45,70,.04); }
+.legacy-translation-card { min-width: 0; display: flex; gap: 12px; min-height: 120px; padding: 10px; overflow: hidden; background: #fff; border: 1px solid #eef0f3; border-radius: 4px; box-shadow: 0 1px 2px rgba(30,45,70,.04); }
 .legacy-translation-card__visual { position: relative; flex: 0 0 100px; width: 100px; height: 100px; border-radius: 4px; overflow: hidden; background: #edf0f4; }
 .legacy-translation-card__visual > img { width: 100%; height: 100%; object-fit: cover; }
 .legacy-translation-card__placeholder { display: grid; width: 100%; height: 100%; place-items: center; color: #0e2247; font-size: 42px; }
@@ -136,8 +136,8 @@
 .legacy-translation-status--pending { background: #f59f00; }
 .legacy-translation-status--rejected { background: #dc3545; }
 .legacy-translation-card__body { min-width: 0; flex: 1; font-size: 12px; }
-.legacy-translation-card__body h2 { margin: 0 0 6px; color: #344054; font-size: 14px; line-height: 1.3; }
-.legacy-translation-card__body p { min-height: 31px; margin: 0 0 7px; color: #878a99; font-size: 11px; line-height: 1.4; }
+.legacy-translation-card__body h2 { display: -webkit-box; max-width: 100%; margin: 0 0 6px; overflow: hidden; color: #344054; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.legacy-translation-card__body p { display: -webkit-box; min-height: 31px; max-width: 100%; margin: 0 0 7px; overflow: hidden; color: #878a99; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .legacy-translation-card__actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .legacy-btn--muted { color: #495057; background: #e9ecef; }
 .legacy-translation-card__participants { margin-top: 8px; color: #878a99; }
@@ -153,12 +153,13 @@
 .legacy-request-tabs button.danger { color: #f06548; border-color: #f06548; }
 .legacy-request-tabs button.danger.active { color: #fff; background: #f06548; }
 .legacy-request-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
-.legacy-request-card { padding: 16px; background: #fff; border: 1px solid #edf0f3; border-radius: 4px; }
-.legacy-request-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.legacy-request-card { min-width: 0; padding: 16px; overflow: hidden; background: #fff; border: 1px solid #edf0f3; border-radius: 4px; }
+.legacy-request-card header { min-width: 0; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.legacy-request-card header > div { min-width: 0; flex: 1; }
 .legacy-request-avatar { display: grid; width: 40px; height: 40px; place-items: center; color: #f06548; background: #fdefec; border-radius: 4px; font-size: 22px; }
 .legacy-request-card header p, .legacy-request-card header h3 { margin: 0; }
-.legacy-request-card header p, .legacy-request-card > p { color: #878a99; font-size: 12px; }
-.legacy-request-card header h3 { margin-top: 3px; font-size: 14px; }
+.legacy-request-card header p, .legacy-request-card > p { display: -webkit-box; max-width: 100%; overflow: hidden; color: #878a99; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.legacy-request-card header h3 { display: -webkit-box; max-width: 100%; margin-top: 3px; overflow: hidden; font-size: 14px; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .legacy-request-card table { width: 100%; margin: 16px 0; border-collapse: collapse; font-size: 12px; }
 .legacy-request-card tr:nth-child(odd) { background: #f1f1f1; }
 .legacy-request-card tr:nth-child(even) { background: #e1e1e1; }
@@ -442,11 +443,12 @@
 
 .legacy-community-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
 .legacy-community-card { min-width: 0; padding: 18px; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgb(56 65 74 / 8%); }
-.legacy-community-card > a { display: flex; gap: 12px; color: #212529; text-decoration: none; }
+.legacy-community-card > a { min-width: 0; display: flex; gap: 12px; overflow: hidden; color: #212529; text-decoration: none; }
+.legacy-community-card > a > div { min-width: 0; flex: 1; }
 .legacy-community-card > a > img, .legacy-community-card__logo { width: 64px; height: 64px; display: grid; flex: 0 0 64px; place-items: center; border-radius: 4px; background: #ebebeb; color: #405189; object-fit: cover; font-size: 22px; }
-.legacy-community-card h2 { margin: 0 0 6px; font-size: 15px; }
-.legacy-community-card p { display: -webkit-box; margin: 0; overflow: hidden; color: #878a99; font-size: 13px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.legacy-community-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.legacy-community-card h2 { display: -webkit-box; max-width: 100%; margin: 0 0 6px; overflow: hidden; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.legacy-community-card p { display: -webkit-box; max-width: 100%; margin: 0; overflow: hidden; color: #878a99; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.legacy-community-card footer { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .legacy-community-card footer > span { color: #878a99; font-size: 13px; }
 .legacy-community-card__moderation { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e9ebec; }
 .legacy-community-card__moderation button { min-height: 30px; padding: 5px 9px; border: 1px solid #f06548; border-radius: 3px; background: #fff; color: #d84f36; font-size: 11px; cursor: pointer; }

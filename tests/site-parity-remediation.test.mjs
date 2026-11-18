@@ -64,6 +64,8 @@ test('prayerbook is shared with visitors and exposes the editor to content admin
   assert.match(page, /<PrayerCatalogAdmin/)
   assert.match(page, /'Редактировать молитвослов'/)
   assert.match(page, />Запросить молитву</)
+  assert.match(page, /:href="fullPrayerLink\(prayer\)"[^>]*>Смотреть полностью<\/a>/)
+  assert.doesNotMatch(page, /@click="togglePrayer\(prayer\.id\)"[^>]*>Смотреть полностью/)
   assert.match(page, /`\/prayer-requests\?prayer=/)
 })
 
@@ -74,6 +76,20 @@ test('mobile news header cannot overflow its card', async () => {
   assert.match(css, /\.legacy-news-card__group \{[^}]*min-width: 0/)
   assert.match(css, /\.legacy-news-card__actions \{[^}]*flex-wrap: wrap/)
   assert.match(css, /\.legacy-news-card__actions \{ width: 100%/)
+})
+
+test('broadcast and community card copy is clamped to two lines', async () => {
+  const cabinetCss = await source('../assets/css/legacy-cabinet.css')
+  const mainCss = await source('../assets/css/main.css')
+  const landingCss = await source('../assets/css/legacy-landing.css')
+
+  assert.match(cabinetCss, /\.legacy-translation-card__body h2 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(cabinetCss, /\.legacy-translation-card__body p \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(cabinetCss, /\.legacy-community-card h2 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(cabinetCss, /\.legacy-community-card p \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(cabinetCss, /\.legacy-request-card header h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(mainCss, /\.broadcast-card h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(landingCss, /\.community-card h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
 })
 
 test('landing preserves PHP copy details and fixed-size circular logo', async () => {

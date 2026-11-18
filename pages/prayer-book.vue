@@ -74,6 +74,7 @@ const createPrayerLink = (prayer: PrayerCatalogItemDto) => {
   }
   return `/prayer-requests?prayer=${encodeURIComponent(prayer.id)}`
 }
+const fullPrayerLink = (prayer: PrayerCatalogItemDto) => `/prayer-book?prayer=${encodeURIComponent(prayer.id)}`
 const prayerBroadcastsLink = (prayer: PrayerCatalogItemDto, status: 'live' | 'scheduled') => selectedCategory.value
   ? `/broadcasts?prayer=${encodeURIComponent(prayer.id)}&status=${status}&category=${encodeURIComponent(selectedCategory.value.slug)}&prayerName=${encodeURIComponent(prayer.name)}`
   : '/broadcasts'
@@ -227,7 +228,7 @@ useSeoMeta({
               <div v-if="openPrayerId === prayer.id" class="legacy-prayer-item__body">
                 <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
                 <p v-else>{{ prayer.body }}</p>
-                <footer><button type="button" class="legacy-btn legacy-btn--secondary" @click="togglePrayer(prayer.id)">Смотреть полностью</button><AppButton :to="createPrayerLink(prayer)">Запросить молитву</AppButton></footer>
+                <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton :to="createPrayerLink(prayer)">Запросить молитву</AppButton></footer>
               </div>
             </article>
           </div>
