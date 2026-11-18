@@ -31,17 +31,16 @@ const navItems = computed(() => [
     : []),
   { id: 'home', icon: '▤', label: 'Главная', to: '/' },
   { id: 'communities', icon: '♙', label: 'Сообщества', to: '/communities' },
-  ...(!isAdmin.value
+  ...(!canReviewPrayerSessions.value
     ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/broadcasts?active=1', children: [
         { label: 'Активные', to: '/broadcasts?active=1' },
         { label: 'Предстоящие', to: '/broadcasts?future=1' },
       ] }]
-    : [{ id: 'prayer-approvals', icon: '◉', label: 'Трансляции', to: '/requests?type=1', children: [
-        { label: 'На модерации', to: '/requests?type=1' },
-        { label: 'Благословленные', to: '/requests?type=2' },
-        { label: 'Отклоненные', to: '/requests?type=3' },
+    : [{ id: 'prayer-approvals', icon: '◉', label: 'Трансляции', to: '/prayer-approvals?type=1', children: [
+        { label: 'На модерации', to: '/prayer-approvals?type=1' },
+        { label: 'Благословленные', to: '/prayer-approvals?type=2' },
+        { label: 'Отклоненные', to: '/prayer-approvals?type=3' },
       ] }]),
-  ...(canReviewPrayerSessions.value && !isAdmin.value ? [{ id: 'prayer-approvals', icon: '✓', label: 'Запросы на молитву', to: '/requests' }] : []),
   { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
   ...(isAdmin.value ? [{ id: 'moderation', icon: '♟', label: 'Пользователи', to: '/users' }] : []),
