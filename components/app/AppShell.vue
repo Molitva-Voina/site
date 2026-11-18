@@ -40,25 +40,21 @@ const navItems = computed(() => [
         { label: 'Отклоненные', to: '/requests?type=3' },
       ] }]),
   ...(canReviewPrayerSessions.value && !isAdmin.value ? [{ id: 'prayer-approvals', icon: '✓', label: 'Запросы на молитву', to: '/requests' }] : []),
-  { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: isAdmin.value ? '/prayers' : '/prayers_list', ...(isAdmin.value ? { children: [
-    { label: 'Список молитв', to: '/prayers' },
-    { label: 'Категории', to: '/prayers_categories' },
-  ] } : {}) },
+  { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
   ...(isAdmin.value ? [{ id: 'moderation', icon: '♟', label: 'Пользователи', to: '/users' }] : []),
   { id: 'support', icon: '◌', label: isAdmin.value || canUseSupportWorkspace.value ? 'Поддержка' : 'Помощь', to: '/support' },
 ] as const)
 
 const secondaryItems = computed(() => [
-  ...(!isAdmin.value ? [
-    { id: 'communities', icon: '♡', label: 'Мои сообщества', to: '/my_groups' },
-    { id: 'broadcasts', icon: '◉', label: 'Мои трансляции', to: '/my_translations?active=1', children: [
-      { label: 'Активные', to: '/my_translations?active=1' },
-      { label: 'Запланированные', to: '/my_translations?future=1' },
-      { label: 'Завершенные', to: '/my_translations?completed=1' },
-      { label: 'Отклоненные', to: '/my_translations?declined=1' },
-    ] },
-  ] : []),
+  { id: 'communities', icon: '♡', label: 'Мои сообщества', to: '/my_groups' },
+  { id: 'broadcasts', icon: '◉', label: 'Мои трансляции', to: '/my_translations?active=1', children: [
+    { label: 'Активные', to: '/my_translations?active=1' },
+    { label: 'Запланированные', to: '/my_translations?future=1' },
+    { label: 'Завершенные', to: '/my_translations?completed=1' },
+    { label: 'Отклоненные', to: '/my_translations?declined=1' },
+  ] },
+  { id: 'profile', icon: '◯', label: 'Профиль', to: '/profile' },
   { id: 'more', icon: '✉', label: 'Контакты', to: '/contacts' },
 ] as const)
 
@@ -69,6 +65,8 @@ const logout = async () => {
   await auth.logout()
   await navigateTo('/landing', { replace: true })
 }
+
+useHead({ htmlAttrs: { class: 'legacy-cabinet-active' } })
 
 watch(() => route.fullPath, () => {
   sidebarOpen.value = false

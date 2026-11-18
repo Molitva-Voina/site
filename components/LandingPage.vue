@@ -341,10 +341,13 @@ onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })
 
-useHead({ link: [
-  { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-  { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap' },
-] })
+useHead({
+  htmlAttrs: { class: 'legacy-landing-active' },
+  link: [
+    { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+    { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap' },
+  ],
+})
 </script>
 
 <template>

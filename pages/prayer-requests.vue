@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CommunityDto, PrayerRequestDto, PrayerRequestTopicDto } from '~/shared/api/types'
+import type { CommunityDto, PrayerCatalogItemDto, PrayerRequestDto, PrayerRequestTopicDto } from '~/shared/api/types'
 import {
   closePrayerRequest,
   createPrayerRequest,
@@ -8,6 +8,7 @@ import {
   getMyPrayerRequests,
   getPrayerRequestTopics,
 } from '~/shared/api/community'
+import { getPrayerById } from '~/shared/api/prayer-catalog'
 
 const route = useRoute()
 const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
@@ -25,6 +26,7 @@ const communitySearch = ref('')
 const topicId = ref('')
 const topicSearch = ref('')
 const customText = ref('')
+const requestedPrayer = ref<PrayerCatalogItemDto | null>(null)
 
 const selectedCommunity = computed(() => communities.value.find(item => item.id === communityId.value) || null)
 const matchingCommunities = computed(() => {
@@ -56,11 +58,13 @@ const load = async () => {
   loading.value = true
   error.value = ''
   try {
-    const [publicCommunityList, memberCommunityList, topicList, myList] = await Promise.all([
+    const requestedPrayerId = typeof route.query.prayer === 'string' ? route.query.prayer : ''
+    const [publicCommunityList, memberCommunityList, topicList, myList, linkedPrayer] = await Promise.all([
       getCommunities({ limit: 100 }),
       accessToken.value ? getAllMyCommunities(accessToken.value) : Promise.resolve([]),
       getPrayerRequestTopics(),
       accessToken.value ? getMyPrayerRequests(accessToken.value) : Promise.resolve([]),
+      requestedPrayerId ? getPrayerById(requestedPrayerId) : Promise.resolve(null),
     ])
     const communityList = [...new Map(
       [...publicCommunityList, ...memberCommunityList].map(community => [community.id, community]),
@@ -68,6 +72,11 @@ const load = async () => {
     communities.value = communityList
     topics.value = topicList
     mine.value = myList
+    requestedPrayer.value = linkedPrayer
+    if (linkedPrayer && !customText.value) {
+      mode.value = 'custom'
+      customText.value = `Прошу помолиться молитвой «${linkedPrayer.name}».`
+    }
     const requestedCommunity = String(route.query.community || '')
     communityId.value = communityList.some(item => item.id === requestedCommunity)
       ? requestedCommunity
@@ -161,6 +170,11 @@ useSeoMeta({
         <AppButton to="/login">Войти</AppButton>
       </div>
       <template v-else>
+        <aside v-if="requestedPrayer" class="linked-prayer-note">
+          <span aria-hidden="true">☦</span>
+          <div><small>Выбрано в молитвослове</small><strong>{{ requestedPrayer.name }}</strong></div>
+          <NuxtLink :to="`/prayer-book?prayer=${encodeURIComponent(requestedPrayer.id)}`">Открыть текст</NuxtLink>
+        </aside>
         <form class="prayer-request-form" @submit.prevent="submit">
           <fieldset class="community-picker">
             <legend>Кому направить прошение</legend>
@@ -240,6 +254,12 @@ useSeoMeta({
 
 <style scoped>
 .prayer-request-page { display: grid; gap: 1.5rem; }
+.linked-prayer-note { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border-accent); border-radius: 4px; background: var(--bg-surface); }
+.linked-prayer-note > span { color: var(--accent); font-size: 24px; }
+.linked-prayer-note > div { min-width: 0; display: grid; gap: 2px; }
+.linked-prayer-note small { color: var(--text-secondary); }
+.linked-prayer-note strong { overflow-wrap: anywhere; }
+.linked-prayer-note a { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 700; }
 .prayer-request-form, .my-prayer-requests { display: grid; gap: 1.25rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.5rem; background: var(--bg-surface); }
 .prayer-request-form > label { display: grid; gap: .5rem; font-weight: 700; }
 .prayer-request-form select, .prayer-request-form textarea { width: 100%; padding: .85rem 1rem; border: 1px solid var(--border-default); border-radius: .8rem; background: var(--bg-raised); color: inherit; font: inherit; }

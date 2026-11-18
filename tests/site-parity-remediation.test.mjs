@@ -9,8 +9,34 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   const secondaryItems = shell.slice(shell.indexOf('const secondaryItems'), shell.indexOf('const isActive'))
 
   assert.match(shell, /label: 'Запрос на молитву', to: '\/prayer-requests', featured: true/)
-  assert.doesNotMatch(secondaryItems, /label: 'Профиль'/)
+  assert.match(shell, /label: 'Молитвослов', to: '\/prayer-book'/)
+  assert.doesNotMatch(shell, /label: 'Список молитв'/)
+  assert.doesNotMatch(shell, /label: 'Категории', to: '\/prayers_categories'/)
+  assert.match(secondaryItems, /label: 'Мои сообщества'/)
+  assert.match(secondaryItems, /label: 'Мои трансляции'/)
+  assert.match(secondaryItems, /label: 'Профиль', to: '\/profile'/)
   assert.match(shell, /navigateTo\('\/landing', \{ replace: true \}\)/)
+})
+
+test('user administration uses action labels, pagination and closing status dialog', async () => {
+  const page = await source('../pages/users.vue')
+
+  assert.match(page, />Активировать</)
+  assert.match(page, />Заблокировать</)
+  assert.match(page, />Удалить</)
+  assert.match(page, /class="legacy-pagination"/)
+  assert.match(page, /const closeStatusDialog = \(\) => \{[\s\S]*statusDialog\.value\?\.close\(\)[\s\S]*selected\.value = null/)
+  assert.match(page, /await changeAdminUserStatus[\s\S]*closeStatusDialog\(\)[\s\S]*await load\(pagination\.page\)/)
+})
+
+test('prayerbook is shared with visitors and exposes the editor to content admins', async () => {
+  const page = await source('../pages/prayer-book.vue')
+
+  assert.match(page, /canManagePrayerCatalog/)
+  assert.match(page, /<PrayerCatalogAdmin/)
+  assert.match(page, /'Редактировать молитвослов'/)
+  assert.match(page, />Запросить молитву</)
+  assert.match(page, /`\/prayer-requests\?prayer=/)
 })
 
 test('mobile news header cannot overflow its card', async () => {
@@ -25,6 +51,7 @@ test('mobile news header cannot overflow its card', async () => {
 test('landing preserves PHP copy details and fixed-size circular logo', async () => {
   const page = await source('../components/LandingPage.vue')
   const css = await source('../assets/css/legacy-landing.css')
+  const globalCss = await source('../assets/css/main.css')
 
   assert.match(page, /Пн–Пт, 9:00–18:00 \(МСК\)/)
   assert.match(page, /Обязательно ответим всем/)
@@ -32,4 +59,6 @@ test('landing preserves PHP copy details and fixed-size circular logo', async ()
   assert.match(page, /v-if="index === 0"[^>]*width="14"[^>]*height="14"/)
   assert.match(css, /\.nav-logo-icon \{[^}]*flex: 0 0 36px/)
   assert.match(css, /\.nav-logo-image \{[^}]*flex: 0 0 36px/)
+  assert.match(page, /htmlAttrs: \{ class: 'legacy-landing-active' \}/)
+  assert.match(globalCss, /:root\.legacy-landing-active \{[^}]*--scrollbar-thumb: #abb9e8/)
 })

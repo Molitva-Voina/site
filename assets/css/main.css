@@ -61,6 +61,13 @@
   color-scheme: light;
 }
 
+:root.legacy-landing-active {
+  --scrollbar-track: #f3f3f9;
+  --scrollbar-thumb: #abb9e8;
+  --scrollbar-thumb-hover: #405189;
+  color-scheme: light;
+}
+
 :root[data-theme='warm'] .button--primary:hover,
 :root[data-theme='warm'] .hero__actions .button--primary:hover {
   background: #7f5327;

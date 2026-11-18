@@ -5,7 +5,7 @@ import type { CommunityDto, PrayerCatalogItemDto, PrayerCategoryDto } from '~/sh
 
 const { accessToken } = useAuth()
 const route = useRoute()
-const { hasApprovedReligiousAccount } = useProductAccess()
+const { hasApprovedReligiousAccount, canManagePrayerCatalog } = useProductAccess()
 const categories = ref<PrayerCategoryDto[]>([])
 const selectedCategoryId = ref('')
 const prayers = ref<PrayerCatalogItemDto[]>([])
@@ -17,6 +17,7 @@ const errorMessage = ref('')
 const expandedIds = ref(new Set<string>())
 const openPrayerId = ref<string | null>(null)
 const requestedPrayer = ref<(PrayerCatalogItemDto & { category?: PrayerCategoryDto }) | null>(null)
+const adminEditorOpen = ref(false)
 const pageTitle = computed(() => requestedPrayer.value?.name || 'Молитвослов')
 const pageBreadcrumb = computed(() => requestedPrayer.value ? requestedPrayer.value.name : 'Список молитв')
 let prayerRequest = 0
@@ -67,9 +68,12 @@ const visiblePrayers = computed(() => {
   return prayers.value.filter(prayer => `${prayer.name} ${prayer.body}`.toLocaleLowerCase('ru').includes(query))
 })
 const canCreatePrayer = computed(() => hasApprovedReligiousAccount.value && managedCommunities.value.length > 0)
-const createPrayerLink = (prayerId: string) => selectedCategory.value
-  ? `/broadcasts?create=1&category=${encodeURIComponent(selectedCategory.value.slug)}&prayer=${encodeURIComponent(prayerId)}`
-  : '/broadcasts'
+const createPrayerLink = (prayer: PrayerCatalogItemDto) => {
+  if (canCreatePrayer.value && selectedCategory.value) {
+    return `/broadcasts?create=1&category=${encodeURIComponent(selectedCategory.value.slug)}&prayer=${encodeURIComponent(prayer.id)}`
+  }
+  return `/prayer-requests?prayer=${encodeURIComponent(prayer.id)}`
+}
 const prayerBroadcastsLink = (prayer: PrayerCatalogItemDto, status: 'live' | 'scheduled') => selectedCategory.value
   ? `/broadcasts?prayer=${encodeURIComponent(prayer.id)}&status=${status}&category=${encodeURIComponent(selectedCategory.value.slug)}&prayerName=${encodeURIComponent(prayer.name)}`
   : '/broadcasts'
@@ -195,12 +199,19 @@ useSeoMeta({
 <template>
   <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" active="prayerbook">
     <section class="legacy-prayerbook">
+      <header v-if="canManagePrayerCatalog" class="legacy-prayerbook-adminbar">
+        <p>Вы видите молитвослов так же, как пользователи.</p>
+        <AppButton variant="secondary" @click="adminEditorOpen = !adminEditorOpen">{{ adminEditorOpen ? 'Закрыть редактор' : 'Редактировать молитвослов' }}</AppButton>
+      </header>
+      <section v-if="canManagePrayerCatalog && adminEditorOpen" class="legacy-prayerbook-editor" aria-label="Редактор молитвослова">
+        <PrayerCatalogAdmin />
+      </section>
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="categoriesPending" class="legacy-loading">Загрузка…</div>
       <article v-else-if="requestedPrayer" class="legacy-prayer-view">
         <div v-if="requestedPrayer.bodyHtml" class="prayer-rich-text" v-html="requestedPrayer.bodyHtml" />
         <p v-else>{{ requestedPrayer.body }}</p>
-        <AppButton v-if="canCreatePrayer" :to="createPrayerLink(requestedPrayer.id)">Запрос на молитву</AppButton>
+        <AppButton :to="createPrayerLink(requestedPrayer)">Запросить молитву</AppButton>
       </article>
       <div v-else-if="!categories.length" class="legacy-alert">Категории молитв не найдены</div>
       <div v-else class="legacy-prayer-accordion">
@@ -216,7 +227,7 @@ useSeoMeta({
               <div v-if="openPrayerId === prayer.id" class="legacy-prayer-item__body">
                 <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
                 <p v-else>{{ prayer.body }}</p>
-                <footer><button type="button" class="legacy-btn legacy-btn--secondary" @click="togglePrayer(prayer.id)">Смотреть полностью</button><AppButton v-if="canCreatePrayer" :to="createPrayerLink(prayer.id)">Запрос на молитву</AppButton></footer>
+                <footer><button type="button" class="legacy-btn legacy-btn--secondary" @click="togglePrayer(prayer.id)">Смотреть полностью</button><AppButton :to="createPrayerLink(prayer)">Запросить молитву</AppButton></footer>
               </div>
             </article>
           </div>

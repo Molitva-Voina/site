@@ -1,3 +1,10 @@
+.legacy-cabinet-active {
+  --scrollbar-track: #f3f3f9;
+  --scrollbar-thumb: #abb9e8;
+  --scrollbar-thumb-hover: #405189;
+  color-scheme: light;
+}
+
 .legacy-cabinet-shell {
   --legacy-primary: #405189;
   --legacy-sidebar: #405189;
@@ -7,11 +14,29 @@
   --legacy-card: #fff;
   --legacy-border: #e9ebec;
   --legacy-text: #495057;
+  --bg-canvas: #f3f3f9;
+  --bg-surface: #fff;
+  --bg-raised: #f8f9fa;
+  --bg-interactive: #eef1f7;
+  --action-secondary: #fff;
+  --border-default: #e9ebec;
+  --border-accent: rgba(64, 81, 137, .3);
+  --accent: #405189;
+  --accent-soft: #354271;
+  --accent-contrast: #fff;
+  --text-primary: #495057;
+  --text-secondary: #878a99;
+  --status-live: #f06548;
+  --status-success: #0ab39c;
+  --scrollbar-track: #f3f3f9;
+  --scrollbar-thumb: #abb9e8;
+  --scrollbar-thumb-hover: #405189;
   min-height: 100dvh;
   display: block;
   background: var(--legacy-body);
   color: var(--legacy-text);
   font-family: Inter, system-ui, sans-serif;
+  color-scheme: light;
 }
 .legacy-topbar {
   position: fixed;
@@ -148,6 +173,9 @@
 .legacy-users-actions { display: flex; justify-content: flex-end; margin: -64px 0 32px; }
 .legacy-users-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .legacy-users-filters input, .legacy-users-filters select { min-height: 36px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 4px; }
+.legacy-cabinet-shell .app-button { min-height: 38px; padding-inline: 16px; border-radius: 4px; }
+.legacy-cabinet-shell .app-button--primary { border-color: #405189; background: #405189; color: #fff; }
+.legacy-cabinet-shell .app-button--secondary { border-color: #ced4da; background: #fff; color: #495057; }
 .legacy-table-wrap { overflow-x: auto; padding: 16px; background: #fff; border: 1px solid #edf0f3; border-radius: 4px; }
 .legacy-data-table { width: 100%; border-collapse: collapse; color: #495057; font-size: 13px; }
 .legacy-data-table th, .legacy-data-table td { padding: 10px 9px; border: 1px solid #e9ebec; text-align: left; vertical-align: middle; }
@@ -161,6 +189,11 @@
 .legacy-row-menu div { position: absolute; z-index: 5; right: 0; display: grid; min-width: 150px; padding: 5px 0; background: #fff; border: 1px solid #e9ebec; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 .legacy-row-menu button { padding: 7px 12px; text-align: left; background: none; border: 0; cursor: pointer; }
 .legacy-row-menu button:hover { background: #f3f3f3; }
+.legacy-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid #edf0f3; border-top: 0; border-radius: 0 0 4px 4px; background: #fff; color: #878a99; font-size: 12px; }
+.legacy-pagination > div { display: flex; gap: 4px; }
+.legacy-pagination button { min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; color: #405189; cursor: pointer; }
+.legacy-pagination button:hover:not(:disabled), .legacy-pagination button.active { border-color: #405189; background: #405189; color: #fff; }
+.legacy-pagination button:disabled { opacity: .45; cursor: default; }
 .legacy-live-room { background: #f3f3f9; }
 .legacy-live-topbar { display: flex; align-items: center; gap: 12px; padding: 16px; background: #fff; border-bottom: 1px solid #e9ebec; }
 .legacy-live-avatar { display: grid; position: relative; width: 60px; height: 60px; flex: 0 0 60px; place-items: center; color: #405189; background: #edf0f4; border-radius: 4px; overflow: hidden; font-size: 28px; }
@@ -212,6 +245,33 @@
   color: var(--legacy-text);
   box-shadow: 0 1px 2px rgba(56, 65, 74, .08);
 }
+.legacy-cabinet-shell .product-dialog,
+.legacy-cabinet-shell .confirm-dialog {
+  border: 1px solid #e9ebec;
+  border-radius: 4px;
+  background: #fff;
+  color: #495057;
+  box-shadow: 0 8px 24px rgba(30, 32, 37, .18);
+}
+.legacy-cabinet-shell .product-dialog::backdrop,
+.legacy-cabinet-shell .confirm-dialog::backdrop { background: rgba(33, 37, 41, .42); backdrop-filter: none; }
+.legacy-cabinet-shell .product-dialog .product-form { padding: 20px; }
+.legacy-cabinet-shell .product-dialog header { padding-bottom: 14px; border-color: #e9ebec; }
+.legacy-cabinet-shell .product-dialog header h2,
+.legacy-cabinet-shell .confirm-dialog h2 { margin-top: 0; color: #495057; font-size: 20px; }
+.legacy-cabinet-shell .product-dialog header > button { width: 34px; height: 34px; border-color: #e9ebec; border-radius: 4px; background: #f3f6f9; color: #878a99; font-size: 20px; }
+.legacy-cabinet-shell .product-form input:not([type='checkbox']),
+.legacy-cabinet-shell .product-form textarea,
+.legacy-cabinet-shell .product-form select { min-height: 40px; padding: 8px 11px; border-color: #ced4da; border-radius: 4px; background: #fff; color: #495057; }
+.legacy-cabinet-shell .product-form label,
+.legacy-cabinet-shell .product-form__field { color: #495057; }
+.legacy-cabinet-shell .moderation-hero { border-radius: 4px; background: #fff; }
+.legacy-cabinet-shell .moderation-hero dl,
+.legacy-cabinet-shell .product-tabs,
+.legacy-cabinet-shell .prayer-tree,
+.legacy-cabinet-shell .prayer-admin__content,
+.legacy-cabinet-shell .prayer-admin-card,
+.legacy-cabinet-shell .rich-text-editor { border-radius: 4px; }
 .legacy-cabinet-shell .product-page-header h1,
 .legacy-cabinet-shell .product-empty-state h2,
 .legacy-cabinet-shell h2,
@@ -336,6 +396,13 @@
 .legacy-prayer-item__body footer { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .legacy-prayer-view { padding: 20px; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; color: #878a99; font-size: 14px; line-height: 1.7; white-space: pre-line; }
 .legacy-prayer-view > .app-button { margin-top: 18px; }
+.legacy-prayerbook-adminbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #d8deef; border-radius: 4px; background: #eef1f7; }
+.legacy-prayerbook-adminbar p { color: #59637b; font-size: 13px; }
+.legacy-prayerbook-editor { margin-bottom: 20px; padding: 18px; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; }
+
+@media (max-width: 650px) {
+  .legacy-prayerbook-adminbar { align-items: stretch; flex-direction: column; }
+}
 
 .legacy-profile-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; }
 .legacy-profile-card, .legacy-profile-data { border: 1px solid #e9ebec; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgb(56 65 74 / 8%); }
