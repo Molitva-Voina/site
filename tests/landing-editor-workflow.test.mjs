@@ -34,6 +34,7 @@ test('public CMS bootstrap runs during SSR and the page consumes the complete fi
     "cmsLinks('header', 'navigation')",
     "cmsLinks('hero', 'actions')",
     "cmsFeatures('features')",
+    "cmsFeatures('community')",
     "cmsLinks('community', 'actions')",
     "cmsFeatures('spiritual')",
     "cmsLinks('cta', 'actions')",

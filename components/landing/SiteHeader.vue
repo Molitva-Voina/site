@@ -35,7 +35,7 @@ const closeMenu = () => {
 
 const logout = async () => {
   await auth.logout()
-  await navigateTo('/')
+  await navigateTo('/landing', { replace: true })
 }
 </script>
 

@@ -14,7 +14,7 @@ const importedDocument = () => ({
     hero: { title: 'Старый заголовок', subtitle: 'Подзаголовок', backgroundAssetId: null, actions: [] },
     about: { title: 'О проекте', body: 'Исходный текст', imageAssetId: null },
     features: { title: 'Возможности', items: [] },
-    community: { title: 'Сообщество', body: 'Община', imageAssetId: null, actions: [] },
+    community: { title: 'Сообщество', body: 'Община', imageAssetId: null, actions: [], items: [] },
     spiritual: { title: 'Духовная жизнь', body: 'Традиции', items: [] },
     cta: { title: 'Присоединиться', body: 'Вместе', backgroundAssetId: null, actions: [] },
     contacts: { title: 'Контакты', body: '', showContactChannels: true },

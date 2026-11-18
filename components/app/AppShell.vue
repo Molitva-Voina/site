@@ -24,6 +24,9 @@ const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
 const isAdmin = computed(() => canAccessModeration.value)
 
 const navItems = computed(() => [
+  ...(!isAdmin.value
+    ? [{ id: 'prayer-requests', icon: '⊕', label: 'Запрос на молитву', to: '/prayer-requests', featured: true }]
+    : []),
   { id: 'home', icon: '▤', label: 'Главная', to: '/' },
   { id: 'communities', icon: '♙', label: 'Сообщества', to: '/groups' },
   ...(!isAdmin.value
@@ -56,7 +59,6 @@ const secondaryItems = computed(() => [
       { label: 'Отклоненные', to: '/my_translations?declined=1' },
     ] },
   ] : []),
-  { id: 'profile', icon: '◯', label: 'Профиль', to: '/profile' },
   { id: 'more', icon: '✉', label: 'Контакты', to: '/contacts' },
 ] as const)
 
@@ -65,7 +67,7 @@ const logout = async () => {
   profileOpen.value = false
   sidebarOpen.value = false
   await auth.logout()
-  await navigateTo('/')
+  await navigateTo('/landing', { replace: true })
 }
 
 watch(() => route.fullPath, () => {

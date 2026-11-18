@@ -278,11 +278,11 @@
 .legacy-dashboard-feed { max-width: 100%; }
 .legacy-dashboard-feed__list { display: grid; gap: 24px; }
 .legacy-news-card { overflow: hidden; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgb(56 65 74 / 8%); }
-.legacy-news-card > header { display: flex; min-height: 58px; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 16px; border-bottom: 1px solid #e9ebec; background: #fff; }
-.legacy-news-card__group { display: flex; align-items: center; gap: 9px; color: #212529; text-decoration: none; }
+.legacy-news-card > header { display: flex; min-width: 0; min-height: 58px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 9px 16px; border-bottom: 1px solid #e9ebec; background: #fff; }
+.legacy-news-card__group { min-width: 0; display: flex; flex: 1 1 180px; align-items: center; gap: 9px; color: #212529; text-decoration: none; }
 .legacy-news-card__group-logo { width: 40px; height: 40px; display: grid; flex: 0 0 40px; place-items: center; border-radius: 4px; background: #e8eaf2; color: #405189; font-weight: 600; }
-.legacy-news-card__group strong { font-size: 14px; font-weight: 600; }
-.legacy-news-card__actions { display: flex; align-items: center; gap: 8px; }
+.legacy-news-card__group strong { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.legacy-news-card__actions { min-width: 0; display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .legacy-btn { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; padding: 6px 12px; border: 1px solid transparent; border-radius: 3px; font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
 .legacy-btn--primary { border-color: #405189; background: #405189; color: #fff; }
 .legacy-btn--secondary { border-color: #405189; background: #fff; color: #405189; }
@@ -299,9 +299,10 @@
 .legacy-load-more { justify-self: end; }
 
 @media (max-width: 575px) {
-  .legacy-news-card > header { align-items: flex-start; }
-  .legacy-news-card__actions { flex-direction: column; align-items: flex-end; }
-  .legacy-btn--primary { max-width: 132px; text-align: center; }
+  .legacy-news-card > header { align-items: stretch; }
+  .legacy-news-card__group { width: 100%; flex-basis: 100%; }
+  .legacy-news-card__actions { width: 100%; flex-direction: row; align-items: center; justify-content: flex-end; }
+  .legacy-news-card__actions .legacy-btn--primary { max-width: none; white-space: normal; text-align: center; }
 }
 
 .legacy-list-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
