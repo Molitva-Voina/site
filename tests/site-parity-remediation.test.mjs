@@ -6,6 +6,7 @@ const source = async path => await readFile(new URL(path, import.meta.url), 'utf
 
 test('cabinet navigation and logout follow the PHP structure', async () => {
   const shell = await source('../components/app/AppShell.vue')
+  const cabinetCss = await source('../assets/css/legacy-cabinet.css')
   const secondaryItems = shell.slice(shell.indexOf('const secondaryItems'), shell.indexOf('const isActive'))
 
   assert.match(shell, /label: 'Запрос на молитву', to: '\/prayer-requests', featured: true/)
@@ -19,6 +20,7 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(secondaryItems, /label: 'Профиль', to: '\/profile'/)
   assert.match(shell, /const isChildActive = \(to: string\)/)
   assert.match(shell, /navigationQueryKeys = \['mine', 'active', 'future', 'completed', 'declined', 'type'\]/)
+  assert.doesNotMatch(cabinetCss, /legacy-nav-children a\.router-link-exact-active/)
   assert.match(shell, /legacy-cabinet-shell--collapsed/)
   assert.match(shell, /navigateTo\('\/landing', \{ replace: true \}\)/)
 })

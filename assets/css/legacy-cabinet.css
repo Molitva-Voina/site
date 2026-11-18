@@ -125,7 +125,7 @@
 .legacy-nav-item--featured { border: 1px solid #0e2247; background: #0e2247; color: #fff; }
 .legacy-nav-children { display: grid; gap: 2px; margin: -2px 0 6px 41px; }
 .legacy-nav-children a { color: rgba(255,255,255,.68); font-size: 12px; line-height: 1.35; padding: 5px 8px; text-decoration: none; }
-.legacy-nav-children a:hover, .legacy-nav-children a.router-link-exact-active, .legacy-nav-children a.active { color: #fff; font-weight: 700; }
+.legacy-nav-children a:hover, .legacy-nav-children a.active { color: #fff; font-weight: 700; }
 .legacy-empty-row { padding: 8px 0; color: #444; }
 .legacy-translation-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
 .legacy-translation-card { display: flex; gap: 12px; min-height: 120px; padding: 10px; background: #fff; border: 1px solid #eef0f3; border-radius: 4px; box-shadow: 0 1px 2px rgba(30,45,70,.04); }
