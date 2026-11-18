@@ -65,7 +65,20 @@
   background: transparent;
   cursor: pointer;
 }
-.legacy-menu-button span { width: 20px; height: 2px; border-radius: 2px; background: #878a99; }
+.legacy-menu-button span { width: 20px; height: 2px; border-radius: 2px; background: #878a99; transform-origin: center; transition: transform .3s cubic-bezier(.4, 0, .2, 1), opacity .2s ease; }
+@media (min-width: 992px) {
+  .legacy-menu-button--desktop-open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .legacy-menu-button--desktop-open span:nth-child(2) { opacity: 0; transform: rotate(180deg) scaleX(0); }
+  .legacy-menu-button--desktop-open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+}
+@media (max-width: 991px) {
+  .legacy-menu-button--mobile-open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .legacy-menu-button--mobile-open span:nth-child(2) { opacity: 0; transform: rotate(180deg) scaleX(0); }
+  .legacy-menu-button--mobile-open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legacy-menu-button span { transition: none; }
+}
 .legacy-mobile-logo { display: none; color: var(--legacy-primary); font-size: 17px; font-weight: 600; }
 .legacy-user-menu { position: relative; margin-left: auto; }
 .legacy-user-trigger {

@@ -17,7 +17,9 @@ const router = useRouter()
 const { accountKindLabel, canAccessModeration, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
+const isMobileViewport = ref(false)
 const profileOpen = ref(false)
+let mobileViewportQuery: MediaQueryList | undefined
 
 const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
@@ -60,6 +62,7 @@ const secondaryItems = computed(() => [
 ] as const)
 
 const isActive = (id: string) => props.active === id
+const menuExpanded = computed(() => isMobileViewport.value ? sidebarOpen.value : !sidebarCollapsed.value)
 const navigationQueryKeys = ['mine', 'active', 'future', 'completed', 'declined', 'type'] as const
 const isChildActive = (to: string) => {
   const target = router.resolve(to)
@@ -67,7 +70,7 @@ const isChildActive = (to: string) => {
   return navigationQueryKeys.every(key => String(route.query[key] || '') === String(target.query[key] || ''))
 }
 const toggleSidebar = () => {
-  if (window.matchMedia('(max-width: 991px)').matches) sidebarOpen.value = !sidebarOpen.value
+  if (isMobileViewport.value) sidebarOpen.value = !sidebarOpen.value
   else sidebarCollapsed.value = !sidebarCollapsed.value
 }
 const logout = async () => {
@@ -79,6 +82,20 @@ const logout = async () => {
 
 useHead({ htmlAttrs: { class: 'legacy-cabinet-active' } })
 
+const syncViewport = () => {
+  isMobileViewport.value = Boolean(mobileViewportQuery?.matches)
+}
+
+onMounted(() => {
+  mobileViewportQuery = window.matchMedia('(max-width: 991px)')
+  syncViewport()
+  mobileViewportQuery.addEventListener('change', syncViewport)
+})
+
+onBeforeUnmount(() => {
+  mobileViewportQuery?.removeEventListener('change', syncViewport)
+})
+
 watch(() => route.fullPath, () => {
   sidebarOpen.value = false
   profileOpen.value = false
@@ -88,7 +105,14 @@ watch(() => route.fullPath, () => {
 <template>
   <div class="app-shell legacy-cabinet-shell" :class="{ 'legacy-cabinet-shell--collapsed': sidebarCollapsed }">
     <header class="app-topbar legacy-topbar">
-      <button class="legacy-menu-button" type="button" :aria-label="sidebarCollapsed ? 'Показать меню' : 'Скрыть меню'" :aria-expanded="sidebarOpen || !sidebarCollapsed" @click="toggleSidebar">
+      <button
+        class="legacy-menu-button"
+        :class="{ 'legacy-menu-button--desktop-open': !sidebarCollapsed, 'legacy-menu-button--mobile-open': sidebarOpen }"
+        type="button"
+        :aria-label="menuExpanded ? 'Закрыть меню' : 'Открыть меню'"
+        :aria-expanded="menuExpanded"
+        @click="toggleSidebar"
+      >
         <span /><span /><span />
       </button>
       <NuxtLink class="legacy-mobile-logo" to="/">Молитва Воина</NuxtLink>
