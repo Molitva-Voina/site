@@ -40,12 +40,7 @@ const isHost = computed(() => Boolean(
 ))
 const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
 const approvalReady = computed(() => ['approved', 'waived'].includes(session.value?.approval?.status || ''))
-const canStartNow = computed(() => {
-  if (!approvalReady.value || !session.value?.plannedAt || !session.value.plannedEndAt) return false
-  const current = Date.now()
-  return new Date(session.value.plannedAt).getTime() <= current
-    && current < new Date(session.value.plannedEndAt).getTime()
-})
+const canStartNow = computed(() => session.value?.capabilities?.start === true)
 
 const statusLabel = computed(() => {
   if (session.value?.status === 'draft') return 'Черновик'
@@ -64,7 +59,7 @@ const plannedLabel = computed(() => {
   }).format(new Date(session.value.plannedAt))
 })
 
-const runAction = async (action: () => Promise<unknown>) => {
+const runAction = async (action: () => Promise<unknown>, options: { refreshOnError?: boolean } = {}) => {
   actionPending.value = true
   actionError.value = ''
   try {
@@ -72,6 +67,10 @@ const runAction = async (action: () => Promise<unknown>) => {
     await request.refresh()
   }
   catch (error) {
+    if (options.refreshOnError) {
+      await request.refresh().catch(() => undefined)
+      if (session.value?.status === 'live') return
+    }
     actionError.value = error instanceof Error ? error.message : 'Не удалось выполнить действие'
   }
   finally {
@@ -90,7 +89,10 @@ const submitSchedule = () => {
 
 const start = () => {
   if (!accessToken.value || session.value?.contentRevision == null) return
-  return runAction(() => startPrayerSession(accessToken.value!, id.value, session.value!.contentRevision!))
+  return runAction(
+    () => startPrayerSession(accessToken.value!, id.value, session.value!.contentRevision!),
+    { refreshOnError: true },
+  )
 }
 
 const finish = () => {
@@ -169,9 +171,8 @@ const refreshWhenStatusChanges = async () => {
   if (statusCheckPending || !session.value) return
   statusCheckPending = true
   try {
-    const currentStatus = session.value.status
     const latest = await getPrayerSession(id.value, accessToken.value)
-    if (latest.status !== currentStatus) request.data.value = latest
+    request.data.value = latest
   }
   catch {
     // A background status check must not interrupt moderation or other page actions.
@@ -192,7 +193,7 @@ watch(session, (value) => {
     clearInterval(liveStatusTimer)
     liveStatusTimer = undefined
   }
-  if (value?.status === 'scheduled' && value.plannedAt && new Date(value.plannedAt).getTime() <= Date.now()) {
+  if (value?.status === 'scheduled') {
     liveStatusTimer = setInterval(() => { void refreshWhenStatusChanges() }, 2500)
   }
 }, { immediate: true })

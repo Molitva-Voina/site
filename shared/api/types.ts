@@ -221,7 +221,7 @@ export interface PrayerSessionDto {
   approval?: { status: string, reason?: string | null } | null
   integration?: { provider: string, status: string, updatedAt: string } | null
   me?: { role: string, voiceRole: string, status: string, mediaAccessVersion: string } | null
-  capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, guestListen?: boolean }
+  capabilities?: { edit?: boolean, join?: boolean, moderate?: boolean, delete?: boolean, start?: boolean, guestListen?: boolean }
   initialInvitation?: { id: string, token: string, expiresAt: string | null, maxUses: number | null, useCount: number } | null
 }
 

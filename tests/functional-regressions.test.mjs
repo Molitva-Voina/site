@@ -23,6 +23,16 @@ test('broadcast cards use real moderation, countdown and RSVP state', async () =
   assert.match(presenter, /interested: Array\.isArray\(session\.likes\)/)
 })
 
+test('scheduled session trusts server start capability and keeps polling until live', async () => {
+  const page = await source('../pages/sessions/[id].vue')
+
+  assert.match(page, /session\.value\?\.capabilities\?\.start === true/)
+  assert.match(page, /if \(value\?\.status === 'scheduled'\)/)
+  assert.match(page, /request\.data\.value = latest/)
+  assert.match(page, /\{ refreshOnError: true \}/)
+  assert.doesNotMatch(page, /new Date\(session\.value\.plannedAt\)\.getTime\(\) <= current/)
+})
+
 test('prayer request uses the PHP-style modal and is detached from communities', async () => {
   const dialog = await source('../components/app/PrayerRequestDialog.vue')
   const broadcasts = await source('../pages/broadcasts.vue')
