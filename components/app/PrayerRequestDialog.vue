@@ -17,6 +17,7 @@ const successMessage = ref('')
 const prayers = ref<PrayerCatalogItemDto[]>([])
 const prayersPending = ref(false)
 const prayersError = ref('')
+const prayerPickerOpen = ref(false)
 let categoryRequest = 0
 let successTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -88,7 +89,26 @@ const loadPrayers = async (slug: string) => {
   }
 }
 
-watch(() => form.categorySlug, slug => { void loadPrayers(slug) })
+watch(() => form.categorySlug, (slug) => {
+  prayerPickerOpen.value = false
+  void loadPrayers(slug)
+})
+
+const togglePrayerPicker = () => {
+  if (!form.categorySlug) return
+  prayerPickerOpen.value = !prayerPickerOpen.value
+}
+
+const choosePrayer = (prayerId: string) => {
+  form.prayerTextId = prayerId
+  prayerPickerOpen.value = false
+}
+
+const closePrayerPickerOnBlur = (event: FocusEvent) => {
+  const picker = event.currentTarget as HTMLElement
+  const next = event.relatedTarget as Node | null
+  if (!next || !picker.contains(next)) prayerPickerOpen.value = false
+}
 
 const toggleEmergency = () => {
   emergency.value = !emergency.value
@@ -98,7 +118,10 @@ const toggleEmergency = () => {
 }
 
 const close = () => {
-  if (!pending.value) dialog.value?.close()
+  if (!pending.value) {
+    prayerPickerOpen.value = false
+    dialog.value?.close()
+  }
 }
 
 const open = () => {
@@ -127,6 +150,7 @@ const clientRequestKey = () => {
 
 const reset = () => {
   emergency.value = false
+  prayerPickerOpen.value = false
   form.name = ''
   form.description = ''
   form.categorySlug = ''
@@ -138,7 +162,15 @@ const reset = () => {
 
 const submit = async () => {
   if (!accessToken.value || pending.value || !selectedCategory.value) return
-  if (!emergency.value && (!selectedPrayer.value || !form.plannedAt)) return
+  if (!emergency.value && !selectedPrayer.value) {
+    errorMessage.value = 'Выберите молитву'
+    prayerPickerOpen.value = true
+    return
+  }
+  if (!emergency.value && !form.plannedAt) {
+    errorMessage.value = 'Укажите дату и время молитвы'
+    return
+  }
   pending.value = true
   errorMessage.value = ''
   try {
@@ -237,10 +269,43 @@ onBeforeUnmount(() => {
         <template v-if="!emergency">
           <label>
             <span>Молитва</span>
-            <select v-model="form.prayerTextId" required :disabled="!form.categorySlug || prayersPending">
-              <option value="">{{ prayersPending ? 'Загрузка…' : '-- Не выбрано --' }}</option>
-              <option v-for="prayer in prayers" :key="prayer.id" :value="prayer.id">{{ prayer.name }}</option>
-            </select>
+            <div
+              class="prayer-request-dialog__prayer-picker"
+              @focusout="closePrayerPickerOnBlur"
+              @keydown.esc.stop="prayerPickerOpen = false"
+            >
+              <button
+                type="button"
+                class="prayer-request-dialog__prayer-trigger"
+                aria-haspopup="listbox"
+                :aria-expanded="prayerPickerOpen"
+                :disabled="!form.categorySlug"
+                @click="togglePrayerPicker"
+              >
+                <span>{{ prayersPending ? 'Загрузка…' : selectedPrayer?.name || '-- Не выбрано --' }}</span>
+                <span aria-hidden="true">⌄</span>
+              </button>
+              <div v-if="prayerPickerOpen" class="prayer-request-dialog__prayer-menu" role="listbox" aria-label="Молитва">
+                <p v-if="prayersPending">Загружаем молитвы…</p>
+                <template v-else-if="prayersError">
+                  <p>{{ prayersError }}</p>
+                  <button type="button" @click="loadPrayers(form.categorySlug)">Попробовать снова</button>
+                </template>
+                <template v-else-if="prayers.length">
+                  <button
+                    v-for="prayer in prayers"
+                    :key="prayer.id"
+                    type="button"
+                    role="option"
+                    :aria-selected="prayer.id === form.prayerTextId"
+                    @click="choosePrayer(prayer.id)"
+                  >
+                    {{ prayer.name }}
+                  </button>
+                </template>
+                <p v-else>В этой категории пока нет молитв.</p>
+              </div>
+            </div>
           </label>
 
           <label>
@@ -291,6 +356,16 @@ onBeforeUnmount(() => {
 .prayer-request-dialog label small { color: #878a99; font-size: 10px; font-weight: 400; }
 .prayer-request-dialog input:not([type='radio']), .prayer-request-dialog select, .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }
 .prayer-request-dialog input:focus, .prayer-request-dialog select:focus, .prayer-request-dialog textarea:focus { border-color: #8c97bd; box-shadow: 0 0 0 2px rgb(64 81 137 / 10%); }
+.prayer-request-dialog__prayer-picker { position: relative; min-width: 0; }
+.prayer-request-dialog__prayer-trigger { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #212529; font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.prayer-request-dialog__prayer-trigger > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prayer-request-dialog__prayer-trigger:focus-visible, .prayer-request-dialog__prayer-trigger[aria-expanded='true'] { border-color: #8c97bd; outline: 0; box-shadow: 0 0 0 2px rgb(64 81 137 / 10%); }
+.prayer-request-dialog__prayer-trigger:disabled { cursor: not-allowed; opacity: .62; }
+.prayer-request-dialog__prayer-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; left: 0; display: grid; max-height: min(280px, 38dvh); overflow-y: auto; border: 1px solid #ced4da; border-radius: 4px; background: #fff; box-shadow: 0 10px 24px rgb(0 0 0 / 16%); }
+.prayer-request-dialog__prayer-menu p { margin: 0; padding: 11px 12px; color: #74788d; font-size: 13px; font-weight: 400; }
+.prayer-request-dialog__prayer-menu button { width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid #eff1f3; background: #fff; color: #212529; font: inherit; font-size: 13px; font-weight: 400; text-align: left; cursor: pointer; }
+.prayer-request-dialog__prayer-menu button:last-child { border-bottom: 0; }
+.prayer-request-dialog__prayer-menu button:hover, .prayer-request-dialog__prayer-menu button:focus-visible, .prayer-request-dialog__prayer-menu button[aria-selected='true'] { outline: 0; background: #f3f6f9; color: #405189; }
 .prayer-request-dialog textarea { resize: none; line-height: 1.55; }
 .prayer-request-dialog textarea[readonly] { background: #f8f9fa; }
 .prayer-request-dialog fieldset { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
