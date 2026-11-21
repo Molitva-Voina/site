@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { getAllMyCommunities } from '~/shared/api/community'
 import { getPrayerById, getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
-import type { CommunityDto, PrayerCatalogItemDto, PrayerCategoryDto } from '~/shared/api/types'
+import type { PrayerCatalogItemDto, PrayerCategoryDto } from '~/shared/api/types'
 
-const { accessToken } = useAuth()
 const route = useRoute()
-const { hasApprovedReligiousAccount, canManagePrayerCatalog } = useProductAccess()
+const { canManagePrayerCatalog } = useProductAccess()
+const { openPrayerRequest } = usePrayerRequestDialog()
 const categories = ref<PrayerCategoryDto[]>([])
 const selectedCategoryId = ref('')
 const prayers = ref<PrayerCatalogItemDto[]>([])
-const managedCommunities = ref<CommunityDto[]>([])
 const search = ref('')
 const categoriesPending = ref(true)
 const prayersPending = ref(false)
@@ -67,13 +65,6 @@ const visiblePrayers = computed(() => {
   if (!query) return prayers.value
   return prayers.value.filter(prayer => `${prayer.name} ${prayer.body}`.toLocaleLowerCase('ru').includes(query))
 })
-const canCreatePrayer = computed(() => hasApprovedReligiousAccount.value && managedCommunities.value.length > 0)
-const createPrayerLink = (prayer: PrayerCatalogItemDto) => {
-  if (canCreatePrayer.value && selectedCategory.value) {
-    return `/broadcasts?create=1&category=${encodeURIComponent(selectedCategory.value.slug)}&prayer=${encodeURIComponent(prayer.id)}`
-  }
-  return `/prayer-requests?prayer=${encodeURIComponent(prayer.id)}`
-}
 const fullPrayerLink = (prayer: PrayerCatalogItemDto) => `/prayer-book?prayer=${encodeURIComponent(prayer.id)}`
 const prayerBroadcastsLink = (prayer: PrayerCatalogItemDto, status: 'live' | 'scheduled') => selectedCategory.value
   ? `/broadcasts?prayer=${encodeURIComponent(prayer.id)}&status=${status}&category=${encodeURIComponent(selectedCategory.value.slug)}&prayerName=${encodeURIComponent(prayer.name)}`
@@ -160,22 +151,6 @@ const loadCatalog = async () => {
   }
 }
 
-const loadManagedCommunities = async () => {
-  if (!accessToken.value || !hasApprovedReligiousAccount.value) {
-    managedCommunities.value = []
-    return
-  }
-  try {
-    const memberships = await getAllMyCommunities(accessToken.value)
-    managedCommunities.value = memberships.filter(item => item.membership?.status === 'ACTIVE'
-      && (item.membership.role === 'OWNER' || item.membership.canCreatePrayer === true))
-  }
-  catch {
-    managedCommunities.value = []
-  }
-}
-
-watch([accessToken, hasApprovedReligiousAccount], loadManagedCommunities, { immediate: true })
 watch(visiblePrayers, (items) => {
   if (openPrayerId.value && !items.some(prayer => prayer.id === openPrayerId.value)) closePrayer()
 })
@@ -212,7 +187,7 @@ useSeoMeta({
       <article v-else-if="requestedPrayer" class="legacy-prayer-view">
         <div v-if="requestedPrayer.bodyHtml" class="prayer-rich-text" v-html="requestedPrayer.bodyHtml" />
         <p v-else>{{ requestedPrayer.body }}</p>
-        <AppButton :to="createPrayerLink(requestedPrayer)">Запросить молитву</AppButton>
+        <AppButton @click="openPrayerRequest">Запросить молитву</AppButton>
       </article>
       <div v-else-if="!categories.length" class="legacy-alert">Категории молитв не найдены</div>
       <div v-else class="legacy-prayer-accordion">
@@ -228,7 +203,7 @@ useSeoMeta({
               <div v-if="openPrayerId === prayer.id" class="legacy-prayer-item__body">
                 <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
                 <p v-else>{{ prayer.body }}</p>
-                <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton :to="createPrayerLink(prayer)">Запросить молитву</AppButton></footer>
+                <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton @click="openPrayerRequest">Запросить молитву</AppButton></footer>
               </div>
             </article>
           </div>

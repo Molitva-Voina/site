@@ -210,6 +210,7 @@ export interface PrayerSessionDto {
   startedAt: string | null
   endedAt: string | null
   interestCount: number
+  interested?: boolean
   guestOnlineCount: number
   createdAt: string
   updatedAt: string

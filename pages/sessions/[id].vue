@@ -39,8 +39,9 @@ const isHost = computed(() => Boolean(
   && (session.value.createdByUserId === user.value.id || session.value.me?.role === 'host'),
 ))
 const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
+const approvalReady = computed(() => ['approved', 'waived'].includes(session.value?.approval?.status || ''))
 const canStartNow = computed(() => {
-  if (!session.value?.plannedAt || !session.value.plannedEndAt) return false
+  if (!approvalReady.value || !session.value?.plannedAt || !session.value.plannedEndAt) return false
   const current = Date.now()
   return new Date(session.value.plannedAt).getTime() <= current
     && current < new Date(session.value.plannedEndAt).getTime()
@@ -186,6 +187,7 @@ watch(session, (value) => {
     return
   }
   joined.value = value?.me?.status === 'active'
+  interested.value = value?.interested === true
   if (liveStatusTimer) {
     clearInterval(liveStatusTimer)
     liveStatusTimer = undefined
@@ -237,10 +239,9 @@ useSeoMeta({
           <AppButton v-if="!authenticated" to="/login">Войти для участия</AppButton>
           <template v-else-if="!isHost">
             <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" variant="secondary" @click="toggleInterest">{{ interested ? 'Не ждать' : 'Буду участвовать' }}</AppButton>
-            <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" @click="toggleJoin">{{ joined ? 'Покинуть' : 'Вступить' }}</AppButton>
           </template>
           <AppButton v-if="isHost && session.status === 'scheduled' && canStartNow" :disabled="actionPending || session.integration?.status === 'creating'" @click="start">{{ session.integration?.status === 'creating' ? 'Подготовка эфира…' : 'Начать сейчас' }}</AppButton>
-          <span v-else-if="isHost && session.status === 'scheduled'" class="product-access-note">Эфир запустится автоматически в назначенное время</span>
+          <span v-else-if="isHost && session.status === 'scheduled'" class="product-access-note">{{ approvalReady ? 'Эфир запустится автоматически в назначенное время' : 'Ожидает благословения' }}</span>
           <AppButton v-if="isHost && session.status === 'live'" :disabled="actionPending" variant="danger" @click="finish">Завершить эфир</AppButton>
           <AppButton v-if="canDelete" :disabled="actionPending || deletePending" variant="danger" @click="openDeleteDialog">Удалить молитву</AppButton>
         </div>

@@ -173,7 +173,7 @@
 .legacy-request-card header p, .legacy-request-card header h3 { margin: 0; }
 .legacy-request-card header p, .legacy-request-card > p { display: -webkit-box; max-width: 100%; overflow: hidden; color: #878a99; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .legacy-request-card header h3 { display: -webkit-box; max-width: 100%; margin-top: 3px; overflow: hidden; font-size: 14px; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.legacy-request-card table { width: 100%; margin: 16px 0; border-collapse: collapse; font-size: 12px; }
+.legacy-request-card table { width: 100%; table-layout: fixed; margin: 16px 0; border-collapse: collapse; font-size: 12px; }
 .legacy-request-card tr:nth-child(odd) { background: #f1f1f1; }
 .legacy-request-card tr:nth-child(even) { background: #e1e1e1; }
 .legacy-request-card td { padding: 4px; line-height: 17px; vertical-align: top; overflow-wrap: anywhere; }
@@ -183,7 +183,11 @@
 .legacy-request-actions .success { color: #0ab39c; background: #daf4f0; }
 .legacy-request-actions .danger { color: #f06548; background: #fde8e4; }
 @media (max-width: 1400px) { .legacy-request-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .legacy-request-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .legacy-request-tabs { max-width: 100%; flex-wrap: wrap; gap: 8px; }
+  .legacy-request-tabs button { min-width: 0; flex: 1 1 calc(50% - 4px); overflow-wrap: anywhere; }
+  .legacy-request-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .legacy-users-actions { display: flex; justify-content: flex-end; margin: -64px 0 32px; }
 .legacy-users-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .legacy-users-filters input, .legacy-users-filters select { min-height: 36px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 4px; }
@@ -466,6 +470,20 @@
 .legacy-community-card__moderation { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e9ebec; }
 .legacy-community-card__moderation button { min-height: 30px; padding: 5px 9px; border: 1px solid #f06548; border-radius: 3px; background: #fff; color: #d84f36; font-size: 11px; cursor: pointer; }
 .legacy-community-card__moderation button:last-child { border-color: #878a99; color: #62666f; }
+.legacy-community-profile { min-width: 0; max-width: 100%; display: flex; align-items: flex-start; gap: 20px; padding: 20px; overflow: hidden; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; }
+.legacy-community-profile__avatar { position: relative; width: 112px; height: 112px; display: grid; flex: 0 0 112px; place-items: center; overflow: hidden; border-radius: 4px; background: #edf0f4; color: #405189; font-size: 36px; }
+.legacy-community-profile__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.legacy-community-profile__avatar label { position: absolute; right: 6px; bottom: 6px; display: grid; width: 30px; height: 30px; place-items: center; border-radius: 3px; background: rgba(255,255,255,.92); cursor: pointer; }
+.legacy-community-profile__info { min-width: 0; max-width: 100%; flex: 1; }
+.legacy-community-profile__info h2 { max-width: 100%; margin: 0 0 8px; overflow-wrap: anywhere; word-break: break-word; }
+.legacy-community-profile__info > p { max-width: 100%; margin: 0 0 10px; overflow-wrap: anywhere; word-break: break-word; }
+.community-profile__actions { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+@media (max-width: 575px) {
+  .legacy-community-profile { align-items: stretch; flex-direction: column; gap: 14px; padding: 14px; }
+  .legacy-community-profile__avatar { width: 88px; height: 88px; flex-basis: 88px; }
+  .legacy-community-profile__info h2 { font-size: 18px; line-height: 1.35; }
+  .community-profile__actions > .app-button { flex: 1 1 140px; }
+}
 @media (max-width: 1200px) { .legacy-community-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .legacy-community-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .legacy-community-grid { grid-template-columns: 1fr; } }

@@ -3,6 +3,7 @@ import {
   deleteCommunityPost,
   getFeedPosts,
   getMyCommunities,
+  hideCommunityPost,
   setCommunityPostCommentsHidden,
 } from '~/shared/api/community'
 import { getPrayerSessions } from '~/shared/api/prayer'
@@ -40,9 +41,8 @@ const hasPermission = (permission: string) => Boolean(
 )
 const isPostAuthor = (post: CommunityPostDto) => String(post.author?.id || post.author?.userId || '') === user.value?.id
 const ownsPostCommunity = (post: CommunityPostDto) => Boolean(post.group?.id && ownedCommunityIds.value.has(post.group.id))
-const canDeletePost = (post: CommunityPostDto) => isPostAuthor(post)
-  || ownsPostCommunity(post)
-  || hasPermission('community.content.delete_any')
+const canHardDeletePost = () => hasPermission('community.content.delete_any')
+const canRemovePost = () => canHardDeletePost() || hasPermission('community.content.moderate')
 const canModeratePostComments = (post: CommunityPostDto) => ownsPostCommunity(post)
   || hasPermission('community.content.moderate')
 const canDeleteAnyComments = (post: CommunityPostDto) => ownsPostCommunity(post)
@@ -96,7 +96,7 @@ const loadMore = async () => {
 }
 
 const openDeletePostConfirm = (post: CommunityPostDto) => {
-  if (!canDeletePost(post)) return
+  if (!canRemovePost()) return
   postToDelete.value = post
   deletePostDialog.value?.showModal()
 }
@@ -109,11 +109,12 @@ const closeDeletePostConfirm = () => {
 
 const confirmDeletePost = async () => {
   const post = postToDelete.value
-  if (!post || !accessToken.value || !canDeletePost(post) || postActionPendingId.value) return
+  if (!post || !accessToken.value || !canRemovePost() || postActionPendingId.value) return
   postActionPendingId.value = post.id
   errorMessage.value = ''
   try {
-    await deleteCommunityPost(accessToken.value, post.id)
+    if (canHardDeletePost()) await deleteCommunityPost(accessToken.value, post.id)
+    else await hideCommunityPost(accessToken.value, post.id)
     posts.value = posts.value.filter(item => item.id !== post.id)
     deletePostDialog.value?.close()
     postToDelete.value = null
@@ -195,7 +196,8 @@ onBeforeUnmount(() => {
                 :comments-hidden="post.commentsHidden"
                 :can-moderate-comments="canModeratePostComments(post)"
                 :can-edit="isPostAuthor(post)"
-                :can-delete="canDeletePost(post)"
+                :can-delete="canRemovePost()"
+                :remove-label="canHardDeletePost() ? 'Удалить публикацию' : 'Скрыть публикацию'"
                 :busy="postActionPendingId === post.id"
                 @edit="navigateTo(`/posts/${post.id}?edit=1`)"
                 @delete="openDeletePostConfirm(post)"
@@ -233,11 +235,11 @@ onBeforeUnmount(() => {
 
     <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="home-delete-post-title" @close="postToDelete = null">
       <form @submit.prevent="confirmDeletePost">
-        <h2 id="home-delete-post-title">Удалить публикацию?</h2>
+        <h2 id="home-delete-post-title">{{ canHardDeletePost() ? 'Удалить публикацию?' : 'Скрыть публикацию?' }}</h2>
         <p>«{{ postToDelete?.title }}»</p>
         <div>
           <AppButton variant="secondary" type="button" :disabled="Boolean(postActionPendingId)" @click="closeDeletePostConfirm">Отмена</AppButton>
-          <AppButton variant="danger" type="submit" :disabled="Boolean(postActionPendingId)">{{ postActionPendingId ? 'Удаление…' : 'Удалить' }}</AppButton>
+          <AppButton variant="danger" type="submit" :disabled="Boolean(postActionPendingId)">{{ postActionPendingId ? 'Сохраняем…' : canHardDeletePost() ? 'Удалить' : 'Скрыть' }}</AppButton>
         </div>
       </form>
     </dialog>

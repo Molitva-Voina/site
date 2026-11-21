@@ -1,17 +1,12 @@
 <script setup lang="ts">
-import { getMyCommunities } from '~/shared/api/community'
-import { createPrayerSession, getMyPrayerSessions, getPrayerReviewers, getPrayerSessions } from '~/shared/api/prayer'
-import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
-import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
-import type { PrayerCategoryDto } from '~/shared/api/types'
-import { uploadPrayerCover } from '~/shared/api/media'
+import { getMyPrayerSessions, getPrayerSessions, setPrayerSessionInterest } from '~/shared/api/prayer'
+import type { PrayerSessionDto } from '~/shared/api/types'
 
-const { accessToken, authenticated, bootstrapped, user } = useAuth()
+const { accessToken, authenticated } = useAuth()
+const { openPrayerRequest } = usePrayerRequestDialog()
 const route = useRoute()
 const router = useRouter()
-const catalogPrayerFilterId = computed(() => route.query.create === '1'
-  ? ''
-  : typeof route.query.prayer === 'string' ? route.query.prayer : '')
+const catalogPrayerFilterId = computed(() => typeof route.query.prayer === 'string' ? route.query.prayer : '')
 const catalogPrayerFilterName = computed(() => typeof route.query.prayerName === 'string'
   ? route.query.prayerName
   : '')
@@ -42,82 +37,10 @@ const catalogStatusLabel = computed(() => routeBroadcastFilter.value === 'live'
   : routeBroadcastFilter.value === 'scheduled' ? 'Запланированные эфиры' : 'Все эфиры')
 const filter = ref<BroadcastFilter>(routeBroadcastFilter.value)
 const search = ref('')
-const ownedCommunities = ref<CommunityDto[]>([])
 const managedSessions = ref<PrayerSessionDto[]>([])
-const ownersPending = ref(false)
-const ownersError = ref('')
-const createDialog = ref<HTMLDialogElement | null>(null)
-const createPending = ref(false)
-const createError = ref('')
-const createdSession = ref<PrayerSessionDto | null>(null)
-const createNotice = ref('')
-const createCover = ref<File | null>(null)
-const createCoverPreview = ref('')
-const createMode = ref<'now' | 'schedule'>('now')
-const prayerContentMode = ref<'catalog' | 'custom' | 'none'>('catalog')
-const catalogPrayers = ref<PrayerCatalogItemDto[]>([])
-const catalogPrayersPending = ref(false)
-const catalogPrayersError = ref('')
-const requestedPrayerTextId = ref('')
-const deepLinkHandled = ref(false)
-const createForm = reactive({
-  communityId: '',
-  legacyType: '1' as '1' | '2' | '3' | '4',
-  assignedToUserId: '',
-  name: '',
-  description: '',
-  plannedAt: '',
-  plannedEndAt: '',
-  prayerCategorySlug: '',
-  prayerTextId: '',
-  customPrayerText: '',
-})
-const legacyTypeOptions = [
-  { value: '1', label: 'Открытая общая молитва' },
-  { value: '2', label: 'Закрытая молитва по приглашению' },
-  { value: '3', label: 'Семейная молитва по приглашению' },
-  { value: '4', label: 'SOS — срочная открытая молитва' },
-] as const
-const legacyTypeConfig = computed(() => ({
-  visibility: createForm.legacyType === '1' || createForm.legacyType === '4' ? 'public' : 'invite_only',
-  format: createForm.legacyType === '3' ? 'family' : 'regular',
-  urgency: createForm.legacyType === '4' ? 'sos' : 'normal',
-} as const))
-const reviewers = await useAsyncData('prayer-reviewers', () => accessToken.value
-  ? getPrayerReviewers(accessToken.value)
-  : Promise.resolve([]), { server: false, default: () => [], watch: [accessToken] })
-
-watch(() => createForm.legacyType, (type, previous) => {
-  if (type === '4') prayerContentMode.value = 'none'
-  else if (previous === '4' && prayerContentMode.value === 'none') prayerContentMode.value = 'catalog'
-})
-
-const toDateTimeLocal = (value: Date) => {
-  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60000)
-  return local.toISOString().slice(0, 16)
-}
-
-const ensureScheduleTime = () => {
-  if (createForm.plannedAt && createForm.plannedEndAt) return
-  const start = new Date(Date.now() + 30 * 60 * 1000)
-  start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0)
-  const end = new Date(start.getTime() + 60 * 60 * 1000)
-  createForm.plannedAt = toDateTimeLocal(start)
-  createForm.plannedEndAt = toDateTimeLocal(end)
-}
-
-const setCreateMode = (mode: 'now' | 'schedule') => {
-  createMode.value = mode
-  if (mode === 'schedule') ensureScheduleTime()
-}
-
-const scheduleTimeValid = computed(() => {
-  if (createMode.value !== 'schedule') return true
-  if (!createForm.plannedAt || !createForm.plannedEndAt) return false
-  const start = new Date(createForm.plannedAt).getTime()
-  const end = new Date(createForm.plannedEndAt).getTime()
-  return Number.isFinite(start) && Number.isFinite(end) && end > start
-})
+const nowMs = ref(Date.now())
+const interestPendingIds = ref(new Set<string>())
+let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 const sessions = await useAsyncData(
   () => `broadcasts-catalog-${catalogPrayerFilterId.value || 'all'}-${apiStatusFilter.value}`,
@@ -125,10 +48,10 @@ const sessions = await useAsyncData(
     limit: 50,
     status: apiStatusFilter.value,
     ...(catalogPrayerFilterId.value ? { prayerTextId: catalogPrayerFilterId.value } : {}),
-  }), {
+  }, accessToken.value), {
     server: false,
     default: () => [],
-    watch: [catalogPrayerFilterId, apiStatusFilter],
+    watch: [catalogPrayerFilterId, apiStatusFilter, accessToken],
   },
 )
 
@@ -136,150 +59,20 @@ watch(routeBroadcastFilter, (status) => {
   filter.value = status
 })
 
-const prayerCategories = await useAsyncData('prayer-catalog-categories', getPrayerCategories, {
-  server: false,
-  default: () => [],
-})
-
-const prayerCategoryOptions = computed(() => {
-  const result: Array<{ category: PrayerCategoryDto, depth: number }> = []
-  const children = new Map<string, PrayerCategoryDto[]>()
-  for (const category of prayerCategories.data.value) {
-    const key = category.parentId || ''
-    children.set(key, [...(children.get(key) || []), category])
-  }
-  const walk = (parentId: string, depth: number, visited: Set<string>) => {
-    for (const category of children.get(parentId) || []) {
-      if (visited.has(category.id)) continue
-      const branch = new Set(visited).add(category.id)
-      result.push({ category, depth })
-      walk(category.id, depth + 1, branch)
-    }
-  }
-  walk('', 0, new Set())
-  for (const category of prayerCategories.data.value) {
-    if (!result.some(item => item.category.id === category.id)) result.push({ category, depth: 0 })
-  }
-  return result
-})
-
-const categoryOptionLabel = (category: PrayerCategoryDto, depth: number) =>
-  `${depth ? `${'— '.repeat(depth)}` : ''}${category.name}${category.prayersCount ? ` · ${category.prayersCount}` : ''}`
-
-let categoryRequest = 0
-const loadCategoryPrayers = async (slug: string) => {
-  const request = ++categoryRequest
-  createForm.prayerTextId = ''
-  catalogPrayers.value = []
-  catalogPrayersError.value = ''
-  if (!slug) return
-  catalogPrayersPending.value = true
-  try {
-    const prayers = await getPrayersByCategory(slug)
-    if (request === categoryRequest) {
-      catalogPrayers.value = prayers
-      if (requestedPrayerTextId.value && prayers.some(prayer => prayer.id === requestedPrayerTextId.value)) {
-        createForm.prayerTextId = requestedPrayerTextId.value
-        requestedPrayerTextId.value = ''
-      }
-    }
-  }
-  catch (error) {
-    if (request === categoryRequest) {
-      catalogPrayersError.value = error instanceof Error ? error.message : 'Не удалось загрузить молитвы'
-    }
-  }
-  finally {
-    if (request === categoryRequest) catalogPrayersPending.value = false
-  }
-}
-
-watch(prayerCategoryOptions, (categories) => {
-  if (!createForm.prayerCategorySlug && categories[0]) createForm.prayerCategorySlug = categories[0].category.slug
-}, { immediate: true })
-
-watch(() => createForm.prayerCategorySlug, slug => { void loadCategoryPrayers(slug) }, { immediate: true })
-
-const selectedPrayer = computed(() => catalogPrayers.value.find(item => item.id === createForm.prayerTextId) ?? null)
-
-watch(selectedPrayer, (prayer) => {
-  if (prayer && !createForm.name.trim()) createForm.name = prayer.name
-})
-
-const setPrayerContentMode = (mode: 'catalog' | 'custom' | 'none') => {
-  prayerContentMode.value = mode
-  if (mode !== 'catalog') createForm.prayerTextId = ''
-  if (mode !== 'custom') createForm.customPrayerText = ''
-}
-
-const prayerContentValid = computed(() => {
-  if (createForm.legacyType === '4') return prayerContentMode.value === 'none'
-  if (prayerContentMode.value === 'catalog') return Boolean(createForm.prayerTextId)
-  if (prayerContentMode.value === 'custom') return Boolean(createForm.customPrayerText.trim())
-  return true
-})
-const createNameValid = computed(() => createForm.legacyType === '4' || Boolean(createForm.name.trim()))
-
-const loadOwnedCommunities = async () => {
+const loadManagedSessions = async () => {
   if (!accessToken.value) {
-    ownedCommunities.value = []
+    managedSessions.value = []
     return
   }
-  ownersPending.value = true
-  ownersError.value = ''
   try {
-    const [memberships, mine] = await Promise.all([
-      getMyCommunities(accessToken.value),
-      getMyPrayerSessions(accessToken.value),
-    ])
-    const eligible = memberships.filter(item => item.membership?.status === 'ACTIVE'
-      && (item.membership.role === 'OWNER' || item.membership.canCreatePrayer === true))
-    ownedCommunities.value = user.value?.accountKind === 'CHURCH'
-      ? [...eligible].sort((left, right) => Number(right.isChurchCommunity) - Number(left.isChurchCommunity))
-      : eligible
-    managedSessions.value = mine
-    if (createForm.communityId && !ownedCommunities.value.some(item => item.id === createForm.communityId)) {
-      createForm.communityId = ''
-    }
+    managedSessions.value = await getMyPrayerSessions(accessToken.value)
   }
-  catch (error) {
-    ownedCommunities.value = []
+  catch {
     managedSessions.value = []
-    ownersError.value = error instanceof Error ? error.message : 'Не удалось загрузить доступные сообщества'
-  }
-  finally {
-    ownersPending.value = false
   }
 }
 
-watch([accessToken, () => user.value?.accountKind], loadOwnedCommunities, { immediate: true })
-
-watch([ownedCommunities, ownersPending, bootstrapped], async () => {
-  if (deepLinkHandled.value || !bootstrapped.value || ownersPending.value || route.query.create !== '1') return
-  const requestedCommunityId = typeof route.query.community === 'string' ? route.query.community : ''
-  const requestedCategorySlug = typeof route.query.category === 'string' ? route.query.category : ''
-  const requestedPrayerId = typeof route.query.prayer === 'string' ? route.query.prayer : ''
-  const community = ownedCommunities.value.find(item => item.id === requestedCommunityId)
-  deepLinkHandled.value = true
-  createForm.communityId = community?.id || ''
-  if (requestedCategorySlug && requestedPrayerId) {
-    prayerContentMode.value = 'catalog'
-    requestedPrayerTextId.value = requestedPrayerId
-    createForm.prayerCategorySlug = requestedCategorySlug
-    await nextTick()
-    await loadCategoryPrayers(requestedCategorySlug)
-  }
-  setCreateMode(route.query.mode === 'schedule' ? 'schedule' : 'now')
-  await nextTick()
-  openCreate()
-  const query = { ...route.query }
-  delete query.create
-  delete query.mode
-  delete query.community
-  delete query.category
-  delete query.prayer
-  void router.replace({ query })
-}, { immediate: true })
+watch(accessToken, loadManagedSessions, { immediate: true })
 
 const visibleSessions = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('ru')
@@ -318,126 +111,13 @@ const setFilter = async (status: BroadcastFilter) => {
   await router.replace({ query })
 }
 
-const openCreate = () => {
-  createError.value = ''
-  if (createMode.value === 'schedule') ensureScheduleTime()
-  createDialog.value?.showModal()
-}
-const closeCreate = () => createDialog.value?.close()
+onMounted(() => {
+  countdownTimer = setInterval(() => { nowMs.value = Date.now() }, 1000)
+})
 
-const clearCreateCover = () => {
-  if (createCoverPreview.value) URL.revokeObjectURL(createCoverPreview.value)
-  createCover.value = null
-  createCoverPreview.value = ''
-}
-
-const setCreateCover = (event: Event) => {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  clearCreateCover()
-  createCover.value = file
-  createCoverPreview.value = URL.createObjectURL(file)
-  input.value = ''
-}
-
-const clientRequestKey = () => {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
-  const chunk = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')
-  return `${chunk()}${chunk()}-${chunk()}-4${chunk().slice(1)}-a${chunk().slice(1)}-${chunk()}${chunk()}${chunk()}`
-}
-
-const submitCreate = async () => {
-  if (!accessToken.value || (createForm.communityId
-    && !ownedCommunities.value.some(item => item.id === createForm.communityId))) return
-  if (!scheduleTimeValid.value) {
-    createError.value = 'Время окончания должно быть позже времени начала.'
-    return
-  }
-  if (!prayerContentValid.value) {
-    createError.value = prayerContentMode.value === 'custom'
-      ? 'Введите текст своей молитвы.'
-      : 'Выберите молитву из молитвослова или переключитесь на вариант без текста.'
-    return
-  }
-  createPending.value = true
-  createError.value = ''
-  createNotice.value = ''
-  try {
-    let created = await createPrayerSession(accessToken.value, {
-      ...(createForm.communityId ? { communityId: createForm.communityId } : {}),
-      name: createForm.legacyType === '4' ? 'SOS — срочная молитва' : createForm.name.trim(),
-      description: createForm.description.trim() || undefined,
-      visibility: legacyTypeConfig.value.visibility,
-      format: legacyTypeConfig.value.format,
-      urgency: legacyTypeConfig.value.urgency,
-      ...(createForm.assignedToUserId ? { assignedToUserId: createForm.assignedToUserId } : {}),
-      startImmediately: createMode.value === 'now',
-      ...(createMode.value === 'schedule'
-        ? {
-            plannedAt: new Date(createForm.plannedAt).toISOString(),
-            plannedEndAt: new Date(createForm.plannedEndAt).toISOString(),
-          }
-        : {}),
-      ...(prayerContentMode.value === 'catalog'
-        ? {
-            prayerSource: 'catalog' as const,
-            prayerTextId: createForm.prayerTextId,
-            prayerCategoryId: prayerCategories.data.value.find(item => item.slug === createForm.prayerCategorySlug)?.id,
-          }
-        : prayerContentMode.value === 'custom'
-          ? {
-              prayerSource: 'custom' as const,
-              customPrayerName: createForm.name.trim(),
-              customPrayerText: createForm.customPrayerText.trim(),
-            }
-          : { prayerSource: 'unspecified' as const }),
-      clientRequestKey: clientRequestKey(),
-    })
-    let coverWarning = ''
-    if (createCover.value && created.contentRevision != null) {
-      try {
-        const uploaded = await uploadPrayerCover(accessToken.value, created.id, created.contentRevision, createCover.value)
-        created = {
-          ...created,
-          coverAssetId: uploaded.assetId || created.coverAssetId,
-          coverUrl: uploaded.url,
-          contentRevision: uploaded.contentRevision ?? created.contentRevision,
-        }
-      }
-      catch (error) {
-        coverWarning = error instanceof Error ? error.message : 'обложку загрузить не удалось'
-      }
-    }
-    createdSession.value = created
-    if (created.initialInvitation?.token) {
-      const invitationUrl = `${window.location.origin}/sessions/${created.id}?invite=${encodeURIComponent(created.initialInvitation.token)}`
-      createNotice.value = `Ссылка-приглашение: ${invitationUrl}`
-    }
-    managedSessions.value = [createdSession.value, ...managedSessions.value.filter(item => item.id !== createdSession.value?.id)]
-    createForm.name = ''
-    createForm.description = ''
-    createForm.prayerTextId = ''
-    createForm.customPrayerText = ''
-    prayerContentMode.value = 'catalog'
-    clearCreateCover()
-    closeCreate()
-    if (createMode.value === 'now') {
-      await navigateTo(`/sessions/${created.id}`)
-    }
-    else {
-      createNotice.value = coverWarning ? `Черновик создан, но обложка не сохранилась: ${coverWarning}` : ''
-    }
-  }
-  catch (error) {
-    createError.value = error instanceof Error ? error.message : 'Не удалось создать трансляцию'
-  }
-  finally {
-    createPending.value = false
-  }
-}
-
-onBeforeUnmount(clearCreateCover)
+onBeforeUnmount(() => {
+  if (countdownTimer) clearInterval(countdownTimer)
+})
 
 const dateLabel = (session: PrayerSessionDto) => {
   if (session.status === 'draft') return 'Черновик — укажите дату и время'
@@ -455,6 +135,51 @@ const statusLabel = (session: PrayerSessionDto) => {
   return 'Запланировано'
 }
 
+const approvalLabel = (session: PrayerSessionDto) => {
+  if (session.approval?.status === 'pending') return 'На модерации'
+  if (session.approval?.status === 'rejected') return 'Отклонена'
+  if (session.approval?.status === 'approved') return 'Благословлена'
+  if (session.approval?.status === 'waived') return 'Модерация не требуется'
+  return 'Статус не указан'
+}
+
+const countdownLabel = (session: PrayerSessionDto) => {
+  if (!session.plannedAt) return 'Время уточняется'
+  const distance = Math.max(0, new Date(session.plannedAt).getTime() - nowMs.value)
+  const totalSeconds = Math.floor(distance / 1000)
+  const days = Math.floor(totalSeconds / 86400)
+  const hours = Math.floor((totalSeconds % 86400) / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  return `${days} дн. ${String(hours).padStart(2, '0')}ч:${String(minutes).padStart(2, '0')}м:${String(seconds).padStart(2, '0')}с`
+}
+
+const updateSessionInterest = (id: string, interested: boolean, interestCount: number) => {
+  const update = (items: PrayerSessionDto[]) => items.map(session => session.id === id
+    ? { ...session, interested, interestCount }
+    : session)
+  sessions.data.value = update(sessions.data.value)
+  managedSessions.value = update(managedSessions.value)
+}
+
+const toggleInterest = async (session: PrayerSessionDto) => {
+  if (!accessToken.value) {
+    await navigateTo('/login')
+    return
+  }
+  if (interestPendingIds.value.has(session.id)) return
+  interestPendingIds.value = new Set(interestPendingIds.value).add(session.id)
+  try {
+    const result = await setPrayerSessionInterest(accessToken.value, session.id, !session.interested)
+    updateSessionInterest(session.id, result.interested, result.interestCount)
+  }
+  finally {
+    const next = new Set(interestPendingIds.value)
+    next.delete(session.id)
+    interestPendingIds.value = next
+  }
+}
+
 useSeoMeta({ title: 'Трансляции — Молитва Воина' })
 </script>
 
@@ -462,13 +187,8 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
   <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="mineOnly ? 'my-broadcasts' : 'broadcasts'">
     <section class="product-page" aria-labelledby="broadcasts-title">
       <div v-if="authenticated" class="product-page__actions">
-        <AppButton @click="openCreate">Создать трансляцию</AppButton>
+        <AppButton @click="openPrayerRequest">Запрос на молитву</AppButton>
       </div>
-      <p v-if="createdSession" class="product-message product-message--success" role="status">
-        {{ createdSession.status === 'live' ? 'Эфир' : 'Молитва' }} «{{ createdSession.name }}» {{ createdSession.status === 'live' ? 'запущен' : 'запланирована' }}.
-        <NuxtLink :to="`/sessions/${createdSession.id}`">Открыть</NuxtLink>
-      </p>
-      <p v-if="createNotice" class="product-message product-message--error" role="status">{{ createNotice }}</p>
 
       <div v-if="catalogPrayerFilterId" class="broadcast-prayer-filter" role="status">
         <div>
@@ -491,136 +211,25 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
           <div class="legacy-translation-card__visual">
             <img v-if="session.coverUrl" :src="session.coverUrl" alt="" loading="lazy">
             <span v-else class="legacy-translation-card__placeholder">☦</span>
-            <small :class="`legacy-translation-status legacy-translation-status--${session.approval?.status || 'approved'}`">{{ session.approval?.status === 'pending' ? 'На модерации' : session.approval?.status === 'rejected' ? 'Отклонена' : 'Благословлена' }}</small>
+            <small :class="`legacy-translation-status legacy-translation-status--${session.approval?.status || 'unknown'}`">{{ approvalLabel(session) }}</small>
           </div>
           <div class="legacy-translation-card__body">
             <h2>{{ session.name }}</h2>
             <p>{{ session.description }}</p>
             <div class="legacy-translation-card__actions">
-              <NuxtLink v-if="session.status === 'live' && session.approval?.status !== 'pending' && session.approval?.status !== 'rejected'" class="legacy-btn legacy-btn--primary" :to="`/translations?id=${session.id}`">Войти</NuxtLink>
-              <span v-else-if="session.status === 'scheduled'" class="legacy-btn legacy-btn--secondary">0 дн. 00ч:00м:00с</span>
-              <span v-else-if="session.approval?.status === 'pending'" class="legacy-btn legacy-btn--muted">Ожидает благословления</span>
+              <span v-if="session.approval?.status === 'pending'" class="legacy-btn legacy-btn--muted">Ожидает благословления</span>
               <span v-else-if="session.approval?.status === 'rejected'" class="legacy-btn legacy-btn--muted">Заблокирована</span>
+              <NuxtLink v-else-if="session.status === 'live'" class="legacy-btn legacy-btn--primary" :to="`/translations?id=${session.id}`">Войти</NuxtLink>
+              <NuxtLink v-else-if="session.status === 'scheduled'" class="legacy-btn legacy-btn--secondary" :to="`/sessions/${session.id}`">{{ countdownLabel(session) }}</NuxtLink>
               <span v-else class="legacy-btn legacy-btn--muted">Завершена</span>
             </div>
             <div v-if="session.status === 'live'" class="legacy-translation-card__participants">♙ {{ session.guestOnlineCount || 0 }}</div>
-            <button v-else-if="session.status === 'scheduled'" class="legacy-interest-button" type="button">Буду участвовать　🙏 {{ session.interestCount || 0 }}</button>
+            <button v-else-if="session.status === 'scheduled' && session.approval?.status !== 'rejected'" class="legacy-interest-button" type="button" :disabled="interestPendingIds.has(session.id)" :aria-pressed="session.interested === true" @click="toggleInterest(session)">{{ session.interested ? 'Не ждать' : 'Буду участвовать' }}　🙏 {{ session.interestCount || 0 }}</button>
             <time>◷ Дата: {{ dateLabel(session) }}</time>
           </div>
         </article>
       </div>
     </section>
 
-    <dialog ref="createDialog" class="product-dialog" aria-labelledby="create-broadcast-title">
-      <form class="product-form" @submit.prevent="submitCreate">
-        <header>
-          <div><p>новая молитва</p><h2 id="create-broadcast-title">Создать трансляцию</h2></div>
-          <button type="button" aria-label="Закрыть" @click="closeCreate">×</button>
-        </header>
-        <label>
-          <span>Сообщество <small>необязательно</small></span>
-          <select v-model="createForm.communityId">
-            <option value="">Без сообщества</option>
-            <option v-for="community in ownedCommunities" :key="community.id" :value="community.id">{{ community.name }}</option>
-          </select>
-        </label>
-        <label>
-          <span>Тип молитвы</span>
-          <select v-model="createForm.legacyType">
-            <option v-for="item in legacyTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>Благословляющий <small>необязательно — система выберет автоматически</small></span>
-          <select v-model="createForm.assignedToUserId" :disabled="reviewers.pending.value">
-            <option value="">Выбрать автоматически</option>
-            <option v-for="reviewer in reviewers.data.value" :key="reviewer.id" :value="reviewer.id">{{ reviewer.displayName }}</option>
-          </select>
-        </label>
-        <fieldset class="product-form__field broadcast-create-mode">
-          <legend>Когда начать</legend>
-          <div class="broadcast-create-mode__options" role="group" aria-label="Режим запуска трансляции">
-            <button type="button" :class="{ active: createMode === 'now' }" :aria-pressed="createMode === 'now'" @click="setCreateMode('now')">Начать сразу</button>
-            <button type="button" :class="{ active: createMode === 'schedule' }" :aria-pressed="createMode === 'schedule'" @click="setCreateMode('schedule')">Запланировать</button>
-          </div>
-        </fieldset>
-        <div v-if="createMode === 'schedule'" class="product-form__row broadcast-schedule-fields">
-          <label>
-            <span>Начало</span>
-            <input v-model="createForm.plannedAt" type="datetime-local" required>
-          </label>
-          <label>
-            <span>Окончание</span>
-            <input v-model="createForm.plannedEndAt" type="datetime-local" required>
-          </label>
-        </div>
-        <label v-if="createForm.legacyType !== '4'">
-          <span>Название молитвы</span>
-          <input v-model="createForm.name" required maxlength="150" autofocus placeholder="Молитва о мире и укреплении веры">
-        </label>
-        <p v-else class="product-form__hint">Название срочной трансляции будет задано автоматически.</p>
-        <label>
-          <span>Описание</span>
-          <textarea v-model="createForm.description" required maxlength="10000" rows="4" placeholder="Коротко расскажите участникам о молитве" />
-        </label>
-        <fieldset class="product-form__field broadcast-create-mode prayer-content-mode">
-          <legend>Текст молитвы</legend>
-          <div class="broadcast-create-mode__options prayer-content-mode__options" role="group" aria-label="Источник текста молитвы">
-            <button type="button" :class="{ active: prayerContentMode === 'catalog' }" :aria-pressed="prayerContentMode === 'catalog'" @click="setPrayerContentMode('catalog')">Выбрать</button>
-            <button type="button" :class="{ active: prayerContentMode === 'custom' }" :aria-pressed="prayerContentMode === 'custom'" @click="setPrayerContentMode('custom')">Написать</button>
-            <button v-if="createForm.legacyType === '4'" type="button" :class="{ active: prayerContentMode === 'none' }" :aria-pressed="prayerContentMode === 'none'" @click="setPrayerContentMode('none')">Без текста</button>
-          </div>
-        </fieldset>
-        <template v-if="prayerContentMode === 'catalog'">
-          <div class="product-form__row">
-            <label>
-              <span>Раздел молитвослова</span>
-              <select v-model="createForm.prayerCategorySlug" :disabled="prayerCategories.pending.value || !prayerCategories.data.value.length">
-                <option v-for="item in prayerCategoryOptions" :key="item.category.id" :value="item.category.slug">
-                  {{ categoryOptionLabel(item.category, item.depth) }}
-                </option>
-              </select>
-            </label>
-            <label>
-              <span>Молитва</span>
-              <select v-model="createForm.prayerTextId" :disabled="catalogPrayersPending || !catalogPrayers.length" required>
-                <option value="" disabled>{{ catalogPrayersPending ? 'Загружаем…' : 'Выберите молитву' }}</option>
-                <option v-for="prayer in catalogPrayers" :key="prayer.id" :value="prayer.id">{{ prayer.name }}</option>
-              </select>
-            </label>
-          </div>
-          <p v-if="prayerCategories.error.value || catalogPrayersError" class="product-message product-message--error" role="alert">
-            {{ catalogPrayersError || prayerCategories.error.value?.message }}
-          </p>
-          <div v-if="selectedPrayer" class="prayer-catalog-preview">
-            <strong>{{ selectedPrayer.name }}</strong>
-            <p>{{ selectedPrayer.body }}</p>
-          </div>
-        </template>
-        <label v-else-if="prayerContentMode === 'custom'">
-          <span>Ваш текст молитвы</span>
-          <textarea v-model="createForm.customPrayerText" maxlength="100000" rows="8" required placeholder="Введите текст молитвы, который будет показан участникам трансляции" />
-        </label>
-        <p v-else class="product-form__hint">Трансляция будет создана без закреплённого текста молитвы.</p>
-        <div class="product-image-field">
-          <span>Обложка трансляции <small>необязательно</small></span>
-          <div v-if="createCoverPreview" class="product-image-field__preview">
-            <img :src="createCoverPreview" alt="Предпросмотр обложки трансляции">
-            <button type="button" aria-label="Убрать обложку" @click="clearCreateCover">×</button>
-          </div>
-          <label class="image-picker">
-            <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" :disabled="createPending" @change="setCreateCover">
-            <span aria-hidden="true">＋</span>{{ createCover ? 'Заменить фотографию' : 'Выбрать фотографию' }}
-          </label>
-          <small>Если фотографии нет, будет показан православный крест.</small>
-        </div>
-        <p class="product-form__hint">{{ createMode === 'now' ? 'Медиакомната будет подготовлена сразу, и эфир начнётся автоматически.' : 'В назначенное время эфир запустится автоматически.' }}</p>
-        <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
-        <footer>
-          <AppButton variant="secondary" @click="closeCreate">Отмена</AppButton>
-          <AppButton type="submit" :disabled="createPending || !createNameValid || !createForm.description.trim() || !scheduleTimeValid || !prayerContentValid">{{ createPending ? 'Создаём…' : createMode === 'now' ? 'Начать молитву' : 'Запланировать молитву' }}</AppButton>
-        </footer>
-      </form>
-    </dialog>
   </AppShell>
 </template>

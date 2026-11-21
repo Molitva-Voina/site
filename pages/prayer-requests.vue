@@ -254,6 +254,8 @@ useSeoMeta({
 
 <style scoped>
 .prayer-request-page { display: grid; gap: 1.5rem; }
+.prayer-request-page .product-page__hero { padding-bottom: 1rem; }
+.prayer-request-page .product-page__hero h2 { font-size: clamp(1.75rem, 3vw, 2.35rem); line-height: 1.15; }
 .linked-prayer-note { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border-accent); border-radius: 4px; background: var(--bg-surface); }
 .linked-prayer-note > span { color: var(--accent); font-size: 24px; }
 .linked-prayer-note > div { min-width: 0; display: grid; gap: 2px; }
@@ -305,6 +307,9 @@ useSeoMeta({
 .my-prayer-requests article span { display: inline-block; margin-right: .7rem; color: var(--accent); font-size: .78rem; font-weight: 800; text-transform: uppercase; }
 .my-prayer-requests article small { color: var(--text-secondary); }
 @media (max-width: 640px) {
+  .prayer-request-page { gap: 1rem; }
+  .prayer-request-page .product-page__hero > div { gap: .5rem; }
+  .prayer-request-form, .my-prayer-requests { gap: 1rem; padding: 1rem; border-radius: 1rem; }
   .community-picker__selected { grid-template-columns: auto minmax(0, 1fr); }
   .community-picker__selected button { grid-column: 1 / -1; width: 100%; padding: .65rem; border: 1px solid var(--border-default); border-radius: .75rem; }
   .prayer-request-mode__options { grid-template-columns: 1fr; }

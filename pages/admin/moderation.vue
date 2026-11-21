@@ -26,6 +26,7 @@ const {
   canManagePrayerCatalog,
   canManageLibrary,
   canModerateCommunity,
+  canModerateContent,
   canManagePrayerRequestTopics,
   canModeratePrayerRequests,
   canModerateMiracles,
@@ -295,7 +296,8 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
       description="Доступные инструменты определяются вашими полномочиями. Навигация остаётся доступной в каждом разделе."
     >
       <div class="moderation-workspace-cards">
-        <NuxtLink v-if="canModerateCommunity" to="/communities"><strong>Модерация сообществ</strong><span>Откройте сообщество, чтобы проверить прошения, публикации и комментарии.</span></NuxtLink>
+        <NuxtLink v-if="canModerateContent" to="/admin/posts"><strong>Модерация публикаций</strong><span>Проверяйте скрытые публикации и восстанавливайте ошибочно снятый контент.</span></NuxtLink>
+        <NuxtLink v-if="canModerateCommunity && !canModerateContent" to="/communities"><strong>Модерация сообществ</strong><span>Откройте каталог, чтобы управлять доступностью сообществ.</span></NuxtLink>
         <NuxtLink v-if="canManagePrayerRequestTopics" to="/admin/prayer-request-topics"><strong>Готовые прошения</strong><span>Расширяйте список тем, которые публикуются без ручного подтверждения.</span></NuxtLink>
         <NuxtLink v-if="canModeratePrayerRequests" to="/admin/prayer-requests"><strong>Подтверждение прошений</strong><span>Общая очередь собственных текстов из всех сообществ.</span></NuxtLink>
         <NuxtLink v-if="canModerateMiracles" to="/admin/miracles"><strong>Подтверждение чудес</strong><span>Проверяйте свидетельства обычных пользователей перед публикацией.</span></NuxtLink>

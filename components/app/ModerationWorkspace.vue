@@ -7,6 +7,7 @@ type ModerationSection =
   | 'prayer-request-topics'
   | 'prayer-requests'
   | 'miracles'
+  | 'posts'
   | 'overview'
 
 const props = withDefaults(defineProps<{
@@ -29,9 +30,16 @@ const {
   canManagePrayerRequestTopics,
   canModeratePrayerRequests,
   canModerateMiracles,
+  canModerateContent,
 } = useProductAccess()
 
 const items = computed(() => [
+  {
+    id: 'posts' as const,
+    label: 'Скрытые публикации',
+    to: '/admin/posts',
+    visible: canModerateContent.value,
+  },
   {
     id: 'users' as const,
     label: 'Пользователи',

@@ -31,6 +31,8 @@ const props = withDefaults(defineProps<{
   currentUserId?: string
   accessToken?: string | null
   canDeleteAnyPost?: boolean
+  canHardDeletePost?: boolean
+  canModerateAnyPost?: boolean
   canModeratePostComments?: boolean
   canModerateGroup?: boolean
   communityModerationPending?: boolean
@@ -67,6 +69,8 @@ const props = withDefaults(defineProps<{
   currentUserId: '',
   accessToken: null,
   canDeleteAnyPost: false,
+  canHardDeletePost: false,
+  canModerateAnyPost: false,
   canModeratePostComments: false,
   canModerateGroup: false,
   communityModerationPending: false,
@@ -404,10 +408,10 @@ watch(() => props.postSaveVersion, () => {
 })
 
 const isPostAuthor = (post: CommunityPostDto) => String(post.author?.id || post.author?.userId || '') === props.currentUserId
-const canDeletePost = (post: CommunityPostDto) => props.isOwner || props.canDeleteAnyPost || isPostAuthor(post)
+const canRemovePost = () => props.canModerateAnyPost
 
 const openDeletePostConfirm = (post: CommunityPostDto) => {
-  if (!canDeletePost(post)) return
+  if (!canRemovePost()) return
   postToDelete.value = post
   deletePostDialog.value?.showModal()
 }
@@ -610,7 +614,8 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                   :comments-hidden="post.commentsHidden"
                   :can-moderate-comments="props.canModeratePostComments"
                   :can-edit="isPostAuthor(post)"
-                  :can-delete="canDeletePost(post)"
+                  :can-delete="canRemovePost()"
+                  :remove-label="props.canHardDeletePost ? 'Удалить публикацию' : 'Скрыть публикацию'"
                   :busy="props.deletingPostId === post.id || props.commentVisibilityPendingId === post.id"
                   @edit="openPostEditor(post)"
                   @delete="openDeletePostConfirm(post)"
@@ -668,12 +673,12 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
 
       <dialog ref="deletePostDialog" class="confirm-dialog" aria-labelledby="delete-post-title" @close="postToDelete = null">
         <form @submit.prevent="confirmDeletePost">
-          <h2 id="delete-post-title">Удалить публикацию?</h2>
-          <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества. Удалять чужие публикации могут владелец и модераторы с соответствующим правом.</p>
+          <h2 id="delete-post-title">{{ props.canHardDeletePost ? 'Удалить публикацию?' : 'Скрыть публикацию?' }}</h2>
+          <p>«{{ postToDelete?.title }}» исчезнет из ленты сообщества. {{ props.canHardDeletePost ? 'Удаление необратимо.' : 'Администратор сможет восстановить скрытую публикацию.' }}</p>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <div>
             <AppButton variant="secondary" type="button" :disabled="Boolean(props.deletingPostId)" @click="closeDeletePostConfirm">Отмена</AppButton>
-            <AppButton variant="danger" type="submit" :disabled="Boolean(props.deletingPostId)">{{ props.deletingPostId ? 'Удаляем…' : 'Удалить' }}</AppButton>
+            <AppButton variant="danger" type="submit" :disabled="Boolean(props.deletingPostId)">{{ props.deletingPostId ? 'Сохраняем…' : props.canHardDeletePost ? 'Удалить' : 'Скрыть' }}</AppButton>
           </div>
         </form>
       </dialog>

@@ -10,7 +10,6 @@ import type {
 } from './types'
 
 export interface CreatePrayerSessionPayload {
-  communityId?: string
   name: string
   description?: string
   visibility: 'public' | 'invite_only'

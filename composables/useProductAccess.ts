@@ -14,7 +14,8 @@ export const useProductAccess = () => {
   ))
   const canCreateBroadcasts = computed(() => Boolean(
     authenticated.value
-    && hasPermission('prayer.sessions.manage'),
+    && user.value?.status === 'ACTIVE'
+    && ['LAYPERSON', 'CLERGY', 'CHURCH'].includes(user.value.accountKind),
   ))
   const canModerateUsers = computed(() => Boolean(
     authenticated.value
@@ -30,12 +31,14 @@ export const useProductAccess = () => {
   const canManageLibrary = computed(() => Boolean(
     authenticated.value && hasPermission('content.catalog.manage'),
   ))
-  const canModerateCommunity = computed(() => Boolean(
+  const canModerateContent = computed(() => Boolean(
     authenticated.value && (
       hasPermission('community.content.moderate')
       || hasPermission('community.content.delete_any')
-      || hasPermission('community.groups.moderate')
     ),
+  ))
+  const canModerateCommunity = computed(() => Boolean(
+    canModerateContent.value || (authenticated.value && hasPermission('community.groups.moderate')),
   ))
   const canManagePrayerRequestTopics = computed(() => Boolean(
     authenticated.value && (
@@ -88,6 +91,7 @@ export const useProductAccess = () => {
     canManagePrayerCatalog,
     canManageLibrary,
     canModerateCommunity,
+    canModerateContent,
     canManagePrayerRequestTopics,
     canModeratePrayerRequests,
     canModerateMiracles,

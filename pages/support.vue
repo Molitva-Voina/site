@@ -32,6 +32,19 @@ const transitions: Record<string, string[]> = {
   CLOSED: ['OPEN'],
 }
 const statusLabel = (status: string) => ({ OPEN: 'Новое', IN_PROGRESS: 'В работе', WAITING_USER: 'Ждём пользователя', RESOLVED: 'Решено', CLOSED: 'Закрыто' }[status] || status)
+const memberName = (conversation: SupportConversationDto, userId?: string | null) => {
+  if (!userId) return 'Не назначен'
+  return conversation.members?.find(member => member.userId === userId)?.user?.displayName || 'Пользователь'
+}
+const senderLabel = (conversation: SupportConversationDto, senderUserId: string) =>
+  senderUserId === conversation.createdByUserId
+    ? memberName(conversation, senderUserId)
+    : `${memberName(conversation, senderUserId)} · поддержка`
+const dateTimeLabel = (value: string) => new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'Europe/Moscow',
+}).format(new Date(value))
 
 const load = async () => {
   if (!accessToken.value) return
@@ -177,13 +190,14 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
         <form @submit.prevent="sendLegacySupport"><input v-model="reply" required maxlength="500" autocomplete="off" placeholder="Введите Ваше сообщение..."><button type="submit" :disabled="actionPending || !reply.trim()">➤</button></form>
       </div>
       <div v-else-if="authenticated" class="support-workspace">
-        <aside><div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем…</div><button v-for="item in conversations" v-else :key="item.id" type="button" :class="{ active: selected?.id === item.id }" @click="openConversation(item)"><strong>{{ item.title }}</strong><span>{{ statusLabel(item.status) }}</span></button><p v-if="!pending && !conversations.length">Обращений пока нет.</p></aside>
+        <aside><div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем…</div><button v-for="item in conversations" v-else :key="item.id" type="button" :class="{ active: selected?.id === item.id }" @click="openConversation(item)"><strong>{{ item.title }}</strong><span>{{ memberName(item, item.createdByUserId) }} · {{ statusLabel(item.status) }}</span></button><p v-if="!pending && !conversations.length">Обращений пока нет.</p></aside>
         <article v-if="selected" class="support-detail">
-          <header><div><p>обращение #{{ selected.id }}</p><h3>{{ selected.title }}</h3><span>{{ statusLabel(selected.status) }}</span></div><AppButton v-if="canUseSupportWorkspace" variant="secondary" :disabled="actionPending" @click="assignToMe">Назначить мне</AppButton></header>
-          <div class="support-messages"><div v-for="message in selected.messages || []" :key="message.id"><strong>Пользователь {{ message.senderUserId }}</strong><p>{{ message.body }}</p></div></div>
+          <header><div><p>обращение #{{ selected.id }}</p><h3>{{ selected.title }}</h3><span>{{ statusLabel(selected.status) }} · Автор: {{ memberName(selected, selected.createdByUserId) }} · Исполнитель: {{ memberName(selected, selected.assignedToUserId) }}</span></div><AppButton v-if="canUseSupportWorkspace && selected.status !== 'CLOSED' && !selected.assignedToUserId" variant="secondary" :disabled="actionPending" @click="assignToMe">Назначить мне</AppButton></header>
+          <div class="support-messages"><div v-for="message in selected.messages || []" :key="message.id"><strong>{{ senderLabel(selected, message.senderUserId) }}</strong><p>{{ message.body }}</p><small>{{ dateTimeLabel(message.createdAt) }}</small></div></div>
           <form v-if="selected.status !== 'CLOSED'" @submit.prevent="sendReply"><label><span>Ответ</span><textarea v-model="reply" required maxlength="10000" rows="5" /></label><AppButton type="submit" :disabled="actionPending || !reply.trim()">Отправить</AppButton></form>
           <footer v-if="canUseSupportWorkspace"><span>Изменить статус:</span><AppButton v-for="status in transitions[selected.status] || []" :key="status" variant="secondary" :disabled="actionPending" @click="setStatus(status)">{{ statusLabel(status) }}</AppButton></footer>
           <footer v-else><span>{{ selected.status === 'CLOSED' ? 'Вопрос остался?' : 'Обращение можно закрыть после решения вопроса.' }}</span><AppButton variant="secondary" :disabled="actionPending" @click="setMyStatus(selected.status === 'CLOSED')">{{ selected.status === 'CLOSED' ? 'Переоткрыть' : 'Закрыть обращение' }}</AppButton></footer>
+          <details v-if="canUseSupportWorkspace && selected.statusEvents?.length" class="support-history"><summary>История статусов</summary><ol><li v-for="event in selected.statusEvents" :key="event.id"><strong>{{ statusLabel(event.newStatus) }}</strong><span>{{ dateTimeLabel(event.createdAt) }} · {{ memberName(selected, event.actorUserId) }}</span></li></ol></details>
         </article>
         <div v-else class="product-empty-state"><span aria-hidden="true">?</span><h2>Выберите обращение</h2></div>
       </div>
@@ -204,6 +218,10 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
 .support-detail > header, .support-detail > footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .support-messages { display: grid; gap: .75rem; max-height: 420px; overflow: auto; }
 .support-messages > div { padding: .9rem; border-radius: .8rem; background: var(--bg-surface); }
+.support-messages small { color: var(--text-secondary); }
+.support-history ol { display: grid; gap: .5rem; margin: .75rem 0 0; padding-left: 1.25rem; }
+.support-history li { padding-left: .25rem; }
+.support-history li span { display: block; font-size: .875rem; }
 .support-detail form { display: grid; gap: .75rem; }
 .legacy-support-chat { overflow: hidden; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; }
 .legacy-support-chat__messages { height: calc(100vh - 320px); min-height: 320px; overflow-y: auto; padding: 24px; background: #f7f8fa; }

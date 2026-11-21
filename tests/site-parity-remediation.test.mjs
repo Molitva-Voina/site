@@ -9,7 +9,9 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   const cabinetCss = await source('../assets/css/legacy-cabinet.css')
   const secondaryItems = shell.slice(shell.indexOf('const secondaryItems'), shell.indexOf('const isActive'))
 
-  assert.match(shell, /label: 'Запрос на молитву', to: '\/prayer-requests', featured: true/)
+  assert.match(shell, /<button[\s\S]*v-if="canCreateBroadcasts"[\s\S]*@click="showPrayerRequest"/)
+  assert.match(shell, /<PrayerRequestDialog/)
+  assert.match(shell, /label: 'Прошения о молитве', to: '\/prayer-requests'/)
   assert.match(shell, /label: 'Молитвослов', to: '\/prayer-book'/)
   assert.doesNotMatch(shell, /label: 'Список молитв'/)
   assert.doesNotMatch(shell, /label: 'Категории', to: '\/prayers_categories'/)
@@ -17,7 +19,8 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(secondaryItems, /label: 'Мои трансляции'/)
   assert.match(secondaryItems, /id: 'my-communities'/)
   assert.match(secondaryItems, /id: 'my-broadcasts'/)
-  assert.match(secondaryItems, /label: 'Профиль', to: '\/profile'/)
+  assert.doesNotMatch(secondaryItems, /label: 'Профиль', to: '\/profile'/)
+  assert.match(shell, /label: 'Модерация', to: '\/admin\/moderation'/)
   assert.match(shell, /\.\.\.\(!canReviewPrayerSessions\.value/)
   assert.match(shell, /label: 'На модерации', to: '\/prayer-approvals\?type=1'/)
   assert.match(shell, /label: 'Благословленные', to: '\/prayer-approvals\?type=2'/)
@@ -70,7 +73,9 @@ test('prayerbook is shared with visitors and exposes the editor to content admin
   assert.match(page, />Запросить молитву</)
   assert.match(page, /:href="fullPrayerLink\(prayer\)"[^>]*>Смотреть полностью<\/a>/)
   assert.doesNotMatch(page, /@click="togglePrayer\(prayer\.id\)"[^>]*>Смотреть полностью/)
-  assert.match(page, /`\/prayer-requests\?prayer=/)
+  assert.match(page, /@click="openPrayerRequest"/)
+  assert.doesNotMatch(page, /`\/prayer-requests\?prayer=/)
+  assert.doesNotMatch(page, /`\/broadcasts\?create=/)
 })
 
 test('mobile news header cannot overflow its card', async () => {

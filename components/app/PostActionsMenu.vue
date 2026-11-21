@@ -6,12 +6,14 @@ const props = withDefaults(defineProps<{
   canModerateComments?: boolean
   canEdit?: boolean
   canDelete?: boolean
+  removeLabel?: string
   busy?: boolean
 }>(), {
   commentsHidden: false,
   canModerateComments: false,
   canEdit: false,
   canDelete: false,
+  removeLabel: 'Удалить публикацию',
   busy: false,
 })
 
@@ -108,7 +110,7 @@ const editPost = () => {
         :disabled="props.busy"
         @click="deletePost"
       >
-        <span aria-hidden="true">×</span> Удалить публикацию
+        <span aria-hidden="true">×</span> {{ props.removeLabel }}
       </button>
     </div>
   </details>

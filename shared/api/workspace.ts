@@ -18,6 +18,27 @@ export interface SupportMessageDto {
   createdAt: string
 }
 
+export interface SupportMemberDto {
+  userId: string
+  role: string
+  user?: {
+    id: string
+    displayName: string
+    avatarUrl: string | null
+  }
+}
+
+export interface SupportStatusEventDto {
+  id: string
+  actorUserId: string
+  previousStatus?: string | null
+  newStatus: string
+  previousAssigneeId?: string | null
+  newAssigneeId?: string | null
+  reason?: string | null
+  createdAt: string
+}
+
 export interface SupportConversationDto {
   id: string
   title: string
@@ -27,6 +48,8 @@ export interface SupportConversationDto {
   createdAt: string
   updatedAt: string
   messages?: SupportMessageDto[]
+  members?: SupportMemberDto[]
+  statusEvents?: SupportStatusEventDto[]
 }
 
 export const createSupportConversation = async (

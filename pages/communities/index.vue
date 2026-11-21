@@ -3,7 +3,7 @@ import { acceptCommunityInvitation, createCommunity, getCommunities, getMyCommun
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
-const { accessToken, authenticated, bootstrapped, user } = useAuth()
+const { accessToken, authenticated, bootstrapped } = useAuth()
 const { canCreateCommunities, hasPermission } = useProductAccess()
 const route = useRoute()
 const search = ref('')
@@ -31,24 +31,8 @@ const inviteCommunity = ref<CommunityDto | null>(null)
 const inviteToken = ref('')
 const inviteError = ref('')
 const routeInviteHandled = ref(false)
-const createForm = reactive({ name: '', description: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY', timezone: 'Europe/Moscow' })
-const churchCommunity = computed(() => myCommunities.value.find(community => community.isChurchCommunity) ?? null)
-const creatingChurchCommunity = computed(() => user.value?.accountKind === 'CHURCH' && !churchCommunity.value)
-const churchCreateLinkHandled = ref(false)
+const createForm = reactive({ name: '', description: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
 const canModerateGroups = computed(() => hasPermission('community.groups.moderate'))
-const timezoneOptions = [
-  ['Europe/Kaliningrad', 'Калининград — UTC+2'],
-  ['Europe/Moscow', 'Москва — UTC+3'],
-  ['Europe/Samara', 'Самара — UTC+4'],
-  ['Asia/Yekaterinburg', 'Екатеринбург — UTC+5'],
-  ['Asia/Omsk', 'Омск — UTC+6'],
-  ['Asia/Krasnoyarsk', 'Красноярск — UTC+7'],
-  ['Asia/Irkutsk', 'Иркутск — UTC+8'],
-  ['Asia/Yakutsk', 'Якутск — UTC+9'],
-  ['Asia/Vladivostok', 'Владивосток — UTC+10'],
-  ['Asia/Magadan', 'Магадан — UTC+11'],
-  ['Asia/Kamchatka', 'Камчатка — UTC+12'],
-] as const
 
 const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }, accessToken.value), {
   server: false,
@@ -102,35 +86,9 @@ const visibleCommunities = computed(() => {
 
 const openCreate = () => {
   createError.value = ''
-  if (creatingChurchCommunity.value && !createForm.name.trim()) {
-    createForm.name = String(user.value?.profile.churchName || user.value?.profile.displayName || '').slice(0, 100)
-    createForm.description = user.value?.profile.churchAddress
-      ? `Адрес храма: ${user.value.profile.churchAddress}`
-      : ''
-  }
   createDialog.value?.showModal()
 }
 const closeCreate = () => createDialog.value?.close()
-
-watch(
-  [() => route.query.create, myPending, bootstrapped, churchCommunity],
-  async ([requestedCreate, pending, ready, primary]) => {
-    if (churchCreateLinkHandled.value || requestedCreate !== 'church' || pending || !ready) return
-    churchCreateLinkHandled.value = true
-    if (primary) {
-      await navigateTo(`/communities/${primary.id}`)
-      return
-    }
-    if (user.value?.accountKind === 'CHURCH' && canCreateCommunities.value) {
-      await nextTick()
-      openCreate()
-    }
-    const query = { ...route.query }
-    delete query.create
-    void navigateTo({ query }, { replace: true })
-  },
-  { immediate: true },
-)
 
 const clearCreateCover = () => {
   if (createCoverPreview.value) URL.revokeObjectURL(createCoverPreview.value)
@@ -159,7 +117,6 @@ const submitCreate = async () => {
       description: createForm.description.trim() || undefined,
       groupType: createForm.groupType,
       allowComments: createForm.allowComments,
-      ...(creatingChurchCommunity.value ? { timezone: createForm.timezone } : {}),
     })
     let coverWarning = ''
     if (createCover.value) {
@@ -327,13 +284,6 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <label>
           <span>Описание сообщества</span>
           <textarea v-model="createForm.description" required maxlength="100" rows="5" />
-        </label>
-        <label v-if="creatingChurchCommunity">
-          <span>Часовой пояс храма</span>
-          <select v-model="createForm.timezone" required>
-            <option v-for="option in timezoneOptions" :key="option[0]" :value="option[0]">{{ option[1] }}</option>
-          </select>
-          <small>Используется для расписания богослужений и общих молитв.</small>
         </label>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.allowComments" type="radio" :value="true"> Комментарии разрешены</label><label><input v-model="createForm.allowComments" type="radio" :value="false"> Комментарии запрещены</label></fieldset>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.groupType" type="radio" value="PUBLIC"> Открытое сообщество</label><label><input v-model="createForm.groupType" type="radio" value="INVITE_ONLY"> Закрытое сообщество</label></fieldset>

@@ -14,7 +14,8 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
+const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
+const { openPrayerRequest } = usePrayerRequestDialog()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const isMobileViewport = ref(false)
@@ -25,14 +26,10 @@ const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
   || (auth.authenticated.value ? 'Профиль' : 'Войти'))
 const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
-const isAdmin = computed(() => canAccessModeration.value)
-
 const navItems = computed(() => [
-  ...(!isAdmin.value
-    ? [{ id: 'prayer-requests', icon: '⊕', label: 'Запрос на молитву', to: '/prayer-requests', featured: true }]
-    : []),
   { id: 'home', icon: '▤', label: 'Главная', to: '/' },
   { id: 'communities', icon: '♙', label: 'Сообщества', to: '/communities' },
+  { id: 'prayer-requests', icon: '♡', label: 'Прошения о молитве', to: '/prayer-requests' },
   ...(!canReviewPrayerSessions.value
     ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/broadcasts?active=1', children: [
         { label: 'Активные', to: '/broadcasts?active=1' },
@@ -45,8 +42,8 @@ const navItems = computed(() => [
       ] }]),
   { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
-  ...(isAdmin.value ? [{ id: 'moderation', icon: '♟', label: 'Пользователи', to: '/users' }] : []),
-  { id: 'support', icon: '◌', label: isAdmin.value || canUseSupportWorkspace.value ? 'Поддержка' : 'Помощь', to: '/support' },
+  ...(canAccessModeration.value ? [{ id: 'moderation', icon: '♟', label: 'Модерация', to: '/admin/moderation' }] : []),
+  { id: 'support', icon: '◌', label: canUseSupportWorkspace.value ? 'Поддержка' : 'Помощь', to: '/support' },
 ] as const)
 
 const secondaryItems = computed(() => [
@@ -57,7 +54,6 @@ const secondaryItems = computed(() => [
     { label: 'Завершенные', to: '/broadcasts?mine=1&completed=1' },
     { label: 'Отклоненные', to: '/broadcasts?mine=1&declined=1' },
   ] },
-  { id: 'profile', icon: '◯', label: 'Профиль', to: '/profile' },
   { id: 'more', icon: '✉', label: 'Контакты', to: '/contacts' },
 ] as const)
 
@@ -72,6 +68,10 @@ const isChildActive = (to: string) => {
 const toggleSidebar = () => {
   if (isMobileViewport.value) sidebarOpen.value = !sidebarOpen.value
   else sidebarCollapsed.value = !sidebarCollapsed.value
+}
+const showPrayerRequest = () => {
+  sidebarOpen.value = false
+  openPrayerRequest()
 }
 const logout = async () => {
   profileOpen.value = false
@@ -134,6 +134,12 @@ watch(() => route.fullPath, () => {
         <span class="legacy-brand-mark">☦</span><strong>Молитва Воина</strong>
       </NuxtLink>
       <nav class="app-sidebar__nav legacy-nav">
+        <button
+          v-if="canCreateBroadcasts"
+          type="button"
+          class="app-nav-item legacy-nav-item legacy-nav-item--featured"
+          @click="showPrayerRequest"
+        ><span aria-hidden="true">⊕</span><span>Запрос на молитву</span></button>
         <template v-for="item in navItems" :key="`${item.id}-${item.label}`">
           <NuxtLink
             :to="item.to"
@@ -166,7 +172,8 @@ watch(() => route.fullPath, () => {
         <div class="legacy-page-title"><h1>{{ title }}</h1><span>{{ breadcrumb || title }}</span></div>
         <slot />
       </main>
-      <footer class="legacy-cabinet-footer"><span>Молитва Мира</span><span>Сервис совместных молитв</span></footer>
+      <footer class="legacy-cabinet-footer"><span>Молитва Воина</span><span>Сервис совместных молитв</span></footer>
     </section>
+    <PrayerRequestDialog />
   </div>
 </template>

@@ -532,6 +532,42 @@ export const deleteCommunityPost = async (accessToken: string, postId: string) =
   })
 }
 
+export const hideCommunityPost = async (accessToken: string, postId: string) => {
+  await retryNetworkOnce(async () => {
+    await apiRequest(`/v1/posts/${postId}/hide`, {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: { reason: 'Скрыто модератором контента' },
+    })
+  })
+}
+
+export interface ModeratedCommunityPostDto {
+  id: string
+  title: string
+  body: string
+  status: 'HIDDEN' | 'DELETED'
+  statusReason?: string | null
+  statusChangedAt?: string | null
+  group: { id: string, name: string }
+}
+
+export const listModeratedCommunityPosts = async (accessToken: string, status: 'HIDDEN' | 'DELETED' = 'HIDDEN') => {
+  const response = await apiRequest<ModeratedCommunityPostDto[]>('/v1/admin/posts', {
+    query: { status, limit: 100 },
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const restoreCommunityPost = async (accessToken: string, postId: string) => {
+  await apiRequest(`/v1/admin/posts/${postId}/restore`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { reason: 'Публикация восстановлена модератором контента' },
+  })
+}
+
 export const updateCommunityPost = async (
   accessToken: string,
   postId: string,

@@ -9,6 +9,7 @@ import {
   getAllCommunityMembers,
   getCommunityPosts,
   getCommunitySchedule,
+  hideCommunityPost,
   joinCommunity,
   leaveCommunity,
   moderateCommunity,
@@ -114,6 +115,8 @@ const hasPermission = (permission: string) => Boolean(
   user.value?.permissions.includes('*') || user.value?.permissions.includes(permission),
 )
 const canDeleteAnyPost = computed(() => isOwner.value || hasPermission('community.content.delete_any'))
+const canHardDeletePost = computed(() => hasPermission('community.content.delete_any'))
+const canModerateAnyPost = computed(() => canHardDeletePost.value || hasPermission('community.content.moderate'))
 const canModeratePostComments = computed(() => isOwner.value || hasPermission('community.content.moderate'))
 const canModerateGroup = computed(() => hasPermission('community.groups.moderate'))
 const canPost = computed(() => {
@@ -296,13 +299,12 @@ const updatePost = async (payload: { postId: string, title: string, body: string
 }
 
 const deletePost = async (postId: string) => {
-  const post = details.data.value?.posts.find(item => item.id === postId)
-  const isAuthor = String(post?.author?.id || post?.author?.userId || '') === user.value?.id
-  if (!accessToken.value || (!canDeleteAnyPost.value && !isAuthor)) return
+  if (!accessToken.value || !canModerateAnyPost.value) return
   deletingPostId.value = postId
   actionError.value = ''
   try {
-    await deleteCommunityPost(accessToken.value, postId)
+    if (canHardDeletePost.value) await deleteCommunityPost(accessToken.value, postId)
+    else await hideCommunityPost(accessToken.value, postId)
     await details.refresh()
     postDeleteVersion.value += 1
   }
@@ -463,6 +465,8 @@ useSeoMeta({
     :current-user-id="user?.id || ''"
     :access-token="accessToken"
     :can-delete-any-post="canDeleteAnyPost"
+    :can-hard-delete-post="canHardDeletePost"
+    :can-moderate-any-post="canModerateAnyPost"
     :can-moderate-post-comments="canModeratePostComments"
     :can-moderate-group="canModerateGroup"
     :community-moderation-pending="communityModerationPending"

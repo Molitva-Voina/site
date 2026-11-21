@@ -3,6 +3,7 @@ import {
   deleteCommunityPost,
   getCommunity,
   getCommunityPost,
+  hideCommunityPost,
   setCommunityPostCommentsHidden,
   updateCommunityPost,
 } from '~/shared/api/community'
@@ -38,7 +39,8 @@ const hasPermission = (permission: string) => Boolean(
   user.value?.permissions.includes('*') || user.value?.permissions.includes(permission),
 )
 const isAuthor = computed(() => String(post.value?.author?.id || post.value?.author?.userId || '') === user.value?.id)
-const canDeletePost = computed(() => isAuthor.value || isOwner.value || hasPermission('community.content.delete_any'))
+const canHardDeletePost = computed(() => hasPermission('community.content.delete_any'))
+const canRemovePost = computed(() => canHardDeletePost.value || hasPermission('community.content.moderate'))
 const canEditPost = computed(() => isAuthor.value)
 const canDeleteAnyComments = computed(() => isOwner.value || hasPermission('community.content.delete_any'))
 const canModerateComments = computed(() => isOwner.value || hasPermission('community.content.moderate'))
@@ -55,7 +57,7 @@ const announceShare = (message: string) => {
 }
 
 const openDelete = () => {
-  if (!post.value || !canDeletePost.value || actionPending.value) return
+  if (!post.value || !canRemovePost.value || actionPending.value) return
   deleteDialog.value?.showModal()
 }
 
@@ -64,12 +66,13 @@ const closeDelete = () => {
 }
 
 const deletePost = async () => {
-  if (!post.value || !accessToken.value || !canDeletePost.value || actionPending.value) return
+  if (!post.value || !accessToken.value || !canRemovePost.value || actionPending.value) return
   actionPending.value = true
   actionError.value = ''
   try {
     const groupId = post.value.group?.id
-    await deleteCommunityPost(accessToken.value, post.value.id)
+    if (canHardDeletePost.value) await deleteCommunityPost(accessToken.value, post.value.id)
+    else await hideCommunityPost(accessToken.value, post.value.id)
     await navigateTo(groupId ? `/communities/${groupId}` : '/')
   }
   catch (error) {
@@ -179,7 +182,8 @@ onBeforeUnmount(() => {
             :comments-hidden="post.commentsHidden"
             :can-moderate-comments="canModerateComments"
             :can-edit="canEditPost"
-            :can-delete="canDeletePost"
+            :can-delete="canRemovePost"
+            :remove-label="canHardDeletePost ? 'Удалить публикацию' : 'Скрыть публикацию'"
             :busy="actionPending"
             @edit="openEdit"
             @delete="openDelete"
@@ -230,14 +234,14 @@ onBeforeUnmount(() => {
       <dialog ref="deleteDialog" class="product-dialog" aria-labelledby="delete-post-title" @cancel.prevent="closeDelete">
         <form class="product-form" @submit.prevent="deletePost">
           <header>
-            <div><p>публикация</p><h2 id="delete-post-title">Удалить публикацию?</h2></div>
+            <div><p>публикация</p><h2 id="delete-post-title">{{ canHardDeletePost ? 'Удалить публикацию?' : 'Скрыть публикацию?' }}</h2></div>
             <button type="button" aria-label="Закрыть" :disabled="actionPending" @click="closeDelete">×</button>
           </header>
-          <p>«{{ post.title }}» будет удалена без возможности восстановления.</p>
+          <p>«{{ post.title }}» {{ canHardDeletePost ? 'будет удалена без возможности восстановления' : 'исчезнет из публичной ленты и останется доступна для восстановления администратором' }}.</p>
           <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
           <footer>
             <AppButton type="button" variant="secondary" :disabled="actionPending" @click="closeDelete">Отмена</AppButton>
-            <AppButton type="submit" variant="danger" :disabled="actionPending">{{ actionPending ? 'Удаляем…' : 'Удалить' }}</AppButton>
+            <AppButton type="submit" variant="danger" :disabled="actionPending">{{ actionPending ? 'Сохраняем…' : canHardDeletePost ? 'Удалить' : 'Скрыть' }}</AppButton>
           </footer>
         </form>
       </dialog>
