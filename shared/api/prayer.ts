@@ -10,15 +10,17 @@ import type {
 } from './types'
 
 export interface CreatePrayerSessionPayload {
+  communityId?: string | null
+  website?: string
   name: string
   description?: string
   visibility: 'public' | 'invite_only'
-  format: 'regular' | 'family'
-  urgency: 'normal' | 'sos'
+  format: 'regular'
+  urgency: 'normal'
   startImmediately?: boolean
   plannedAt?: string
   plannedEndAt?: string
-  prayerSource?: 'catalog' | 'custom' | 'unspecified'
+  prayerSource?: 'catalog' | 'custom'
   prayerTextId?: string
   prayerCategoryId?: string
   customPrayerName?: string

@@ -33,15 +33,18 @@ test('scheduled session trusts server start capability and keeps polling until l
   assert.doesNotMatch(page, /new Date\(session\.value\.plannedAt\)\.getTime\(\) <= current/)
 })
 
-test('prayer request uses the PHP-style modal and is detached from communities', async () => {
+test('prayer request modal supports general and community review queues', async () => {
   const dialog = await source('../components/app/PrayerRequestDialog.vue')
   const broadcasts = await source('../pages/broadcasts.vue')
   const api = await source('../shared/api/prayer.ts')
 
   assert.match(dialog, /<dialog/)
   assert.match(dialog, /showModal\(\)/)
-  assert.match(dialog, /\{\{ emergency \? 'Вернуться назад' : 'SOS' \}\}/)
-  assert.match(dialog, /v-if="!emergency"/)
+  assert.doesNotMatch(dialog, />SOS</)
+  assert.doesNotMatch(dialog, /format: 'family'/)
+  assert.match(dialog, /getMyCommunities/)
+  assert.match(dialog, /v-model="form\.communityId"/)
+  assert.match(dialog, /requestContext\.lockCommunity/)
   assert.match(dialog, /prayerCategoryId: selectedCategory\.value\.id/)
   assert.match(dialog, /class="prayer-request-dialog__prayer-menu" role="listbox"/)
   assert.match(dialog, /@click\.stop="choosePrayer\(prayer\.id\)"/)
@@ -51,8 +54,8 @@ test('prayer request uses the PHP-style modal and is detached from communities',
   assert.match(dialog, /В этой категории пока нет молитв\./)
   assert.doesNotMatch(dialog, /<select v-model="form\.categorySlug"/)
   assert.doesNotMatch(dialog, /<select v-model="form\.prayerTextId"/)
-  assert.doesNotMatch(dialog, /communityId/)
-  assert.doesNotMatch(api.slice(0, api.indexOf('export interface PrayerReviewerDto')), /communityId/)
+  assert.match(dialog, /communityId: form\.communityId/)
+  assert.match(api.slice(0, api.indexOf('export interface PrayerReviewerDto')), /communityId/)
   assert.match(broadcasts, /@click="openPrayerRequest"/)
   assert.doesNotMatch(broadcasts, /route\.query\.create/)
 })

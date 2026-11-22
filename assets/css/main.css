@@ -596,3 +596,4 @@ h1, h2, h3 { font-family: 'EB Garamond', Georgia, serif; }
   .oauth-entry > div:not(.oauth-entry__divider) { grid-template-columns: 1fr; }
   .oauth-entry__button { justify-content: flex-start; padding-inline: 16px; }
 }
+.form-honeypot { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }

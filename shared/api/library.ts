@@ -1,5 +1,5 @@
 import { apiRequest, authHeaders } from './client'
-import type { ApiMeta, CmsAssetDto, LibraryBookDto } from './types'
+import type { ApiMeta, CmsAssetDto, LibraryBookDto, LibraryCategoryDto } from './types'
 
 export interface LibraryDocumentUrlDto {
   url: string
@@ -9,7 +9,12 @@ export interface LibraryDocumentUrlDto {
   mimeType: string
 }
 
-export const listLibraryBooks = async (query = '', page = 1, limit = 12) => {
+export const listLibraryCategories = async () => {
+  const response = await apiRequest<LibraryCategoryDto[]>('/api/v1/library/categories')
+  return response.data
+}
+
+export const listLibraryBooks = async (query = '', page = 1, limit = 12, category = '') => {
   const response = await apiRequest<LibraryBookDto[]>('/api/v1/library/books', {
     query: {
       page,
@@ -17,6 +22,7 @@ export const listLibraryBooks = async (query = '', page = 1, limit = 12) => {
       sort: 'publishedAt',
       order: 'desc',
       ...(query.trim() ? { q: query.trim() } : {}),
+      ...(category ? { category } : {}),
     },
   })
   return { items: response.data, meta: response.meta as ApiMeta | undefined }

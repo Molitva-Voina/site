@@ -33,6 +33,7 @@ const nextCursor = ref<string | null>(null)
 const actionPendingId = ref('')
 const likePending = ref(false)
 const commentBody = ref('')
+const commentWebsite = ref('')
 const errorMessage = ref('')
 const liked = ref(Boolean(props.post.likedByMe))
 const likeCount = ref(props.post.likeCount || 0)
@@ -95,7 +96,7 @@ const submitComment = async () => {
   commentsPending.value = true
   errorMessage.value = ''
   try {
-    await createCommunityPostComment(props.accessToken, props.post.id, body)
+    await createCommunityPostComment(props.accessToken, props.post.id, body, commentWebsite.value)
     commentBody.value = ''
     commentCount.value += 1
     commentsLoaded.value = false
@@ -170,6 +171,7 @@ if (props.expanded) void loadComments()
     <p v-if="props.post.commentsHidden" class="post-engagement__notice">Комментарии скрыты модератором.</p>
     <div v-else-if="commentsOpen" class="post-comments">
       <form v-if="props.canComment && props.accessToken && props.post.commentsAllowed" class="post-comment-form" @submit.prevent="submitComment">
+        <label class="form-honeypot" aria-hidden="true">Сайт<input v-model="commentWebsite" name="website_url" tabindex="-1" autocomplete="off"></label>
         <label :for="`comment-${props.post.id}`">Ваш комментарий</label>
         <textarea
           :id="`comment-${props.post.id}`"

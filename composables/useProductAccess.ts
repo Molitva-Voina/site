@@ -56,6 +56,8 @@ export const useProductAccess = () => {
   ))
   const canReviewPrayerSessions = computed(() => Boolean(
     authenticated.value && (
+      hasApprovedReligiousAccount.value
+      ||
       hasPermission('prayer.requests.review')
       || hasPermission('prayer.requests.manage')
     ),

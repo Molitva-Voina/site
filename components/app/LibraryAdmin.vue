@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {
   createAdminLibraryBook,
+  createAdminLibraryCategory,
   deleteAdminLibraryBook,
   listAdminLibraryBooks,
+  listAdminLibraryCategories,
   transitionAdminContent,
   updateAdminLibraryBook,
   type AdminLibraryBookDto,
+  type AdminLibraryCategoryDto,
   type ContentStatus,
   type ContentWorkflowAction,
 } from '~/shared/api/content-admin'
@@ -38,6 +41,7 @@ interface ImportDirectoryHandle {
 const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
 const books = ref<AdminLibraryBookDto[]>([])
+const categories = ref<AdminLibraryCategoryDto[]>([])
 const search = ref('')
 const pending = ref(false)
 const saving = ref(false)
@@ -67,6 +71,7 @@ const form = reactive({
   id: '',
   name: '',
   description: '',
+  categoryId: '',
   documentAssetId: '' as string,
   documentName: '',
   coverAssetId: '' as string,
@@ -166,7 +171,12 @@ const loadBooks = async () => {
   if (!accessToken.value) return
   pending.value = true
   try {
-    books.value = (await listAdminLibraryBooks(accessToken.value, search.value.trim())).items
+    const [bookResult, categoryResult] = await Promise.all([
+      listAdminLibraryBooks(accessToken.value, search.value.trim()),
+      listAdminLibraryCategories(accessToken.value),
+    ])
+    books.value = bookResult.items
+    categories.value = categoryResult
   }
   catch (error) {
     showMessage(error instanceof Error ? error.message : 'Не удалось загрузить библиотеку', true)
@@ -186,7 +196,7 @@ const resetFiles = () => {
 const openCreate = () => {
   mode.value = 'create'
   Object.assign(form, {
-    id: '', name: '', description: '', documentAssetId: '', documentName: '', coverAssetId: '', coverName: '', expectedUpdatedAt: '',
+    id: '', name: '', description: '', categoryId: '', documentAssetId: '', documentName: '', coverAssetId: '', coverName: '', expectedUpdatedAt: '',
   })
   resetFiles()
   dialog.value?.showModal()
@@ -420,6 +430,7 @@ const openEdit = (book: AdminLibraryBookDto) => {
     id: book.id,
     name: book.name,
     description: book.description || '',
+    categoryId: book.categoryId || '',
     documentAssetId: book.documentAssetId || '',
     documentName: book.document?.originalFilename || '',
     coverAssetId: book.coverAssetId || '',
@@ -472,6 +483,7 @@ const save = async () => {
       await createAdminLibraryBook(accessToken.value, {
         name: form.name.trim(),
         description: form.description.trim() || undefined,
+        categoryId: form.categoryId || null,
         documentAssetId,
         coverAssetId,
       })
@@ -480,6 +492,7 @@ const save = async () => {
       await updateAdminLibraryBook(accessToken.value, form.id, {
         name: form.name.trim(),
         description: form.description.trim() || null,
+        categoryId: form.categoryId || null,
         documentAssetId,
         coverAssetId,
         expectedUpdatedAt: form.expectedUpdatedAt,
@@ -495,6 +508,25 @@ const save = async () => {
   finally {
     saving.value = false
     uploadStage.value = ''
+  }
+}
+
+const addCategory = async () => {
+  if (!accessToken.value) return
+  const name = prompt('Название новой категории')?.trim()
+  if (!name) return
+  const suggested = name.toLocaleLowerCase('ru-RU')
+    .replace(/[^a-zа-яё0-9]+/giu, '-')
+    .replace(/^-|-$/g, '')
+  const slug = prompt('Адрес категории латиницей', suggested)?.trim().toLowerCase()
+  if (!slug) return
+  try {
+    const created = await createAdminLibraryCategory(accessToken.value, { name, slug, sortOrder: categories.value.length * 10 })
+    categories.value = [...categories.value, created]
+    form.categoryId = created.id
+  }
+  catch (error) {
+    showMessage(error instanceof Error ? error.message : 'Не удалось создать категорию', true)
   }
 }
 
@@ -541,6 +573,7 @@ const remove = async (book: AdminLibraryBookDto) => {
     <header class="library-admin__header">
       <div><p>фонд библиотеки</p><h3 id="library-admin-title">Книги и документы</h3></div>
       <div class="library-admin__header-actions">
+        <AppButton variant="secondary" @click="addCategory">Добавить категорию</AppButton>
         <AppButton variant="secondary" @click="openImport">Импортировать JSON</AppButton>
         <AppButton @click="openCreate">Добавить книгу</AppButton>
       </div>
@@ -568,6 +601,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         <div class="library-admin-card__body">
           <span class="content-status" :data-status="book.status">{{ statusLabel(book.status) }}</span>
           <h4>{{ book.name }}</h4>
+          <small v-if="book.category">{{ book.category.name }}</small>
           <p>{{ book.description || 'Описание пока не добавлено.' }}</p>
           <dl><div><dt>Файл</dt><dd>{{ book.document?.originalFilename || 'Не загружен' }}</dd></div><div><dt>Размер</dt><dd>{{ formatBytes(book.document?.sizeBytes) }}</dd></div></dl>
         </div>
@@ -588,6 +622,7 @@ const remove = async (book: AdminLibraryBookDto) => {
       <form class="product-form" @submit.prevent="save">
         <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" @click="dialog?.close()">×</button></header>
         <label><span>Название</span><input v-model="form.name" required maxlength="250" placeholder="Название книги"></label>
+        <label><span>Категория</span><select v-model="form.categoryId"><option value="">Без категории</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
         <label><span>Краткое описание</span><textarea v-model="form.description" rows="4" maxlength="1000" placeholder="О чём эта книга и кому она будет полезна" /><small>{{ form.description.length }}/1000</small></label>
         <label class="library-file-field">
           <span>PDF-файл <em>обязательно</em></span>

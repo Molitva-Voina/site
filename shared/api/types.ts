@@ -286,10 +286,20 @@ export interface LibraryBookDto {
   id: string
   name: string
   description: string | null
+  categoryId: string | null
+  category: null | { id: string, name: string, slug: string, sortOrder: number }
   publishedAt: string | null
   updatedAt: string
   cover: null | { id: string, mimeType: string, sizeBytes: number }
   document: null | { id: string, originalFilename: string, mimeType: string, sizeBytes: number }
+}
+
+export interface LibraryCategoryDto {
+  id: string
+  name: string
+  slug: string
+  sortOrder: number
+  isActive: boolean
 }
 
 export interface LegalDocumentDto {

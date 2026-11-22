@@ -90,6 +90,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   join: []
   leave: []
+  requestPrayer: []
   finishLive: [sessionId: string]
   publishPost: [payload: { title: string, body: string, image?: File }]
   updatePost: [payload: { postId: string, title: string, body: string }]
@@ -516,6 +517,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <AppButton v-if="!props.authenticated" to="/?login=1" variant="secondary">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
           <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Вы подписаны</AppButton>
+          <AppButton v-if="props.isMember" variant="secondary" @click="emit('requestPrayer')">Запрос на молитву</AppButton>
           <AppButton v-if="props.isOwner" @click="openPostEditor">Добавить пост</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" :disabled="invitePending" @click="openInvitation">Пригласить</AppButton>
           <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить</AppButton>

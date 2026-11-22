@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { listLibraryBooks } from '~/shared/api/library'
-import type { LibraryBookDto } from '~/shared/api/types'
+import { listLibraryBooks, listLibraryCategories } from '~/shared/api/library'
+import type { LibraryBookDto, LibraryCategoryDto } from '~/shared/api/types'
 
 const books = ref<LibraryBookDto[]>([])
 const search = ref('')
+const selectedCategory = ref('')
+const categories = ref<LibraryCategoryDto[]>([])
 const pending = ref(true)
 const errorMessage = ref('')
 const page = ref(1)
@@ -30,7 +32,7 @@ const loadBooks = async (targetPage = page.value) => {
   pending.value = true
   errorMessage.value = ''
   try {
-    const result = await listLibraryBooks(search.value, targetPage, pageSize)
+    const result = await listLibraryBooks(search.value, targetPage, pageSize, selectedCategory.value)
     books.value = result.items
     page.value = Number(result.meta?.page || targetPage)
     total.value = Number(result.meta?.total || 0)
@@ -53,7 +55,15 @@ const changePage = async (targetPage: number) => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-onMounted(loadBooks)
+const chooseCategory = async (slug: string) => {
+  selectedCategory.value = slug
+  await loadBooks(1)
+}
+
+onMounted(async () => {
+  const [categoryResult] = await Promise.allSettled([listLibraryCategories(), loadBooks()])
+  if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value
+})
 
 useSeoMeta({
   title: 'Библиотека — Молитва Воина',
@@ -64,6 +74,10 @@ useSeoMeta({
 <template>
   <AppShell title="Библиотека" breadcrumb="Список книг" active="library">
     <section class="legacy-library">
+      <nav v-if="categories.length" class="legacy-library__categories" aria-label="Категории библиотеки">
+        <button type="button" :class="{ active: !selectedCategory }" @click="chooseCategory('')">Все книги</button>
+        <button v-for="category in categories" :key="category.id" type="button" :class="{ active: selectedCategory === category.slug }" @click="chooseCategory(category.slug)">{{ category.name }}</button>
+      </nav>
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="pending" class="legacy-loading">Загрузка…</div>
@@ -74,7 +88,7 @@ useSeoMeta({
           <article v-for="book in books" :key="book.id" class="legacy-library-book">
             <img v-if="book.cover" :src="coverUrl(book.id)" alt="">
             <span v-else class="legacy-library-book__cover">▤</span>
-            <div><h2>{{ book.name }}</h2><p>{{ book.description || 'Без описания' }}</p></div>
+            <div><small v-if="book.category">{{ book.category.name }}</small><h2>{{ book.name }}</h2><p>{{ book.description || 'Без описания' }}</p></div>
             <footer>
               <a v-if="book.document" :href="`/library/${encodeURIComponent(book.id)}`" class="legacy-btn legacy-btn--primary">Просмотр</a>
               <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="legacy-btn legacy-btn--secondary">Скачать</a>
@@ -103,6 +117,9 @@ useSeoMeta({
 </template>
 
 <style scoped>
+.legacy-library__categories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.legacy-library__categories button { padding: 8px 13px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #495057; cursor: pointer; }
+.legacy-library__categories button.active { border-color: #405189; background: #405189; color: #fff; }
 .library-hero { align-items: flex-end; }
 .library-search { display: flex; align-items: center; gap: 10px; }
 .library-search .product-search { width: min(340px, 42vw); }

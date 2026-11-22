@@ -6,6 +6,7 @@ const { canReviewPrayerSessions } = useProductAccess()
 const route = useRoute()
 const router = useRouter()
 const selectedType = computed(() => route.query.type === '2' ? 'approved' : route.query.type === '3' ? 'rejected' : 'pending')
+const selectedScope = computed<'community' | 'global'>(() => route.query.scope === 'global' ? 'global' : 'community')
 const approvals = ref<PrayerApprovalDto[]>([])
 const pending = ref(false)
 const busyId = ref('')
@@ -19,7 +20,7 @@ const load = async () => {
   pending.value = true
   errorMessage.value = ''
   try {
-    approvals.value = await listPrayerApprovals(accessToken.value, selectedType.value)
+    approvals.value = await listPrayerApprovals(accessToken.value, selectedType.value, selectedScope.value)
   }
   catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить очередь'
@@ -55,9 +56,10 @@ const openReject = (approval: PrayerApprovalDto) => {
 }
 
 const selectType = (type: '1' | '2' | '3') => router.push({ query: { ...route.query, type } })
+const selectScope = (scope: 'community' | 'global') => router.push({ query: { ...route.query, scope } })
 const dateTime = (value?: string | null) => value ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : ''
 
-watch([accessToken, canReviewPrayerSessions, selectedType], load, { immediate: true })
+watch([accessToken, canReviewPrayerSessions, selectedType, selectedScope], load, { immediate: true })
 useSeoMeta({ title: 'Благословения молитв — Молитва Воина' })
 </script>
 
@@ -70,19 +72,23 @@ useSeoMeta({ title: 'Благословения молитв — Молитва 
         <button type="button" class="success" :class="{ active: selectedType === 'approved' }" @click="selectType('2')">Благословленные</button>
         <button type="button" class="danger" :class="{ active: selectedType === 'rejected' }" @click="selectType('3')">Отклоненные</button>
       </div>
+      <div class="legacy-request-tabs">
+        <button type="button" :class="{ active: selectedScope === 'community' }" @click="selectScope('community')">Мои сообщества</button>
+        <button type="button" :class="{ active: selectedScope === 'global' }" @click="selectScope('global')">Общая очередь</button>
+      </div>
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
       <div v-else-if="!canReviewPrayerSessions" class="product-empty-state"><span aria-hidden="true">✓</span><h2>Недостаточно прав</h2><p>Нужно право на рассмотрение заявок Prayer.</p></div>
       <p v-else-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем очередь…</div>
       <div v-else-if="canReviewPrayerSessions && approvals.length" class="legacy-request-grid">
         <article v-for="approval in approvals" :key="approval.session.id" class="legacy-request-card">
-          <header><span class="legacy-request-avatar">☦</span><div><p>{{ approval.session.urgency === 'sos' ? '(SOS) Срочная' : 'Трансляция' }}</p><h3>{{ approval.session.name }}</h3></div></header>
+          <header><span class="legacy-request-avatar">☦</span><div><p>Трансляция</p><h3>{{ approval.session.name }}</h3></div></header>
           <p>{{ approval.session.description || 'Описание не добавлено' }}</p>
           <table><tbody>
             <tr><td>ID:</td><td>{{ approval.session.id }}</td></tr>
-            <tr><td>Молитва:</td><td>{{ approval.session.prayer?.name || (approval.session.urgency === 'sos' ? '(SOS) Срочная' : 'Не выбрано') }}</td></tr>
+            <tr><td>Молитва:</td><td>{{ approval.session.prayer?.name || 'Не выбрано' }}</td></tr>
             <tr><td>Дата создания:</td><td>{{ dateTime(approval.session.createdAt) }}</td></tr>
-            <tr><td>Дата начала:</td><td>{{ approval.session.urgency === 'sos' ? 'Немедленно' : dateTime(approval.session.plannedAt) }}</td></tr>
+            <tr><td>Дата начала:</td><td>{{ dateTime(approval.session.plannedAt) }}</td></tr>
             <tr><td>Дата окончания:</td><td>{{ dateTime(approval.session.plannedEndAt) }}</td></tr>
             <tr><td>Причина отклонения:</td><td>{{ approval.reason || 'Не указано' }}</td></tr>
           </tbody></table>

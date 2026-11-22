@@ -28,6 +28,13 @@ const emit = defineEmits<{
 }>()
 
 const MESSAGE_MAX_LENGTH = 500
+const COMMON_PRAYER_NAMES = [
+  'Александр', 'Алексей', 'Анастасия', 'Андрей', 'Анна', 'Антоний', 'Борис', 'Валентина',
+  'Василий', 'Вера', 'Виктор', 'Владимир', 'Галина', 'Георгий', 'Даниил', 'Дарья', 'Димитрий',
+  'Евгений', 'Екатерина', 'Елена', 'Елизавета', 'Иван', 'Ирина', 'Ксения', 'Любовь', 'Людмила',
+  'Маргарита', 'Мария', 'Матфей', 'Михаил', 'Надежда', 'Наталия', 'Николай', 'Ольга', 'Павел',
+  'Пётр', 'Роман', 'Сергий', 'София', 'Татиана', 'Феодор', 'Юлия',
+]
 
 const messages = ref<PrayerMessageDto[]>([])
 const draft = ref('')
@@ -38,10 +45,30 @@ const settingsPending = ref(false)
 const loading = ref(true)
 const errorMessage = ref('')
 const validationMessage = ref('')
+const suggestionsOpen = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
 const ownSubmissionCount = computed(() => messages.value.filter(message => message.authorUserId === props.currentUserId).length)
 const nameSubmissionLimitReached = computed(() => !props.freeText && ownSubmissionCount.value >= 2)
+const nameSuggestions = computed(() => {
+  const query = draft.value.trim().toLocaleLowerCase('ru-RU')
+  if (!query || props.freeText) return []
+  const selected = new Set(names.value.map(name => name.toLocaleLowerCase('ru-RU')))
+  return COMMON_PRAYER_NAMES
+    .filter(name => name.toLocaleLowerCase('ru-RU').startsWith(query) && !selected.has(name.toLocaleLowerCase('ru-RU')))
+    .slice(0, 10)
+})
+
+const updateDraft = () => {
+  validationMessage.value = ''
+  suggestionsOpen.value = Boolean(draft.value.trim())
+}
+
+const chooseNameSuggestion = (name: string) => {
+  draft.value = name
+  suggestionsOpen.value = false
+  addNamesFromDraft()
+}
 
 const addNamesFromDraft = () => {
   const incoming = draft.value.split(/[\n,;]+/u).map(value => value.trim().replace(/\s+/gu, ' ')).filter(Boolean)
@@ -56,6 +83,7 @@ const addNamesFromDraft = () => {
     }
   }
   draft.value = ''
+  suggestionsOpen.value = false
   validationMessage.value = names.value.length > 10 ? 'Можно передать не более 10 имён' : ''
 }
 
@@ -199,7 +227,7 @@ onBeforeUnmount(() => {
         </span>
         <div>
           <p>{{ message.body }}</p>
-          <small><span v-if="message.authorUserId !== currentUserId">{{ authorName(message) }} · </span>{{ formatTime(message.createdAt) }}</small>
+          <small><NuxtLink v-if="message.authorUserId && message.authorUserId !== currentUserId" :to="`/users/${message.authorUserId}`">{{ authorName(message) }}</NuxtLink><span v-if="message.authorUserId && message.authorUserId !== currentUserId"> · </span>{{ formatTime(message.createdAt) }}</small>
           <div v-if="canModerate && message.authorUserId && message.authorUserId !== currentUserId" class="legacy-translation-chat__moderation">
             <button type="button" :disabled="Boolean(moderationPendingId)" @click="hideMessage(message)">Удалить сообщение</button>
             <button type="button" :disabled="Boolean(moderationPendingId)" @click="banAuthor(message)">Удалить участника</button>
@@ -246,7 +274,12 @@ onBeforeUnmount(() => {
         <header><div><strong>Поминовение о здравии</strong><small>До 10 имён за один раз · осталось отправок: {{ Math.max(0, 2 - ownSubmissionCount) }}</small></div></header>
         <div v-if="names.length" class="legacy-prayer-name-list"><button v-for="(name, index) in names" :key="`${name}-${index}`" type="button" :disabled="pending" :aria-label="`Убрать имя ${name}`" @click="removeName(index)">{{ name }} <span aria-hidden="true">×</span></button></div>
         <div class="legacy-prayer-name-entry">
-          <input v-model="draft" maxlength="120" autocomplete="off" placeholder="Введите имя" :disabled="pending || nameSubmissionLimitReached || names.length >= 10" @keydown.enter.prevent="addNamesFromDraft" @input="validationMessage = ''">
+          <div class="legacy-prayer-name-autocomplete" @focusout="suggestionsOpen = false">
+            <input v-model="draft" maxlength="120" autocomplete="off" placeholder="Введите имя" :disabled="pending || nameSubmissionLimitReached || names.length >= 10" @keydown.enter.prevent="addNamesFromDraft" @focus="suggestionsOpen = Boolean(draft.trim())" @input="updateDraft">
+            <div v-if="suggestionsOpen && nameSuggestions.length" class="legacy-prayer-name-suggestions" role="listbox" aria-label="Подходящие имена">
+              <button v-for="suggestion in nameSuggestions" :key="suggestion" type="button" role="option" @mousedown.prevent @click="chooseNameSuggestion(suggestion)">{{ suggestion }}</button>
+            </div>
+          </div>
           <button type="button" :disabled="pending || !draft.trim() || names.length >= 10" @click="addNamesFromDraft">+</button>
         </div>
         <button class="legacy-prayer-name-submit" type="submit" :disabled="pending || nameSubmissionLimitReached || (!names.length && !draft.trim())">{{ pending ? 'Проверяем…' : 'Передать имена' }}</button>
@@ -323,6 +356,11 @@ onBeforeUnmount(() => {
 .legacy-prayer-name-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .legacy-prayer-name-list button { width: auto !important; height: auto !important; min-height: 26px; display: inline-flex !important; gap: 5px; padding: 4px 8px !important; border-radius: 13px !important; background: #e2e5f1 !important; color: #405189 !important; font-size: 10px; }
 .legacy-prayer-name-entry { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 8px; }
+.legacy-prayer-name-autocomplete { position: relative; min-width: 0; }
+.legacy-prayer-name-autocomplete > input { width: 100%; }
+.legacy-prayer-name-suggestions { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 4px); left: 0; display: grid; max-height: 220px; overflow-y: auto; border: 1px solid #ced4da; border-radius: 4px; background: #fff; box-shadow: 0 8px 22px rgb(0 0 0 / 16%); }
+.legacy-prayer-name-suggestions button { width: 100% !important; height: auto !important; min-height: 34px; padding: 7px 10px !important; border: 0; border-bottom: 1px solid #eff1f3; border-radius: 0 !important; background: #fff !important; color: #495057 !important; font-size: 11px; text-align: left; }
+.legacy-prayer-name-suggestions button:hover, .legacy-prayer-name-suggestions button:focus-visible { background: #f3f6f9 !important; color: #405189 !important; }
 .legacy-prayer-name-entry button { width: 38px; height: 38px; border: 0; border-radius: 4px; background: #405189; color: #fff; cursor: pointer; }
 .legacy-prayer-name-submit { width: 100% !important; min-height: 36px; height: auto !important; padding: 7px 12px !important; background: #0ab39c !important; font-size: 11px; }
 .prayer-name-chat { min-width: 0; padding: 22px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); }

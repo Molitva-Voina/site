@@ -13,6 +13,7 @@ const email = ref(typeof route.query.email === 'string' ? route.query.email : ''
 const password = ref('')
 const passwordConfirm = ref('')
 const displayName = ref('')
+const website = ref('')
 const accountKind = ref<'LAYPERSON' | 'CLERGY' | 'CHURCH'>('LAYPERSON')
 const token = ref(typeof route.query.token === 'string' ? route.query.token : '')
 const tokenFromLink = computed(() => (
@@ -133,6 +134,7 @@ const submitRegister = async () => {
       { documentCode: legalRequest.data.value.terms.code, documentVersion: legalRequest.data.value.terms.version },
       { documentCode: legalRequest.data.value.privacy.code, documentVersion: legalRequest.data.value.privacy.version },
     ],
+    website: website.value,
   })
   await navigateTo({ path: '/verify-email', query: { email: email.value } })
 }
@@ -267,6 +269,9 @@ watch(verificationRequired, (required) => {
         </div>
 
         <form v-if="(!successMessage || mode === 'login') && !verificationRequired && !activatingFromLink && mode !== 'verify'" class="auth-form" @submit.prevent="submit">
+          <label v-if="mode === 'register'" class="auth-honeypot" aria-hidden="true">
+            <span>Сайт</span><input v-model="website" name="website_url" tabindex="-1" autocomplete="off">
+          </label>
           <label v-if="mode === 'register'">
             <span>Как к вам обращаться</span>
             <input v-model="displayName" name="name" autocomplete="name" required maxlength="192" placeholder="Имя и фамилия">
@@ -360,3 +365,7 @@ watch(verificationRequired, (required) => {
     </section>
   </main>
 </template>
+
+<style scoped>
+.auth-honeypot { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
+</style>

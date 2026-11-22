@@ -35,6 +35,7 @@ interface WeeklySchedulePayload {
 
 const route = useRoute()
 const { accessToken, authenticated, user } = useAuth()
+const { openPrayerRequest } = usePrayerRequestDialog()
 const id = computed(() => String(route.params.id))
 const actionPending = ref(false)
 const postPending = ref(false)
@@ -483,6 +484,7 @@ useSeoMeta({
     :action-error="actionError"
     @join="join"
     @leave="leave"
+    @request-prayer="openPrayerRequest(id)"
     @finish-live="finishLive"
     @publish-post="publishPost"
     @update-post="updatePost"

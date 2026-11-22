@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
   const shouldProxy = path.startsWith('/api/v1/auth')
     || path.startsWith('/api/v1/me')
+    || path.startsWith('/api/v1/users')
     || path.startsWith('/v1/groups')
     || path.startsWith('/v1/feed')
     || path.startsWith('/v1/posts')

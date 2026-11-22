@@ -31,7 +31,7 @@ const inviteCommunity = ref<CommunityDto | null>(null)
 const inviteToken = ref('')
 const inviteError = ref('')
 const routeInviteHandled = ref(false)
-const createForm = reactive({ name: '', description: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
+const createForm = reactive({ name: '', description: '', website: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
 const canModerateGroups = computed(() => hasPermission('community.groups.moderate'))
 
 const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }, accessToken.value), {
@@ -117,6 +117,7 @@ const submitCreate = async () => {
       description: createForm.description.trim() || undefined,
       groupType: createForm.groupType,
       allowComments: createForm.allowComments,
+      website: createForm.website,
     })
     let coverWarning = ''
     if (createCover.value) {
@@ -132,6 +133,7 @@ const submitCreate = async () => {
     await navigateTo({ path: '/communities', query: { mine: '1' } })
     createForm.name = ''
     createForm.description = ''
+    createForm.website = ''
     clearCreateCover()
     closeCreate()
     createNotice.value = coverWarning
@@ -285,6 +287,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           <span>Описание сообщества</span>
           <textarea v-model="createForm.description" required maxlength="100" rows="5" />
         </label>
+        <label class="form-honeypot" aria-hidden="true"><span>Сайт</span><input v-model="createForm.website" name="website_url" tabindex="-1" autocomplete="off"></label>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.allowComments" type="radio" :value="true"> Комментарии разрешены</label><label><input v-model="createForm.allowComments" type="radio" :value="false"> Комментарии запрещены</label></fieldset>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.groupType" type="radio" value="PUBLIC"> Открытое сообщество</label><label><input v-model="createForm.groupType" type="radio" value="INVITE_ONLY"> Закрытое сообщество</label></fieldset>
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>

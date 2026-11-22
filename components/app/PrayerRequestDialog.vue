@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { createPrayerSession } from '~/shared/api/prayer'
 import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
-import type { PrayerCatalogItemDto, PrayerCategoryDto, PrayerSessionDto } from '~/shared/api/types'
+import { getMyCommunities } from '~/shared/api/community'
+import type { CommunityDto, PrayerCatalogItemDto, PrayerCategoryDto, PrayerSessionDto } from '~/shared/api/types'
 
 const emit = defineEmits<{
   created: [session: PrayerSessionDto]
 }>()
 
 const { accessToken } = useAuth()
-const { openRequest } = usePrayerRequestDialog()
+const { openRequest, requestContext } = usePrayerRequestDialog()
 const dialog = ref<HTMLDialogElement | null>(null)
-const emergency = ref(false)
 const pending = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
@@ -19,10 +19,15 @@ const prayersPending = ref(false)
 const prayersError = ref('')
 const categoryPickerOpen = ref(false)
 const prayerPickerOpen = ref(false)
+const communities = ref<CommunityDto[]>([])
+const communitiesPending = ref(false)
+const communitiesError = ref('')
 let categoryRequest = 0
 let successTimer: ReturnType<typeof setTimeout> | undefined
 
 const form = reactive({
+  communityId: '',
+  website: '',
   name: '',
   description: '',
   categorySlug: '',
@@ -74,7 +79,7 @@ const loadPrayers = async (slug: string) => {
   form.prayerTextId = ''
   prayers.value = []
   prayersError.value = ''
-  if (!slug || emergency.value) return
+  if (!slug) return
   prayersPending.value = true
   try {
     const result = await getPrayersByCategory(slug)
@@ -129,15 +134,6 @@ const closeCategoryPickerOnBlur = (event: FocusEvent) => {
   if (!next || !picker.contains(next)) categoryPickerOpen.value = false
 }
 
-const toggleEmergency = () => {
-  emergency.value = !emergency.value
-  categoryPickerOpen.value = false
-  prayerPickerOpen.value = false
-  errorMessage.value = ''
-  form.prayerTextId = ''
-  if (!emergency.value && form.categorySlug) void loadPrayers(form.categorySlug)
-}
-
 const close = () => {
   if (!pending.value) {
     categoryPickerOpen.value = false
@@ -146,8 +142,20 @@ const close = () => {
   }
 }
 
-const open = () => {
+const open = async () => {
   errorMessage.value = ''
+  form.communityId = requestContext.value.communityId || ''
+  communitiesError.value = ''
+  communitiesPending.value = true
+  try {
+    communities.value = await getMyCommunities(accessToken.value!, 100)
+  }
+  catch (error) {
+    communitiesError.value = error instanceof Error ? error.message : 'Не удалось загрузить сообщества'
+  }
+  finally {
+    communitiesPending.value = false
+  }
   dialog.value?.showModal()
 }
 
@@ -157,7 +165,7 @@ watch(openRequest, async () => {
     return
   }
   await nextTick()
-  open()
+  await open()
 })
 
 const onBackdropClick = (event: MouseEvent) => {
@@ -171,9 +179,10 @@ const clientRequestKey = () => {
 }
 
 const reset = () => {
-  emergency.value = false
   categoryPickerOpen.value = false
   prayerPickerOpen.value = false
+  form.communityId = ''
+  form.website = ''
   form.name = ''
   form.description = ''
   form.categorySlug = ''
@@ -190,12 +199,12 @@ const submit = async () => {
     categoryPickerOpen.value = true
     return
   }
-  if (!emergency.value && !selectedPrayer.value) {
+  if (!selectedPrayer.value) {
     errorMessage.value = 'Выберите молитву'
     prayerPickerOpen.value = true
     return
   }
-  if (!emergency.value && !form.plannedAt) {
+  if (!form.plannedAt) {
     errorMessage.value = 'Укажите дату и время молитвы'
     return
   }
@@ -203,23 +212,18 @@ const submit = async () => {
   errorMessage.value = ''
   try {
     const created = await createPrayerSession(accessToken.value, {
+      ...(form.communityId ? { communityId: form.communityId } : {}),
+      website: form.website,
       name: form.name.trim(),
-      description: emergency.value ? form.name.trim() : form.description.trim(),
-      visibility: emergency.value ? 'public' : form.visibility,
+      description: form.description.trim(),
+      visibility: form.visibility,
       format: 'regular',
-      urgency: emergency.value ? 'sos' : 'normal',
-      startImmediately: emergency.value,
-      ...(!emergency.value ? { plannedAt: new Date(form.plannedAt).toISOString() } : {}),
-      ...(emergency.value
-        ? {
-            prayerSource: 'unspecified' as const,
-            prayerCategoryId: selectedCategory.value.id,
-          }
-        : {
-            prayerSource: 'catalog' as const,
-            prayerTextId: selectedPrayer.value!.id,
-            prayerCategoryId: selectedCategory.value.id,
-          }),
+      urgency: 'normal',
+      startImmediately: false,
+      plannedAt: new Date(form.plannedAt).toISOString(),
+      prayerSource: 'catalog',
+      prayerTextId: selectedPrayer.value.id,
+      prayerCategoryId: selectedCategory.value.id,
       clientRequestKey: clientRequestKey(),
     })
     emit('created', created)
@@ -248,40 +252,38 @@ onBeforeUnmount(() => {
   <dialog
     ref="dialog"
     class="prayer-request-dialog"
-    :aria-labelledby="emergency ? 'urgent-prayer-request-title' : 'prayer-request-title'"
+    aria-labelledby="prayer-request-title"
     @click="onBackdropClick"
     @cancel.prevent="close"
   >
     <form @submit.prevent="submit">
       <header>
-        <h2 :id="emergency ? 'urgent-prayer-request-title' : 'prayer-request-title'">
-          {{ emergency ? 'Запрос на срочную молитву' : 'Запрос на молитву' }}
-        </h2>
+        <h2 id="prayer-request-title">Запрос на молитву</h2>
         <button type="button" aria-label="Закрыть" :disabled="pending" @click="close">×</button>
       </header>
 
       <div class="prayer-request-dialog__body">
-        <div class="prayer-request-dialog__sos-row">
-          <button
-            type="button"
-            class="prayer-request-dialog__sos"
-            :class="{ active: emergency }"
-            :aria-pressed="emergency"
-            @click="toggleEmergency"
-          >
-            {{ emergency ? 'Вернуться назад' : 'SOS' }}
-          </button>
-          <span class="prayer-request-dialog__info" tabindex="0" title="Экстренная ситуация, срочный запрос на молитву, например: операция, угроза жизни.">ⓘ</span>
-        </div>
-
+        <label class="form-honeypot" aria-hidden="true"><span>Сайт</span><input v-model="form.website" name="website_url" tabindex="-1" autocomplete="off"></label>
         <label>
           <span>Название трансляции <small>(до 50 символов)</small></span>
           <input v-model="form.name" required maxlength="50" autocomplete="off">
         </label>
 
-        <label v-if="!emergency">
+        <label>
           <span>Описание трансляции <small>(до 100 символов)</small></span>
           <textarea v-model="form.description" required maxlength="100" rows="4" />
+        </label>
+
+        <label>
+          <span>Сообщество <small>(необязательно)</small></span>
+          <select v-model="form.communityId" :disabled="communitiesPending || requestContext.lockCommunity">
+            <option value="">Без сообщества — общая очередь</option>
+            <option v-for="community in communities" :key="community.id" :value="community.id">
+              {{ community.name }}
+            </option>
+          </select>
+          <small v-if="requestContext.lockCommunity">Сообщество выбрано автоматически.</small>
+          <small v-else-if="communitiesError" class="prayer-request-dialog__error">{{ communitiesError }}</small>
         </label>
 
         <label>
@@ -326,7 +328,7 @@ onBeforeUnmount(() => {
           </div>
         </label>
 
-        <template v-if="!emergency">
+        <template>
           <label>
             <span>Молитва</span>
             <div
@@ -409,10 +411,6 @@ onBeforeUnmount(() => {
 .prayer-request-dialog h2 { margin: 0; color: #495057; font-size: 17px; font-weight: 600; }
 .prayer-request-dialog header button { padding: 0; border: 0; background: transparent; color: #74788d; font-size: 30px; font-weight: 300; line-height: 1; cursor: pointer; }
 .prayer-request-dialog__body { display: grid; gap: 16px; padding: 20px 21px; }
-.prayer-request-dialog__sos-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.prayer-request-dialog__sos { min-width: 150px; padding: 11px 18px; border: 0; border-radius: 4px; background: #f06548; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
-.prayer-request-dialog__sos.active { background: #405189; }
-.prayer-request-dialog__info { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: #f3f6f9; color: #495057; font-size: 13px; cursor: help; }
 .prayer-request-dialog__body > label { display: grid; gap: 8px; color: #212529; font-size: 13px; font-weight: 500; }
 .prayer-request-dialog label small { color: #878a99; font-size: 10px; font-weight: 400; }
 .prayer-request-dialog input:not([type='radio']), .prayer-request-dialog select, .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }

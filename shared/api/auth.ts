@@ -17,6 +17,7 @@ export interface RegisterPayload {
     supervisorPhone?: string | null
   }
   consents: Array<{ documentCode: string, documentVersion: string }>
+  website?: string
 }
 
 export interface DioceseDto {

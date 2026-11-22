@@ -36,6 +36,7 @@ export interface CreateCommunityPayload {
   groupType: 'PUBLIC' | 'INVITE_ONLY'
   allowComments: boolean
   timezone?: string
+  website?: string
 }
 
 const withCommunityCover = async (community: CommunityDto, accessToken?: string | null): Promise<CommunityDto> => {
@@ -614,11 +615,11 @@ export const getCommunityPostComments = async (
   return { items: response.data, nextCursor: response.meta?.nextCursor || null }
 }
 
-export const createCommunityPostComment = async (accessToken: string, postId: string, body: string) => {
+export const createCommunityPostComment = async (accessToken: string, postId: string, body: string, website = '') => {
   await apiRequest(`/v1/posts/${postId}/comments`, {
     method: 'POST',
     headers: authHeaders(accessToken),
-    body: { body },
+    body: { body, website },
   })
 }
 

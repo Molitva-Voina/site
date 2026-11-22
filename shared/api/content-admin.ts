@@ -40,6 +40,8 @@ export interface AdminLibraryBookDto {
   id: string
   name: string
   description: string | null
+  categoryId: string | null
+  category: AdminLibraryCategoryDto | null
   coverAssetId: string | null
   documentAssetId: string | null
   status: ContentStatus
@@ -47,6 +49,14 @@ export interface AdminLibraryBookDto {
   updatedAt: string
   cover: AdminLibraryAssetDto | null
   document: AdminLibraryAssetDto | null
+}
+
+export interface AdminLibraryCategoryDto {
+  id: string
+  name: string
+  slug: string
+  sortOrder: number
+  isActive: boolean
 }
 
 interface AdminPage<T> {
@@ -194,9 +204,26 @@ export const listAdminLibraryBooks = (accessToken: string, query?: string) =>
     order: 'desc',
   })
 
+export const listAdminLibraryCategories = async (accessToken: string) => {
+  const response = await apiRequest<AdminLibraryCategoryDto[]>('/api/v1/admin/library/categories', {
+    headers: authHeaders(accessToken),
+  })
+  return response.data
+}
+
+export const createAdminLibraryCategory = async (
+  accessToken: string,
+  payload: { name: string, slug: string, sortOrder?: number },
+) => {
+  const response = await apiRequest<AdminLibraryCategoryDto>('/api/v1/admin/library/categories', {
+    method: 'POST', headers: authHeaders(accessToken), body: payload,
+  })
+  return response.data
+}
+
 export const createAdminLibraryBook = async (
   accessToken: string,
-  payload: { name: string, description?: string, coverAssetId?: string | null, documentAssetId: string },
+  payload: { name: string, description?: string, categoryId?: string | null, coverAssetId?: string | null, documentAssetId: string },
 ) => {
   const response = await apiRequest<AdminLibraryBookDto>('/api/v1/admin/library/books', {
     method: 'POST',
@@ -212,6 +239,7 @@ export const updateAdminLibraryBook = async (
   payload: {
     name: string
     description?: string | null
+    categoryId?: string | null
     coverAssetId?: string | null
     documentAssetId?: string | null
     expectedUpdatedAt: string
