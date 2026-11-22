@@ -615,7 +615,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .post-page__media img { width: 100%; max-height: 680px; object-fit: contain; }
 
 .moderation-page { display: flex; flex-direction: column; gap: 22px; }
-.moderation-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 28px; border: 1px solid var(--border-default); border-radius: 14px; background: radial-gradient(circle at 0 0, rgba(197,165,90,.14), transparent 46%), var(--bg-surface); }
+.moderation-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 28px; border: 1px solid var(--border-default); border-radius: 14px; background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--accent) 14%, transparent), transparent 46%), var(--bg-surface); }
 .moderation-hero > div { min-width: 0; max-width: 720px; }
 .moderation-hero > div > p, .moderation-reviews > header p, .moderation-roles header p, .moderation-permissions header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
 .moderation-hero h2 { max-width: 100%; margin-top: 6px; overflow-wrap: anywhere; font-size: clamp(36px, 5vw, 56px); line-height: 1; }
@@ -628,11 +628,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-default); }
 .moderation-tabs :is(button, a) { min-height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-weight: 700; cursor: pointer; }
 .moderation-tabs :is(button, a).active { border-bottom-color: var(--accent); color: var(--accent); }
-.moderation-tabs :is(button, a) span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: rgba(197,165,90,.14); font-size: 11px; }
+.moderation-tabs :is(button, a) span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); font-size: 11px; }
 .moderation-section-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .moderation-section-header p { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
 .moderation-section-header h3 { margin-top: 4px; font-size: 30px; }
-.moderation-topic-link { min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: rgba(197,165,90,.08); }
+.moderation-topic-link { min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .moderation-topic-link > span:first-child { color: var(--accent); font-size: 22px; text-align: center; }
 .moderation-topic-link > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .moderation-topic-link small { color: var(--text-secondary); }
@@ -646,7 +646,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-users { max-height: 740px; overflow-y: auto; }
 .moderation-user-card { width: 100%; min-height: 86px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 18px; align-items: center; gap: 12px; padding: 13px 15px; border: 0; border-bottom: 1px solid var(--border-default); background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
 .moderation-user-card:hover, .moderation-user-card:focus-visible { background: var(--bg-raised); }
-.moderation-user-card.active { background: rgba(197,165,90,.1); box-shadow: inset 3px 0 var(--accent); }
+.moderation-user-card.active { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 var(--accent); }
 .moderation-user-card > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .moderation-user-card strong, .moderation-user-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .moderation-user-card small { color: var(--text-secondary); font-size: 11px; }
@@ -675,7 +675,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .moderation-roles header > span, .moderation-permissions header > span { color: var(--text-secondary); font-size: 11px; }
 .moderation-roles > p, .moderation-permissions > p { margin-top: 7px; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
 .moderation-role { min-height: 68px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 8px; padding: 11px 13px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-raised); cursor: pointer; }
-.moderation-role.active { border-color: var(--border-accent); background: rgba(197,165,90,.08); }
+.moderation-role.active { border-color: var(--border-accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .moderation-role input { width: 18px; height: 18px; accent-color: var(--accent); }
 .moderation-role > span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .moderation-role small { overflow: hidden; color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1043,7 +1043,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .moderation-tabs { position: sticky; z-index: 10; top: 60px; overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -16px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border-default); background: color-mix(in srgb, var(--bg-canvas) 94%, transparent); scroll-snap-type: x proximity; scrollbar-width: none; backdrop-filter: blur(16px); }
   .moderation-tabs::-webkit-scrollbar { display: none; }
   .moderation-tabs :is(button, a) { min-height: 42px; flex: 0 0 auto; padding-inline: 14px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--bg-surface); scroll-snap-align: center; white-space: nowrap; }
-  .moderation-tabs :is(button, a).active { border-color: var(--border-accent); background: rgba(197,165,90,.14); box-shadow: inset 0 -2px var(--accent); }
+  .moderation-tabs :is(button, a).active { border-color: var(--border-accent); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 -2px var(--accent); }
   .moderation-section-header { align-items: stretch; flex-direction: column; }
   .moderation-section-header .app-button { width: 100%; }
   .moderation-toolbar { grid-template-columns: 1fr; }

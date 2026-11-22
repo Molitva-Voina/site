@@ -360,6 +360,10 @@
 .legacy-cabinet-shell .product-form label,
 .legacy-cabinet-shell .product-form__field { color: #495057; }
 .legacy-cabinet-shell .moderation-hero { border-radius: 4px; background: #fff; }
+.legacy-cabinet-shell .moderation-tabs :is(button, a).active { background: rgba(64, 81, 137, .1); }
+.legacy-cabinet-shell .moderation-tabs :is(button, a) span { background: rgba(64, 81, 137, .12); }
+.legacy-cabinet-shell .moderation-user-card.active { background: rgba(64, 81, 137, .08); }
+.legacy-cabinet-shell .moderation-role.active { background: rgba(64, 81, 137, .07); }
 .legacy-cabinet-shell .moderation-hero dl,
 .legacy-cabinet-shell .product-tabs,
 .legacy-cabinet-shell .prayer-tree,

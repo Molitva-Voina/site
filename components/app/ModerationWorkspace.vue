@@ -4,6 +4,7 @@ type ModerationSection =
   | 'reviews'
   | 'prayers'
   | 'library'
+  | 'landing'
   | 'prayer-request-topics'
   | 'prayer-requests'
   | 'miracles'
@@ -27,6 +28,7 @@ const {
   hasPermission,
   canManagePrayerCatalog,
   canManageLibrary,
+  canManageLanding,
   canManagePrayerRequestTopics,
   canModeratePrayerRequests,
   canModerateMiracles,
@@ -63,6 +65,12 @@ const items = computed(() => [
     label: 'Библиотека',
     to: { path: '/admin/moderation', query: { section: 'library' } },
     visible: canManageLibrary.value,
+  },
+  {
+    id: 'landing' as const,
+    label: 'Лендинг',
+    to: { path: '/landing', query: { edit: '1' } },
+    visible: canManageLanding.value,
   },
   {
     id: 'prayer-request-topics' as const,

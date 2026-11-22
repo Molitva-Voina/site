@@ -31,6 +31,9 @@ export const useProductAccess = () => {
   const canManageLibrary = computed(() => Boolean(
     authenticated.value && hasPermission('content.catalog.manage'),
   ))
+  const canManageLanding = computed(() => Boolean(
+    authenticated.value && hasPermission('content.cms.manage'),
+  ))
   const canModerateContent = computed(() => Boolean(
     authenticated.value && (
       hasPermission('community.content.moderate')
@@ -64,6 +67,7 @@ export const useProductAccess = () => {
     canModerateUsers.value
     || canManagePrayerCatalog.value
     || canManageLibrary.value
+    || canManageLanding.value
     || canModerateCommunity.value
     || canManagePrayerRequestTopics.value
     || canModeratePrayerRequests.value
@@ -90,6 +94,7 @@ export const useProductAccess = () => {
     canModerateUsers,
     canManagePrayerCatalog,
     canManageLibrary,
+    canManageLanding,
     canModerateCommunity,
     canModerateContent,
     canManagePrayerRequestTopics,

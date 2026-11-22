@@ -2,7 +2,7 @@
 const props = withDefaults(defineProps<{
   title?: string
   breadcrumb?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
+  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
+const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
@@ -44,6 +44,7 @@ const navItems = computed(() => [
   { id: 'miracles', icon: '✧', label: 'Чудеса', to: '/miracles' },
   { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
+  ...(canManageLanding.value ? [{ id: 'landing-editor', icon: '✎', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
   ...(canAccessModeration.value ? [{ id: 'moderation', icon: '♟', label: 'Модерация', to: '/admin/moderation' }] : []),
   { id: 'support', icon: '◌', label: canUseSupportWorkspace.value ? 'Поддержка' : 'Помощь', to: '/support' },
 ] as const)
@@ -126,6 +127,7 @@ watch(() => route.fullPath, () => {
         </button>
         <div v-if="profileOpen" class="legacy-user-dropdown">
           <NuxtLink to="/profile">◯ Профиль</NuxtLink>
+          <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
           <button type="button" @click="logout">↪ Выход</button>
         </div>
       </div>
