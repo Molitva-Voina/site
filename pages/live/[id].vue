@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  banPrayerSessionMember,
   finishPrayerSession,
   getMyPrayerSpeakerRequests,
   getPrayerSession,
@@ -17,6 +18,7 @@ const joined = ref(false)
 const members = ref<PrayerSessionMemberDto[]>([])
 const membersPending = ref(false)
 const voicePendingUserId = ref('')
+const memberPendingUserId = ref('')
 const actionPending = ref(false)
 const actionError = ref('')
 const speakerRequestPending = ref(false)
@@ -130,6 +132,35 @@ const changeVoiceRole = async (member: PrayerSessionMemberDto, voiceRole: 'speak
   finally {
     voicePendingUserId.value = ''
   }
+}
+
+const markMemberBanned = (userId: string) => {
+  const member = members.value.find(item => item.userId === userId)
+  if (member) {
+    member.status = 'banned'
+    member.online = false
+  }
+}
+
+const removeMember = async (member: PrayerSessionMemberDto) => {
+  if (!accessToken.value || !canModerate.value || memberPendingUserId.value || !member.userId) return
+  if (!confirm(`Удалить участника «${member.profile?.displayName || member.userId}» из трансляции?`)) return
+  memberPendingUserId.value = member.userId
+  actionError.value = ''
+  try {
+    await banPrayerSessionMember(accessToken.value, id.value, member.userId, 'Удалён модератором эфира')
+    markMemberBanned(member.userId)
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось удалить участника'
+  }
+  finally {
+    memberPendingUserId.value = ''
+  }
+}
+
+const applyChatSettings = (settings: { enabled: boolean, slowModeSeconds: number }) => {
+  if (session.value) session.value.chatSettings = settings
 }
 
 const finish = async () => {
@@ -276,6 +307,12 @@ useSeoMeta({
             :can-send="joined || isHost"
             :members="members"
             :current-user-id="user?.id"
+            :free-text="canModerate"
+            :can-moderate="canModerate"
+            :chat-enabled="session.chatSettings?.enabled !== false"
+            :slow-mode-seconds="session.chatSettings?.slowModeSeconds || 0"
+            @member-banned="markMemberBanned"
+            @chat-settings-changed="applyChatSettings"
           />
           <div v-if="!authenticated" class="legacy-live-login">
             <p>Вы подключаетесь как гость и можете слушать эфир. Войдите, чтобы писать в чат и просить слово.</p>
@@ -303,13 +340,20 @@ useSeoMeta({
               <article v-for="member in onlineMembers" :key="member.userId">
                 <span class="legacy-live-member-avatar"><img v-if="member.profile?.avatarUrl" :src="member.profile.avatarUrl" alt=""><template v-else>{{ (member.profile?.displayName || 'У').slice(0, 1) }}</template></span>
                 <div><strong>{{ member.profile?.displayName || `Участник ${member.userId}` }}</strong><span>{{ member.voiceRole === 'speaker' ? 'Вещает' : 'Слушает' }}{{ member.online ? ' · онлайн' : '' }}</span></div>
-                <button
-                  v-if="canModerate && member.role !== 'host'"
-                  type="button"
-                  :class="{ active: member.voiceRole === 'speaker' }"
-                  :disabled="Boolean(voicePendingUserId)"
-                  @click="changeVoiceRole(member, member.voiceRole === 'speaker' ? 'listener' : 'speaker')"
-                >{{ voicePendingUserId === member.userId ? '…' : member.voiceRole === 'speaker' ? 'Забрать слово' : 'Дать слово' }}</button>
+                <span v-if="canModerate && member.role !== 'host' && member.userId !== user?.id" class="legacy-live-participant-actions">
+                  <button
+                    type="button"
+                    :class="{ active: member.voiceRole === 'speaker' }"
+                    :disabled="Boolean(voicePendingUserId || memberPendingUserId)"
+                    @click="changeVoiceRole(member, member.voiceRole === 'speaker' ? 'listener' : 'speaker')"
+                  >{{ voicePendingUserId === member.userId ? '…' : member.voiceRole === 'speaker' ? 'Забрать слово' : 'Дать слово' }}</button>
+                  <button
+                    type="button"
+                    class="danger"
+                    :disabled="Boolean(voicePendingUserId || memberPendingUserId)"
+                    @click="removeMember(member)"
+                  >{{ memberPendingUserId === member.userId ? '…' : 'Удалить' }}</button>
+                </span>
                 <span v-else-if="member.role === 'host'" class="legacy-live-host">Ведущий</span>
               </article>
               <p v-if="!onlineMembers.length">Подключённых участников пока нет.</p>

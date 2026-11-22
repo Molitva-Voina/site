@@ -359,13 +359,64 @@ export const getPrayerSessionMessages = async (
 export const sendPrayerSessionMessage = async (
   accessToken: string,
   sessionId: string,
-  text: string,
+  payload: { text: string } | { names: string[] },
   clientMessageId: string,
 ) => {
   const response = await apiRequest<PrayerMessageDto>(`/api/v1/sessions/${sessionId}/messages`, {
     method: 'POST',
     headers: authHeaders(accessToken),
-    body: { text, clientMessageId },
+    body: { ...payload, clientMessageId },
   })
+  return response.data
+}
+
+export const moderatePrayerSessionMessage = async (
+  accessToken: string,
+  sessionId: string,
+  messageId: string,
+  status: 'hidden' | 'deleted',
+  reason: string,
+) => {
+  const response = await apiRequest<PrayerMessageDto>(
+    `/api/v1/moderation/sessions/${sessionId}/messages/${messageId}`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: { status, reason },
+    },
+  )
+  return response.data
+}
+
+export const updatePrayerChatSettings = async (
+  accessToken: string,
+  sessionId: string,
+  settings: { enabled: boolean, slowModeSeconds: number },
+) => {
+  const response = await apiRequest<{ enabled: boolean, slowModeSeconds: number }>(
+    `/api/v1/moderation/sessions/${sessionId}/chat-settings`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: settings,
+    },
+  )
+  return response.data
+}
+
+export const banPrayerSessionMember = async (
+  accessToken: string,
+  sessionId: string,
+  userId: string,
+  reason: string,
+) => {
+  const response = await apiRequest<PrayerSessionMemberDto>(
+    `/api/v1/moderation/sessions/${sessionId}/members/${userId}/ban`,
+    {
+      method: 'PUT',
+      headers: authHeaders(accessToken),
+      body: { reason },
+    },
+  )
   return response.data
 }

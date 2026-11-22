@@ -1178,3 +1178,28 @@
 .legacy-landing input,
 .legacy-landing select { font: inherit; }
 
+.landing-dynamic-section { padding: 96px 0; background: var(--bg-light); }
+.landing-dynamic-section + .landing-dynamic-section { padding-top: 0; }
+.landing-broadcasts { border-top: 1px solid var(--border-primary); }
+.landing-miracles { background: var(--bg-warm); }
+.landing-dynamic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 42px; }
+.landing-dynamic-card { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 30px; border: 1px solid var(--border-primary); border-radius: var(--radius-md); background: var(--bg-light); box-shadow: 0 12px 36px rgba(42, 50, 73, .06); }
+.landing-dynamic-card__mark { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 22px; border-radius: 50%; background: rgba(64, 81, 137, .08); color: var(--primary); font-size: 24px; }
+.landing-dynamic-card time { color: var(--text-light); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.landing-dynamic-card h3 { margin: 12px 0 10px; overflow-wrap: anywhere; color: var(--text-dark); font-family: 'Cormorant Garamond', serif; font-size: 28px; line-height: 1.08; }
+.landing-dynamic-card p { display: -webkit-box; margin: 0 0 24px; overflow: hidden; color: var(--text-medium); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.landing-miracle-card p { white-space: pre-line; }
+.landing-card-link { margin-top: auto; color: var(--primary); font-size: 13px; font-weight: 700; }
+.landing-card-link:hover { color: var(--primary-dark); }
+.landing-dynamic-empty { margin-top: 34px; padding: 24px; border: 1px dashed var(--border-primary); border-radius: var(--radius-md); color: var(--text-light); text-align: center; }
+.landing-section-action { display: flex; justify-content: center; margin-top: 34px; }
+@media (max-width: 900px) {
+  .landing-dynamic-grid { grid-template-columns: 1fr; }
+  .landing-dynamic-card { padding: 24px; }
+}
+@media (max-width: 600px) {
+  .landing-dynamic-section { padding: 72px 0; }
+  .landing-dynamic-section + .landing-dynamic-section { padding-top: 0; }
+  .landing-section-action > a { width: 100%; text-align: center; }
+}
+

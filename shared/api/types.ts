@@ -218,6 +218,7 @@ export interface PrayerSessionDto {
   createdByUserId?: string
   prayerSource?: string
   prayer?: { name: string | null, text: string | null, categoryName: string | null }
+  chatSettings?: { enabled: boolean, slowModeSeconds: number }
   approval?: { status: string, reason?: string | null } | null
   integration?: { provider: string, status: string, updatedAt: string } | null
   me?: { role: string, voiceRole: string, status: string, mediaAccessVersion: string } | null

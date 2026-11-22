@@ -41,6 +41,7 @@ const navItems = computed(() => [
         { label: 'Благословленные', to: '/prayer-approvals?type=2' },
         { label: 'Отклоненные', to: '/prayer-approvals?type=3' },
       ] }]),
+  { id: 'miracles', icon: '✧', label: 'Чудеса', to: '/miracles' },
   { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
   ...(canAccessModeration.value ? [{ id: 'moderation', icon: '♟', label: 'Модерация', to: '/admin/moderation' }] : []),

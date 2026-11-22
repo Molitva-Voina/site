@@ -61,6 +61,8 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   const page = await source('../pages/live/[id].vue')
   const player = await source('../components/app/PrayerBroadcastPlayer.vue')
   const chat = await source('../components/app/PrayerNameChat.vue')
+  const api = await source('../shared/api/prayer.ts')
+  const service = await source('../../prayer/src/services/prayer-service.js')
 
   assert.match(page, /class="legacy-live-prayer"/)
   assert.match(page, /class="legacy-live-sidebar"/)
@@ -70,6 +72,33 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   assert.match(player, /ref="visualizerCanvas"/)
   assert.match(chat, /class="legacy-translation-chat"/)
   assert.match(chat, /Введите Ваше сообщение/)
+  assert.match(chat, /Поминовение о здравии/)
+  assert.match(chat, /До 10 имён за один раз/)
+  assert.match(chat, /Открыть приём имён/)
+  assert.match(chat, /Медленный режим/)
+  assert.match(page, /class="legacy-live-participant-actions"/)
+  assert.match(api, /moderation\/sessions\/\$\{sessionId\}\/chat-settings/)
+  assert.match(service, /PRAYER_NAME_SUBMISSION_LIMIT/)
+  assert.match(service, /HOST_NOT_PRESENT/)
+})
+
+test('miracles are public, user-submitted and fully moderated while petitions stay unavailable', async () => {
+  const landing = await source('../components/LandingPage.vue')
+  const shell = await source('../components/app/AppShell.vue')
+  const miracles = await source('../pages/miracles.vue')
+  const moderation = await source('../pages/admin/miracles.vue')
+  const petitions = await source('../pages/prayer-requests.vue')
+  const service = await source('../../community/src/services/miracles-service.js')
+
+  assert.match(landing, /id="miracles"/)
+  assert.match(landing, /getLandingMiracles/)
+  assert.match(shell, /label: 'Чудеса'/)
+  assert.match(miracles, /createMiracle/)
+  assert.match(moderation, /reviewMiracle/)
+  assert.match(moderation, /importMiracles/)
+  assert.match(service, /trustedAuthor \? 'PUBLISHED' : 'PENDING'/)
+  assert.match(petitions, /navigateTo\('\/'/)
+  assert.match(shell, /\/\/ \{ id: 'prayer-requests'.*label: 'Прошения о молитве'/)
 })
 
 test('church accounts do not receive a special auto-linked community flow', async () => {

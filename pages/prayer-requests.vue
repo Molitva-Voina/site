@@ -1,4 +1,6 @@
 <script setup lang="ts">
+definePageMeta({ middleware: [() => navigateTo('/', { replace: true })] })
+
 import type { CommunityDto, PrayerCatalogItemDto, PrayerRequestDto, PrayerRequestTopicDto } from '~/shared/api/types'
 import {
   closePrayerRequest,
