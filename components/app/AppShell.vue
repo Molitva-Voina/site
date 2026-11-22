@@ -29,7 +29,8 @@ const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
 const navItems = computed(() => [
   { id: 'home', icon: '▤', label: 'Главная', to: '/' },
   { id: 'communities', icon: '♙', label: 'Сообщества', to: '/communities' },
-  { id: 'prayer-requests', icon: '♡', label: 'Прошения о молитве', to: '/prayer-requests' },
+  // Temporarily hidden until the prayer-petitions section is ready to return to navigation.
+  // { id: 'prayer-requests', icon: '♡', label: 'Прошения о молитве', to: '/prayer-requests' },
   ...(!canReviewPrayerSessions.value
     ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/broadcasts?active=1', children: [
         { label: 'Активные', to: '/broadcasts?active=1' },

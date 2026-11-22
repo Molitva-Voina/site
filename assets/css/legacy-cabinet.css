@@ -134,6 +134,7 @@
   cursor: pointer;
 }
 .legacy-nav-item > span:first-child { width: 20px; flex: none; color: inherit; font-size: 18px; text-align: center; }
+.legacy-nav-item > span:not(:first-child) { width: auto; min-width: 0; flex: 1; white-space: nowrap; }
 .legacy-nav-item:hover, .legacy-nav-item.app-nav-item--active { background: rgba(255,255,255,.06); color: var(--legacy-sidebar-active); }
 .legacy-nav-item--featured { border: 1px solid #0e2247; background: #0e2247; color: #fff; }
 .legacy-nav-children { display: grid; gap: 2px; margin: -2px 0 6px 41px; }

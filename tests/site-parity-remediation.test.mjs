@@ -11,7 +11,9 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
 
   assert.match(shell, /<button[\s\S]*v-if="canCreateBroadcasts"[\s\S]*@click="showPrayerRequest"/)
   assert.match(shell, /<PrayerRequestDialog/)
-  assert.match(shell, /label: 'Прошения о молитве', to: '\/prayer-requests'/)
+  assert.match(shell, /\/\/ \{ id: 'prayer-requests', icon: '♡', label: 'Прошения о молитве', to: '\/prayer-requests' \}/)
+  assert.doesNotMatch(shell, /^\s*\{ id: 'prayer-requests'.*$/m)
+  assert.match(cabinetCss, /\.legacy-nav-item > span:not\(:first-child\) \{[^}]*white-space: nowrap/)
   assert.match(shell, /label: 'Молитвослов', to: '\/prayer-book'/)
   assert.doesNotMatch(shell, /label: 'Список молитв'/)
   assert.doesNotMatch(shell, /label: 'Категории', to: '\/prayers_categories'/)
