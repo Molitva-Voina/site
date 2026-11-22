@@ -11,6 +11,7 @@ const emit = defineEmits<{
 const { accessToken } = useAuth()
 const { openRequest, requestContext } = usePrayerRequestDialog()
 const dialog = ref<HTMLDialogElement | null>(null)
+const prayerPicker = ref<HTMLElement | null>(null)
 const pending = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
@@ -83,7 +84,12 @@ const loadPrayers = async (slug: string) => {
   prayersPending.value = true
   try {
     const result = await getPrayersByCategory(slug)
-    if (request === categoryRequest) prayers.value = result
+    if (request === categoryRequest) {
+      prayers.value = result
+      await nextTick()
+      prayerPickerOpen.value = true
+      prayerPicker.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
   }
   catch (error) {
     if (request === categoryRequest) {
@@ -332,6 +338,7 @@ onBeforeUnmount(() => {
           <label>
             <span>Молитва</span>
             <div
+              ref="prayerPicker"
               class="prayer-request-dialog__prayer-picker"
               @focusout="closePrayerPickerOnBlur"
               @keydown.esc.stop="prayerPickerOpen = false"
@@ -404,13 +411,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.prayer-request-dialog { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 60px); margin: auto; padding: 0; overflow: auto; border: 0; border-radius: 4px; background: #fff; color: #212529; box-shadow: 0 12px 36px rgb(0 0 0 / 22%); }
+.prayer-request-dialog { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 60px); margin: auto; padding: 0; overflow: hidden; border: 0; border-radius: 4px; background: #fff; color: #212529; box-shadow: 0 12px 36px rgb(0 0 0 / 22%); }
 .prayer-request-dialog::backdrop { background: rgb(17 24 39 / 53%); }
-.prayer-request-dialog form { display: grid; }
-.prayer-request-dialog header { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 21px; border-bottom: 1px solid #e9ebec; background: #fff; }
+.prayer-request-dialog form { display: grid; max-height: calc(100dvh - 60px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.prayer-request-dialog header { z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 21px; border-bottom: 1px solid #e9ebec; background: #fff; }
 .prayer-request-dialog h2 { margin: 0; color: #495057; font-size: 17px; font-weight: 600; }
 .prayer-request-dialog header button { padding: 0; border: 0; background: transparent; color: #74788d; font-size: 30px; font-weight: 300; line-height: 1; cursor: pointer; }
-.prayer-request-dialog__body { display: grid; gap: 16px; padding: 20px 21px; }
+.prayer-request-dialog__body { display: grid; min-height: 0; gap: 16px; padding: 20px 21px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .prayer-request-dialog__body > label { display: grid; gap: 8px; color: #212529; font-size: 13px; font-weight: 500; }
 .prayer-request-dialog label small { color: #878a99; font-size: 10px; font-weight: 400; }
 .prayer-request-dialog input:not([type='radio']), .prayer-request-dialog select, .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }
@@ -430,12 +437,13 @@ onBeforeUnmount(() => {
 .prayer-request-dialog fieldset { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
 .prayer-request-dialog fieldset label { display: flex; align-items: center; gap: 7px; font-size: 13px; }
 .prayer-request-dialog__error { margin: 0; color: #d94141; font-size: 13px; }
-.prayer-request-dialog footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 15px 21px 20px; border-top: 1px solid #e9ebec; background: #fff; }
+.prayer-request-dialog footer { z-index: 2; display: flex; justify-content: flex-end; padding: 15px 21px 20px; border-top: 1px solid #e9ebec; background: #fff; }
 .prayer-request-dialog footer button { padding: 10px 16px; border: 0; border-radius: 4px; background: #405189; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 .prayer-request-dialog button:disabled, .prayer-request-dialog select:disabled { cursor: wait; opacity: .62; }
 .prayer-request-toast { position: fixed; z-index: 1200; right: 24px; bottom: 24px; max-width: min(420px, calc(100vw - 32px)); margin: 0; padding: 14px 18px; border-radius: 4px; background: #0ab39c; color: #fff; box-shadow: 0 10px 28px rgb(0 0 0 / 18%); }
 @media (max-width: 540px) {
   .prayer-request-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .prayer-request-dialog form { max-height: calc(100dvh - 16px); }
   .prayer-request-dialog header, .prayer-request-dialog__body, .prayer-request-dialog footer { padding-right: 16px; padding-left: 16px; }
   .prayer-request-toast { right: 8px; bottom: 8px; }
 }
