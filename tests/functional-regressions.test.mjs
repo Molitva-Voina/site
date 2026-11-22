@@ -52,6 +52,8 @@ test('prayer request modal supports general and community review queues', async 
   assert.match(dialog, /touch-action: pan-y/)
   assert.match(dialog, /Загружаем молитвы…/)
   assert.match(dialog, /В этой категории пока нет молитв\./)
+  assert.match(dialog, /<span>Молитва<\/span>/)
+  assert.doesNotMatch(dialog, /<template>\s*<label>\s*<span>Молитва<\/span>/)
   assert.doesNotMatch(dialog, /<select v-model="form\.categorySlug"/)
   assert.doesNotMatch(dialog, /<select v-model="form\.prayerTextId"/)
   assert.match(dialog, /communityId: form\.communityId/)

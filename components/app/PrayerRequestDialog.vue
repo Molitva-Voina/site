@@ -334,15 +334,14 @@ onBeforeUnmount(() => {
           </div>
         </label>
 
-        <template>
-          <label>
-            <span>Молитва</span>
-            <div
-              ref="prayerPicker"
-              class="prayer-request-dialog__prayer-picker"
-              @focusout="closePrayerPickerOnBlur"
-              @keydown.esc.stop="prayerPickerOpen = false"
-            >
+        <label>
+          <span>Молитва</span>
+          <div
+            ref="prayerPicker"
+            class="prayer-request-dialog__prayer-picker"
+            @focusout="closePrayerPickerOnBlur"
+            @keydown.esc.stop="prayerPickerOpen = false"
+          >
               <button
                 type="button"
                 class="prayer-request-dialog__prayer-trigger"
@@ -375,24 +374,23 @@ onBeforeUnmount(() => {
                 </template>
                 <p v-else>В этой категории пока нет молитв.</p>
               </div>
-            </div>
-          </label>
+          </div>
+        </label>
 
-          <label>
-            <span>Предпросмотр молитвы</span>
-            <textarea :value="selectedPrayer?.body || ''" rows="4" readonly />
-          </label>
+        <label>
+          <span>Предпросмотр молитвы</span>
+          <textarea :value="selectedPrayer?.body || ''" rows="4" readonly />
+        </label>
 
-          <label>
-            <span>Запланировать на дату:</span>
-            <input v-model="form.plannedAt" type="datetime-local" required :min="minimumPlannedAt">
-          </label>
+        <label>
+          <span>Запланировать на дату:</span>
+          <input v-model="form.plannedAt" type="datetime-local" required :min="minimumPlannedAt">
+        </label>
 
-          <fieldset>
-            <label><input v-model="form.visibility" type="radio" value="public"> Открытая молитва</label>
-            <label><input v-model="form.visibility" type="radio" value="invite_only"> Закрытая молитва</label>
-          </fieldset>
-        </template>
+        <fieldset>
+          <label><input v-model="form.visibility" type="radio" value="public"> Открытая молитва</label>
+          <label><input v-model="form.visibility" type="radio" value="invite_only"> Закрытая молитва</label>
+        </fieldset>
 
         <p v-if="categories.error.value || prayersError" class="prayer-request-dialog__error" role="alert">
           {{ prayersError || categories.error.value?.message }}
