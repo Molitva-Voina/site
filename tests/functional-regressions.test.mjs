@@ -44,14 +44,32 @@ test('prayer request uses the PHP-style modal and is detached from communities',
   assert.match(dialog, /v-if="!emergency"/)
   assert.match(dialog, /prayerCategoryId: selectedCategory\.value\.id/)
   assert.match(dialog, /class="prayer-request-dialog__prayer-menu" role="listbox"/)
-  assert.match(dialog, /@click="choosePrayer\(prayer\.id\)"/)
+  assert.match(dialog, /@click\.stop="choosePrayer\(prayer\.id\)"/)
+  assert.match(dialog, /@click\.stop="chooseCategory\(item\.category\.slug\)"/)
+  assert.match(dialog, /touch-action: pan-y/)
   assert.match(dialog, /Загружаем молитвы…/)
   assert.match(dialog, /В этой категории пока нет молитв\./)
+  assert.doesNotMatch(dialog, /<select v-model="form\.categorySlug"/)
   assert.doesNotMatch(dialog, /<select v-model="form\.prayerTextId"/)
   assert.doesNotMatch(dialog, /communityId/)
   assert.doesNotMatch(api.slice(0, api.indexOf('export interface PrayerReviewerDto')), /communityId/)
   assert.match(broadcasts, /@click="openPrayerRequest"/)
   assert.doesNotMatch(broadcasts, /route\.query\.create/)
+})
+
+test('live room mirrors the PHP prayer, audio, participant and chat layout', async () => {
+  const page = await source('../pages/live/[id].vue')
+  const player = await source('../components/app/PrayerBroadcastPlayer.vue')
+  const chat = await source('../components/app/PrayerNameChat.vue')
+
+  assert.match(page, /class="legacy-live-prayer"/)
+  assert.match(page, /class="legacy-live-sidebar"/)
+  assert.match(page, /legacy\s+auto-connect/)
+  assert.match(page, /showChat = !showChat/)
+  assert.match(player, /class="legacy-live-audio"/)
+  assert.match(player, /ref="visualizerCanvas"/)
+  assert.match(chat, /class="legacy-translation-chat"/)
+  assert.match(chat, /Введите Ваше сообщение/)
 })
 
 test('church accounts do not receive a special auto-linked community flow', async () => {

@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { getPrayerSessionMessages, sendPrayerSessionMessage } from '~/shared/api/prayer'
-import type { PrayerMessageDto } from '~/shared/api/types'
-import { PRAYER_NAME_MAX_LENGTH, validatePrayerName } from '~/shared/prayer-name'
+import type { PrayerMessageDto, PrayerSessionMemberDto } from '~/shared/api/types'
 
 const props = defineProps<{
   sessionId: string
   accessToken?: string | null
   authenticated: boolean
   canSend: boolean
+  legacy?: boolean
+  members?: PrayerSessionMemberDto[]
+  currentUserId?: string | null
 }>()
+
+const MESSAGE_MAX_LENGTH = 500
 
 const messages = ref<PrayerMessageDto[]>([])
 const draft = ref('')
@@ -39,9 +43,13 @@ const loadMessages = async (initial = false) => {
 
 const send = async () => {
   if (!props.accessToken || !props.canSend || pending.value) return
-  const validation = validatePrayerName(draft.value)
-  validationMessage.value = validation.message
-  if (!validation.valid) return
+  const messageText = draft.value.trim().replace(/\s+/gu, ' ')
+  validationMessage.value = !messageText
+    ? 'Введите сообщение'
+    : [...messageText].length > MESSAGE_MAX_LENGTH
+      ? `Сообщение должно быть не длиннее ${MESSAGE_MAX_LENGTH} символов`
+      : ''
+  if (validationMessage.value) return
 
   pending.value = true
   errorMessage.value = ''
@@ -49,7 +57,7 @@ const send = async () => {
     const message = await sendPrayerSessionMessage(
       props.accessToken,
       props.sessionId,
-      validation.normalized,
+      messageText,
       crypto.randomUUID(),
     )
     mergeMessages([message])
@@ -68,6 +76,9 @@ const formatTime = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
+const authorName = (message: PrayerMessageDto) => props.members?.find(member => member.userId === message.authorUserId)?.profile?.displayName || 'Участник'
+const authorAvatar = (message: PrayerMessageDto) => props.members?.find(member => member.userId === message.authorUserId)?.profile?.avatarUrl || ''
+
 watch(() => props.sessionId, async () => {
   messages.value = []
   loading.value = true
@@ -85,7 +96,45 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="prayer-name-chat" aria-labelledby="prayer-name-chat-title">
+  <section v-if="legacy" class="legacy-translation-chat" aria-label="Чат трансляции">
+    <div class="legacy-translation-chat__messages" role="log" aria-live="polite" aria-relevant="additions">
+      <div v-if="loading" class="legacy-translation-chat__state"><span class="product-spinner" /> Загружаем сообщения…</div>
+      <p v-else-if="!messages.length" class="legacy-translation-chat__state">Сообщений пока нет.</p>
+      <article
+        v-for="message in messages"
+        :key="message.id"
+        :class="{ 'legacy-translation-chat__message--own': message.authorUserId === currentUserId }"
+      >
+        <span v-if="message.authorUserId !== currentUserId" class="legacy-translation-chat__avatar">
+          <img v-if="authorAvatar(message)" :src="authorAvatar(message)" alt="">
+          <template v-else>{{ authorName(message).slice(0, 1) }}</template>
+        </span>
+        <div>
+          <p>{{ message.body }}</p>
+          <small><span v-if="message.authorUserId !== currentUserId">{{ authorName(message) }} · </span>{{ formatTime(message.createdAt) }}</small>
+        </div>
+      </article>
+    </div>
+
+    <form v-if="authenticated && canSend" class="legacy-translation-chat__input" @submit.prevent="send">
+      <input
+        v-model="draft"
+        :maxlength="MESSAGE_MAX_LENGTH"
+        autocomplete="off"
+        placeholder="Введите Ваше сообщение..."
+        :aria-invalid="Boolean(validationMessage)"
+        @input="validationMessage = ''"
+      >
+      <button type="submit" :disabled="pending || !draft.trim()" aria-label="Отправить сообщение">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z" /><path d="M22 2 11 13" /></svg>
+      </button>
+    </form>
+    <p v-else-if="authenticated" class="legacy-translation-chat__notice">Подключитесь к трансляции, чтобы написать сообщение.</p>
+    <p v-else class="legacy-translation-chat__notice"><NuxtLink to="/login">Войдите</NuxtLink>, чтобы написать сообщение.</p>
+    <p v-if="validationMessage || errorMessage" class="legacy-translation-chat__error" role="alert">{{ validationMessage || errorMessage }}</p>
+  </section>
+
+  <section v-else class="prayer-name-chat" aria-labelledby="prayer-name-chat-title">
     <header>
       <div>
         <p>Помолиться за</p>
@@ -111,7 +160,7 @@ onBeforeUnmount(() => {
         <input
           id="prayer-person-name"
           v-model="draft"
-          :maxlength="PRAYER_NAME_MAX_LENGTH"
+          :maxlength="MESSAGE_MAX_LENGTH"
           autocomplete="off"
           placeholder="Например, Анна Петрова"
           :aria-invalid="Boolean(validationMessage)"

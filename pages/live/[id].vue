@@ -21,6 +21,27 @@ const actionPending = ref(false)
 const actionError = ref('')
 const speakerRequestPending = ref(false)
 const speakerRequestStatus = ref('')
+const showChat = ref(false)
+const inviteCopied = ref(false)
+const player = ref<{
+  connect: () => Promise<void>
+  disconnect: () => Promise<void>
+  toggleMicrophone: () => void
+  toggleOutput: () => void
+  resumeAudio: () => Promise<void>
+} | null>(null)
+const playerState = reactive({
+  status: 'idle',
+  statusText: 'Подключение ...',
+  active: false,
+  connected: false,
+  role: 'listener',
+  microphoneMuted: true,
+  outputMuted: false,
+  metronomeMuted: true,
+  audioBlocked: false,
+  elapsedLabel: '0:00',
+})
 let accessTimer: ReturnType<typeof setInterval> | undefined
 let statusTimer: ReturnType<typeof setInterval> | undefined
 
@@ -46,13 +67,26 @@ const dateLabel = computed(() => {
     day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow',
   }).format(new Date(value))
 })
+const onlineMembers = computed(() => members.value.filter(member => member.online))
+const participantCount = computed(() => onlineMembers.value.length || session.value?.guestOnlineCount || 0)
+const ownerName = computed(() => {
+  const host = members.value.find(member => member.role === 'host')
+  if (host?.profile?.displayName) return host.profile.displayName
+  if (isHost.value && user.value?.profile?.displayName) return user.value.profile.displayName
+  return 'Ведущий молитвы'
+})
+const connectionLabel = computed(() => {
+  if (!isLive.value) return 'Эфир завершён'
+  if (playerState.connected) return 'Подключено'
+  return playerState.statusText || 'Подключение ...'
+})
 
 const loadLiveAccess = async (showPending = false) => {
   if (!accessToken.value || !isLive.value) return
   if (showPending) membersPending.value = true
   try {
     const [activeMembers, myRequests] = await Promise.all([
-      canModerate.value ? getPrayerSessionMembers(accessToken.value, id.value) : Promise.resolve([]),
+      getPrayerSessionMembers(accessToken.value, id.value),
       getMyPrayerSpeakerRequests(accessToken.value, id.value),
     ])
     if (JSON.stringify(activeMembers) !== JSON.stringify(members.value)) members.value = activeMembers
@@ -114,11 +148,27 @@ const finish = async () => {
   }
 }
 
+const exitRoom = async () => {
+  await player.value?.disconnect()
+  await navigateTo('/broadcasts?active=1')
+}
+
+const copyInvite = async () => {
+  if (!import.meta.client) return
+  await navigator.clipboard.writeText(window.location.href)
+  inviteCopied.value = true
+  window.setTimeout(() => { inviteCopied.value = false }, 2200)
+}
+
+const updatePlayerState = (state: typeof playerState) => {
+  Object.assign(playerState, state)
+}
+
 const refreshStatus = async () => {
   if (!session.value) return
   try {
     const latest = await getPrayerSession(id.value, accessToken.value)
-    if (latest.status !== session.value.status) request.data.value = latest
+    request.data.value = latest
   }
   catch {
     // The active audio connection remains usable while a background status check fails.
@@ -148,7 +198,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <AppShell title="Открытая молитва" :breadcrumb="isLive ? 'Подключено' : 'Подключение ...'" active="broadcasts" :mobile-back-to="`/translations?active=1`">
+  <AppShell title="Открытая молитва" :breadcrumb="connectionLabel" active="broadcasts" :mobile-back-to="`/broadcasts?active=1`">
     <div v-if="request.pending.value" class="product-state"><span class="product-spinner" /> Открываем эфир…</div>
     <div v-else-if="request.error.value || !session" class="product-state product-state--error">
       <strong>Не удалось открыть эфир</strong>
@@ -159,63 +209,110 @@ useSeoMeta({
     <section v-else class="legacy-live-room">
       <header class="legacy-live-topbar">
         <div class="legacy-live-avatar"><img v-if="session.coverUrl" :src="session.coverUrl" alt=""><span v-else>☦</span></div>
-        <div><h2>{{ session.name }}</h2><p>Участников: {{ members.length || session.guestOnlineCount || 0 }}</p></div>
-        <div class="legacy-live-controls"><span :class="canSpeak ? 'on' : 'off'">{{ canSpeak ? '🎙' : '🔇' }}</span><span class="on">🔊</span><button v-if="isHost && isLive" type="button" :disabled="actionPending" @click="finish">■</button></div>
+        <div class="legacy-live-title"><h2>{{ session.name }}</h2><p>Участников: {{ participantCount }}</p></div>
+        <div v-if="isLive" class="legacy-live-controls">
+          <button
+            v-if="canSpeak"
+            type="button"
+            :class="playerState.microphoneMuted ? 'off' : 'on'"
+            :title="playerState.microphoneMuted ? 'Включить микрофон' : 'Выключить микрофон'"
+            :aria-pressed="!playerState.microphoneMuted"
+            @click="player?.toggleMicrophone()"
+          >
+            <svg v-if="playerState.microphoneMuted" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M9 9v3a3 3 0 0 0 5.1 2.1M15 10V5a3 3 0 0 0-5.8-1M19 10v2a7 7 0 0 1-1.1 3.8M5 10v2a7 7 0 0 0 9.7 6.5M12 19v3M8 22h8" /></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" /></svg>
+            <span class="visually-hidden">Микрофон</span>
+          </button>
+          <button
+            type="button"
+            :class="playerState.outputMuted ? 'off' : 'on'"
+            :title="playerState.outputMuted ? 'Включить звук' : 'Выключить звук'"
+            :aria-pressed="!playerState.outputMuted"
+            @click="player?.toggleOutput()"
+          >
+            <svg v-if="playerState.outputMuted" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5ZM22 9l-6 6M16 9l6 6" /></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" /></svg>
+            <span class="visually-hidden">Звук</span>
+          </button>
+          <button type="button" class="on" :aria-pressed="showChat" :title="showChat ? 'Показать молитву' : 'Открыть чат'" @click="showChat = !showChat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8Z" /></svg>
+            <span class="visually-hidden">Чат</span>
+          </button>
+          <button type="button" class="off" title="Выйти из трансляции" @click="exitRoom">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg>
+            <span class="visually-hidden">Выйти</span>
+          </button>
+          <button v-if="isHost" type="button" class="off" title="Остановить трансляцию" :disabled="actionPending" @click="finish">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><rect x="8.5" y="8.5" width="7" height="7" rx="1" /></svg>
+            <span class="visually-hidden">Остановить трансляцию</span>
+          </button>
+        </div>
       </header>
 
       <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
 
       <div v-if="isLive" class="legacy-live-layout">
         <main class="legacy-live-main">
-          <PrayerBroadcastPlayer
-            :session-id="id"
-            :access-token="accessToken"
-            :initial-role="liveVoiceRole || session.me?.voiceRole"
-            :initial-media-access-version="session.me?.mediaAccessVersion"
-            @joined="joined = true"
-            @role-change="liveVoiceRole = $event"
-          />
-          <div v-if="!authenticated" class="legacy-live-login">
-            <p>Вы подключаетесь как гость и можете слушать эфир. Войдите, чтобы писать в чат и просить слово.</p>
-            <AppButton to="/login" variant="secondary">Войти</AppButton>
-          </div>
-          <section class="legacy-live-prayer">
-            <h3>{{ session.prayer?.name || session.name }}</h3>
-            <p>{{ session.prayer?.text || 'Текст молитвы не добавлен.' }}</p>
+          <section v-show="!showChat" class="legacy-live-prayer">
+            <p class="legacy-live-prayer__meta">
+              <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>{{ dateLabel }}</span>
+              <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>{{ ownerName }}</span>
+            </p>
+            <div class="legacy-live-prayer__text">{{ session.prayer?.text || 'Текст молитвы не добавлен.' }}</div>
             <AppButton
               v-if="authenticated && (joined || isHost) && !canSpeak && !canModerate"
+              class="legacy-live-request-word"
               variant="secondary"
               :disabled="speakerRequestPending || speakerRequestStatus === 'pending'"
               @click="requestToSpeak"
             >{{ speakerRequestStatus === 'pending' ? 'Запрос на слово отправлен' : speakerRequestPending ? 'Отправляем…' : 'Попросить слово' }}</AppButton>
           </section>
-        </main>
-        <aside class="legacy-live-sidebar">
           <PrayerNameChat
+            v-show="showChat"
+            legacy
             :session-id="id"
             :access-token="accessToken"
             :authenticated="authenticated"
             :can-send="joined || isHost"
+            :members="members"
+            :current-user-id="user?.id"
+          />
+          <div v-if="!authenticated" class="legacy-live-login">
+            <p>Вы подключаетесь как гость и можете слушать эфир. Войдите, чтобы писать в чат и просить слово.</p>
+            <AppButton to="/login" variant="secondary">Войти</AppButton>
+          </div>
+        </main>
+        <aside class="legacy-live-sidebar">
+          <PrayerBroadcastPlayer
+            ref="player"
+            :session-id="id"
+            :access-token="accessToken"
+            :initial-role="liveVoiceRole || session.me?.voiceRole"
+            :initial-media-access-version="session.me?.mediaAccessVersion"
+            legacy
+            auto-connect
+            @joined="joined = true"
+            @role-change="liveVoiceRole = $event"
+            @state-change="updatePlayerState"
           />
 
-          <section v-if="canModerate" class="legacy-live-participants">
-            <header><div><p>Участники</p><h3>Управление эфиром</h3></div><span>{{ members.length }}</span></header>
-            <p>Выдавайте слово подключённым участникам и возвращайте их в режим слушателя.</p>
+          <section class="legacy-live-participants">
+            <header><h3>Участники</h3><button type="button" @click="copyInvite">{{ inviteCopied ? 'Ссылка скопирована' : 'Пригласить' }}</button></header>
             <div v-if="membersPending"><span class="product-spinner" /> Загружаем…</div>
             <div v-else class="legacy-live-participant-list">
-              <article v-for="member in members" :key="member.userId">
-                <span class="legacy-live-member-avatar">{{ (member.profile?.displayName || 'У').slice(0, 1) }}</span>
+              <article v-for="member in onlineMembers" :key="member.userId">
+                <span class="legacy-live-member-avatar"><img v-if="member.profile?.avatarUrl" :src="member.profile.avatarUrl" alt=""><template v-else>{{ (member.profile?.displayName || 'У').slice(0, 1) }}</template></span>
                 <div><strong>{{ member.profile?.displayName || `Участник ${member.userId}` }}</strong><span>{{ member.voiceRole === 'speaker' ? 'Вещает' : 'Слушает' }}{{ member.online ? ' · онлайн' : '' }}</span></div>
                 <button
-                  v-if="member.role !== 'host'"
+                  v-if="canModerate && member.role !== 'host'"
                   type="button"
                   :class="{ active: member.voiceRole === 'speaker' }"
                   :disabled="Boolean(voicePendingUserId)"
                   @click="changeVoiceRole(member, member.voiceRole === 'speaker' ? 'listener' : 'speaker')"
                 >{{ voicePendingUserId === member.userId ? '…' : member.voiceRole === 'speaker' ? 'Забрать слово' : 'Дать слово' }}</button>
-                <span v-else>Ведущий</span>
+                <span v-else-if="member.role === 'host'" class="legacy-live-host">Ведущий</span>
               </article>
-              <p v-if="!members.length">Подключённых участников пока нет.</p>
+              <p v-if="!onlineMembers.length">Подключённых участников пока нет.</p>
             </div>
           </section>
         </aside>

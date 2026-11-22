@@ -212,31 +212,97 @@
 .legacy-pagination button { min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #e9ebec; border-radius: 4px; background: #fff; color: #405189; cursor: pointer; }
 .legacy-pagination button:hover:not(:disabled), .legacy-pagination button.active { border-color: #405189; background: #405189; color: #fff; }
 .legacy-pagination button:disabled { opacity: .45; cursor: default; }
-.legacy-live-room { background: #f3f3f9; }
-.legacy-live-topbar { display: flex; align-items: center; gap: 12px; padding: 16px; background: #fff; border-bottom: 1px solid #e9ebec; }
+.legacy-live-room { min-width: 0; overflow: hidden; background: #fff; border: 1px solid #e9ebec; border-radius: 4px; }
+.legacy-live-topbar { min-height: 92px; display: flex; align-items: center; gap: 12px; padding: 16px; background: #f3f3f9; border-bottom: 1px solid transparent; }
 .legacy-live-avatar { display: grid; position: relative; width: 60px; height: 60px; flex: 0 0 60px; place-items: center; color: #405189; background: #edf0f4; border-radius: 4px; overflow: hidden; font-size: 28px; }
 .legacy-live-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.legacy-live-topbar h2 { margin: 0 0 4px; color: #495057; font-size: 16px; }
+.legacy-live-title { min-width: 0; flex: 1; }
+.legacy-live-topbar h2 { max-width: 100%; margin: 0 0 4px; overflow: hidden; color: #495057; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .legacy-live-topbar p { margin: 0; color: #878a99; font-size: 12px; }
-.legacy-live-controls { display: flex; gap: 9px; margin-left: auto; }
-.legacy-live-controls > * { display: grid; width: 33px; height: 33px; place-items: center; color: #fff; border: 0; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,.14); }
+.legacy-live-controls { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 9px; margin-left: auto; }
+.legacy-live-controls > button { width: 33px; height: 33px; display: grid; flex: 0 0 33px; place-items: center; padding: 0; color: #fff; border: 0; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,.14); cursor: pointer; transition: filter .15s ease, transform .15s ease; }
+.legacy-live-controls > button:hover:not(:disabled) { filter: brightness(.94); transform: translateY(-1px); }
+.legacy-live-controls > button:disabled { opacity: .55; cursor: wait; }
+.legacy-live-controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .legacy-live-controls .on { background: #28a745; }
-.legacy-live-controls .off, .legacy-live-controls button { background: #dc3545; }
-.legacy-live-layout { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 1px; min-height: 620px; background: #e9ebec; }
-.legacy-live-main, .legacy-live-sidebar { padding: 18px; background: #fff; }
-.legacy-live-main { display: grid; align-content: start; gap: 18px; }
-.legacy-live-prayer { padding: 18px; border: 1px solid #e9ebec; border-radius: 4px; }
-.legacy-live-prayer h3 { margin: 0 0 12px; font-size: 16px; }
-.legacy-live-prayer > p { white-space: pre-wrap; color: #495057; line-height: 1.7; }
-.legacy-live-participants { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e9ebec; }
-.legacy-live-participants header { display: flex; justify-content: space-between; }
-.legacy-live-participant-list { display: grid; gap: 8px; }
-.legacy-live-participant-list article { display: flex; align-items: center; gap: 8px; padding: 7px; background: #f7f7f7; }
-.legacy-live-member-avatar { display: grid; width: 30px; height: 30px; place-items: center; background: #e2e5f1; border-radius: 50%; }
-.legacy-live-participant-list article div { display: grid; flex: 1; }
-.legacy-live-participant-list article button { padding: 4px 7px; }
+.legacy-live-controls .off { background: #dc3545; }
+.legacy-live-layout { min-height: calc(100dvh - 286px); display: grid; grid-template-columns: minmax(0, 1fr) 300px; background: #fff; }
+.legacy-live-main { min-width: 0; position: relative; overflow: hidden; background: #fff; }
+.legacy-live-sidebar { min-width: 0; padding-top: 16px; overflow: hidden; background: #f3f3f9; }
+.legacy-live-prayer { height: calc(100dvh - 286px); min-height: 420px; overflow-y: auto; padding: 24px; }
+.legacy-live-prayer__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin: 0 0 18px; color: #878a99; font-size: 12px; }
+.legacy-live-prayer__meta span { display: inline-flex; align-items: center; gap: 6px; }
+.legacy-live-prayer__meta svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.legacy-live-prayer__text { white-space: pre-wrap; color: #495057; font-size: 14px; line-height: 1.7; }
+.legacy-live-request-word { margin-top: 22px; }
+.legacy-live-login { position: absolute; right: 20px; bottom: 18px; left: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; background: rgba(255,255,255,.96); border: 1px solid #e9ebec; border-radius: 4px; box-shadow: 0 5px 10px rgba(30,32,37,.12); }
+.legacy-live-login p { margin: 0; color: #878a99; font-size: 12px; }
+.legacy-live-audio { position: relative; height: 120px; margin: 0 24px 20px; overflow: hidden; background: #fff; border: 1px solid #e9ebec; border-radius: 4px; }
+.legacy-live-audio canvas { width: 100%; height: 100%; display: block; }
+.legacy-live-audio__connect { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255,255,255,.82); }
+.legacy-live-audio__connect button, .legacy-live-audio__resume { min-height: 30px; padding: 5px 12px; color: #fff; background: #405189; border: 0; border-radius: 3px; font: inherit; font-size: 11px; cursor: pointer; }
+.legacy-live-audio__resume { position: absolute; right: 8px; bottom: 8px; background: #28a745; }
+.legacy-live-audio__error { position: absolute; inset: auto 5px 5px; margin: 0; padding: 5px 7px; overflow: hidden; color: #dc3545; background: rgba(255,255,255,.92); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-live-participants { min-width: 0; }
+.legacy-live-participants > header { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 24px 10px; }
+.legacy-live-participants h3 { margin: 0; color: #878a99; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.legacy-live-participants > header button { min-height: 28px; padding: 4px 10px; color: #0ab39c; background: #daf4f0; border: 0; border-radius: 3px; font: inherit; font-size: 11px; cursor: pointer; }
+.legacy-live-participants > div:not(.legacy-live-participant-list) { padding: 14px 24px; color: #878a99; font-size: 11px; }
+.legacy-live-participant-list { max-height: calc(100dvh - 480px); overflow-y: auto; }
+.legacy-live-participant-list article { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 24px; background: transparent; }
+.legacy-live-participant-list article:hover { background: rgba(64,81,137,.05); }
+.legacy-live-member-avatar { width: 28px; height: 28px; display: grid; flex: 0 0 28px; place-items: center; overflow: hidden; color: #405189; background: #e2e5f1; border-radius: 50%; font-size: 11px; font-weight: 600; }
+.legacy-live-member-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.legacy-live-participant-list article div { min-width: 0; display: grid; flex: 1; gap: 2px; }
+.legacy-live-participant-list article strong { overflow: hidden; color: #495057; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-live-participant-list article div span { color: #878a99; font-size: 10px; }
+.legacy-live-participant-list article button { padding: 4px 7px; color: #405189; background: #e2e5f1; border: 0; border-radius: 3px; font-size: 10px; cursor: pointer; }
+.legacy-live-participant-list article button.active { color: #f06548; background: #fde8e4; }
+.legacy-live-host { color: #0ab39c; font-size: 10px; }
+.legacy-live-participant-list > p { padding: 18px 24px; color: #878a99; font-size: 11px; }
+.legacy-translation-chat { height: calc(100dvh - 286px); min-height: 420px; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; background: #fff; }
+.legacy-translation-chat__messages { min-height: 0; display: flex; overflow-y: auto; flex-direction: column; align-items: flex-start; gap: 14px; padding: 24px; }
+.legacy-translation-chat__message--own { align-self: flex-end; }
+.legacy-translation-chat article { max-width: 80%; display: flex; align-items: flex-end; gap: 8px; }
+.legacy-translation-chat article > div { min-width: 0; }
+.legacy-translation-chat article p { margin: 0 0 5px; padding: 10px 15px; overflow-wrap: anywhere; color: #495057; background: #f3f3f9; border-radius: 3px; font-size: 13px; line-height: 1.5; }
+.legacy-translation-chat__message--own p { color: #0ab39c !important; background: #daf4f0 !important; }
+.legacy-translation-chat article small { display: block; color: #878a99; font-size: 10px; }
+.legacy-translation-chat__message--own small { text-align: right; }
+.legacy-translation-chat__avatar { width: 28px; height: 28px; display: grid; flex: 0 0 28px; place-items: center; overflow: hidden; color: #405189; background: #e2e5f1; border-radius: 50%; font-size: 11px; }
+.legacy-translation-chat__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.legacy-translation-chat__state { width: 100%; margin: auto; color: #878a99; font-size: 12px; text-align: center; }
+.legacy-translation-chat__input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 16px 24px; background: #f3f3f9; border-top: 1px solid transparent; }
+.legacy-translation-chat__input input { min-width: 0; height: 38px; padding: 8px 12px; color: #495057; background: #fff; border: 1px solid #e9ebec; border-radius: 4px; font: inherit; font-size: 12px; }
+.legacy-translation-chat__input button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; color: #fff; background: #0ab39c; border: 0; border-radius: 4px; cursor: pointer; }
+.legacy-translation-chat__input button:disabled { opacity: .5; cursor: default; }
+.legacy-translation-chat__input svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.legacy-translation-chat__notice, .legacy-translation-chat__error { margin: 0; padding: 8px 24px; color: #878a99; background: #f3f3f9; font-size: 11px; }
+.legacy-translation-chat__error { color: #dc3545; }
 .legacy-live-ended { padding: 60px 20px; text-align: center; }
-@media (max-width: 900px) { .legacy-live-layout { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .legacy-live-topbar { align-items: flex-start; flex-wrap: wrap; }
+  .legacy-live-controls { width: 100%; justify-content: flex-end; }
+  .legacy-live-layout { grid-template-columns: 1fr; }
+  .legacy-live-main { order: 2; }
+  .legacy-live-sidebar { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); align-items: start; padding-bottom: 16px; }
+  .legacy-live-audio { margin-bottom: 0; }
+  .legacy-live-participant-list { max-height: 120px; }
+}
+@media (max-width: 560px) {
+  .legacy-live-topbar { padding: 12px; }
+  .legacy-live-avatar { width: 48px; height: 48px; flex-basis: 48px; }
+  .legacy-live-controls { justify-content: flex-start; overflow-x: auto; padding-bottom: 3px; }
+  .legacy-live-sidebar { display: block; }
+  .legacy-live-audio { margin: 0 12px 14px; }
+  .legacy-live-participants > header, .legacy-live-participant-list article { padding-inline: 12px; }
+  .legacy-live-prayer, .legacy-translation-chat { height: auto; min-height: 460px; }
+  .legacy-live-prayer { padding: 18px 14px; }
+  .legacy-live-login { position: static; margin: 12px; align-items: stretch; flex-direction: column; }
+  .legacy-translation-chat__messages { padding: 16px 12px; }
+  .legacy-translation-chat article { max-width: 92%; }
+  .legacy-translation-chat__input { padding: 12px; }
+}
 .legacy-nav hr { width: 100%; margin: 12px 0; border: 0; border-top: 1px solid rgba(255,255,255,.16); }
 .legacy-logout { width: 100%; }
 .legacy-main-area { min-height: 100dvh; display: flex; flex-direction: column; margin-left: 250px; padding-top: 70px; }

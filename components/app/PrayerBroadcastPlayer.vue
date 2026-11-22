@@ -18,20 +18,36 @@ const props = defineProps<{
   accessToken?: string | null
   initialRole?: string | null
   initialMediaAccessVersion?: string | null
+  legacy?: boolean
+  autoConnect?: boolean
 }>()
 
 const emit = defineEmits<{
   joined: []
   roleChange: [role: 'speaker' | 'listener']
+  stateChange: [state: {
+    status: BroadcastStatus
+    statusText: string
+    active: boolean
+    connected: boolean
+    role: 'speaker' | 'listener'
+    microphoneMuted: boolean
+    outputMuted: boolean
+    metronomeMuted: boolean
+    audioBlocked: boolean
+    elapsedLabel: string
+  }]
 }>()
 
 type BroadcastStatus = 'idle' | 'connecting' | 'negotiating' | 'connected' | 'reconnecting' | 'error'
 
 const remoteAudio = ref<HTMLAudioElement | null>(null)
+const visualizerCanvas = ref<HTMLCanvasElement | null>(null)
 const status = ref<BroadcastStatus>('idle')
 const errorMessage = ref('')
 const role = ref<'speaker' | 'listener'>(props.initialRole === 'speaker' ? 'speaker' : 'listener')
 const microphoneMuted = ref(false)
+const outputMuted = ref(false)
 const metronomeMuted = ref(false)
 const audioBlocked = ref(false)
 const volume = ref(0.85)
@@ -52,6 +68,9 @@ let reconnectAttempt = 0
 let manualDisconnect = false
 let mediaGeneration = 0
 let elapsedTimer: ReturnType<typeof setInterval> | undefined
+let audioContext: AudioContext | null = null
+let analyser: AnalyserNode | null = null
+let visualizerFrame = 0
 
 const active = computed(() => !['idle', 'error'].includes(status.value))
 const elapsedLabel = computed(() => {
@@ -68,6 +87,67 @@ const statusText = computed(() => {
   return role.value === 'speaker' ? 'Подключитесь, чтобы начать вещание' : 'Подключитесь, чтобы слушать молитву'
 })
 
+const emitState = () => emit('stateChange', {
+  status: status.value,
+  statusText: statusText.value,
+  active: active.value,
+  connected: status.value === 'connected',
+  role: role.value,
+  microphoneMuted: microphoneMuted.value,
+  outputMuted: outputMuted.value,
+  metronomeMuted: metronomeMuted.value,
+  audioBlocked: audioBlocked.value,
+  elapsedLabel: elapsedLabel.value,
+})
+
+const stopVisualizer = () => {
+  if (visualizerFrame) cancelAnimationFrame(visualizerFrame)
+  visualizerFrame = 0
+  analyser?.disconnect()
+  analyser = null
+  void audioContext?.close().catch(() => undefined)
+  audioContext = null
+  const canvas = visualizerCanvas.value
+  const context = canvas?.getContext('2d')
+  if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height)
+}
+
+const startVisualizer = (stream: MediaStream) => {
+  stopVisualizer()
+  const canvas = visualizerCanvas.value
+  if (!canvas) return
+  audioContext = new AudioContext()
+  const source = audioContext.createMediaStreamSource(stream)
+  analyser = audioContext.createAnalyser()
+  analyser.fftSize = 256
+  source.connect(analyser)
+  const samples = new Uint8Array(analyser.frequencyBinCount)
+  const draw = () => {
+    if (!analyser || !visualizerCanvas.value) return
+    const target = visualizerCanvas.value
+    const bounds = target.getBoundingClientRect()
+    const ratio = window.devicePixelRatio || 1
+    const width = Math.max(1, Math.round(bounds.width * ratio))
+    const height = Math.max(1, Math.round(bounds.height * ratio))
+    if (target.width !== width || target.height !== height) {
+      target.width = width
+      target.height = height
+    }
+    const context = target.getContext('2d')
+    if (!context) return
+    analyser.getByteFrequencyData(samples)
+    context.clearRect(0, 0, width, height)
+    const barWidth = Math.max(2 * ratio, width / samples.length - ratio)
+    samples.forEach((sample, index) => {
+      const barHeight = Math.max(2 * ratio, (sample / 255) * height * .82)
+      context.fillStyle = `hsl(${205 + (sample / 255) * 24} 74% ${48 + (sample / 255) * 8}%)`
+      context.fillRect(index * (barWidth + ratio), height - barHeight, barWidth, barHeight)
+    })
+    visualizerFrame = requestAnimationFrame(draw)
+  }
+  draw()
+}
+
 const clearTimers = () => {
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   if (pingTimer) clearInterval(pingTimer)
@@ -80,6 +160,7 @@ const clearTimers = () => {
 }
 
 const stopPeer = () => {
+  stopVisualizer()
   peer?.getSenders().forEach(sender => sender.track?.stop())
   peer?.close()
   peer = null
@@ -131,6 +212,7 @@ const iceServers = (access: PrayerMediaAccessDto): RTCIceServer[] => {
 const play = async (element: HTMLMediaElement) => {
   try {
     element.volume = volume.value
+    element.muted = outputMuted.value
     await element.play()
     audioBlocked.value = false
   }
@@ -180,6 +262,7 @@ const startWebRtc = async (access: PrayerMediaAccessDto, generation: number) => 
     const stream = event.streams[0]
     if (!stream || !remoteAudio.value) return
     remoteAudio.value.srcObject = stream
+    startVisualizer(stream)
     void play(remoteAudio.value)
   }
 
@@ -363,6 +446,11 @@ const toggleMicrophone = () => {
   localStream?.getAudioTracks().forEach(track => { track.enabled = !microphoneMuted.value })
 }
 
+const toggleOutput = () => {
+  outputMuted.value = !outputMuted.value
+  if (remoteAudio.value) remoteAudio.value.muted = outputMuted.value
+}
+
 const toggleMetronome = () => {
   metronomeMuted.value = !metronomeMuted.value
   if (metronomeAudio) metronomeAudio.muted = metronomeMuted.value
@@ -389,6 +477,12 @@ watch(status, value => {
   }
 })
 
+watch(
+  [status, statusText, active, role, microphoneMuted, outputMuted, metronomeMuted, audioBlocked, elapsedLabel],
+  emitState,
+  { immediate: true },
+)
+
 watch(() => props.initialRole, (value) => {
   if (!connectionId) role.value = value === 'speaker' ? 'speaker' : 'listener'
 })
@@ -396,16 +490,31 @@ watch(() => props.initialRole, (value) => {
 onMounted(() => {
   metronomeAudio = new Audio()
   metronomeAudio.autoplay = true
+  if (props.autoConnect) void connect()
 })
 
 onBeforeUnmount(() => {
   void disconnect()
   metronomeAudio = null
 })
+
+defineExpose({ connect, disconnect, toggleMicrophone, toggleOutput, toggleMetronome, resumeAudio })
 </script>
 
 <template>
-  <section class="broadcast-player" :class="[`broadcast-player--${status}`, { 'broadcast-player--speaker': role === 'speaker' }]">
+  <div v-if="legacy" class="legacy-live-audio" :class="`legacy-live-audio--${status}`">
+    <audio ref="remoteAudio" class="visually-hidden" autoplay playsinline />
+    <canvas ref="visualizerCanvas" aria-hidden="true" />
+    <div v-if="!active" class="legacy-live-audio__connect">
+      <button type="button" :disabled="status === 'connecting'" @click="connect">
+        {{ status === 'connecting' ? 'Подключение…' : role === 'speaker' ? 'Выйти в эфир' : 'Слушать эфир' }}
+      </button>
+    </div>
+    <button v-if="audioBlocked" class="legacy-live-audio__resume" type="button" @click="resumeAudio">Включить звук</button>
+    <p v-if="errorMessage" class="legacy-live-audio__error" role="alert">{{ errorMessage }}</p>
+  </div>
+
+  <section v-else class="broadcast-player" :class="[`broadcast-player--${status}`, { 'broadcast-player--speaker': role === 'speaker' }]">
     <header class="broadcast-player__status">
       <span class="broadcast-player__live-dot" aria-hidden="true" />
       <div>
