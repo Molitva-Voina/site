@@ -124,7 +124,7 @@ export const parseMiraclesJson = (source: string): MiraclesJson => {
   if (root.schemaVersion !== undefined && root.schemaVersion !== 1) throw new Error('Версия схемы JSON не поддерживается.')
   const rawItems = root.items ?? root.miracles
   if (!Array.isArray(rawItems) || !rawItems.length) throw new Error('JSON должен содержать непустой массив items.')
-  if (rawItems.length > 200) throw new Error('За один раз можно импортировать не более 200 чудотворений.')
+  if (rawItems.length > 500) throw new Error('За один раз можно импортировать не более 500 чудотворений.')
   return {
     kind: 'miracles',
     schemaVersion: 1,
@@ -132,7 +132,7 @@ export const parseMiraclesJson = (source: string): MiraclesJson => {
       const item = object(value, `items[${index}]`)
       return {
         title: string(item.title, `items[${index}].title`, 180, 5),
-        body: string(item.body, `items[${index}].body`, 10000, 30),
+        body: string(item.body, `items[${index}].body`, 50000, 30),
       }
     }),
   }

@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   canPost?: boolean
   canCreatePrayer?: boolean
   canManageSettings?: boolean
+  canModeratePrayerRequests?: boolean
   isMember?: boolean
   authenticated?: boolean
   membershipLabel?: string
@@ -52,6 +53,7 @@ const props = withDefaults(defineProps<{
   canPost: false,
   canCreatePrayer: false,
   canManageSettings: false,
+  canModeratePrayerRequests: false,
   isMember: false,
   authenticated: false,
   membershipLabel: 'Открытое сообщество',
@@ -593,6 +595,12 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           </footer>
         </form>
       </dialog>
+
+      <CommunityPrayerRequests
+        :group-id="props.community.id"
+        :access-token="props.accessToken"
+        :can-moderate="props.canModeratePrayerRequests"
+      />
 
       <section class="community-feed" aria-labelledby="feed-title">
         <header>

@@ -30,8 +30,9 @@ const isReligiousAccount = computed(() => ['CLERGY', 'CHURCH'].includes(auth.use
 const navItems = computed(() => [
   { id: 'home', icon: 'home', label: 'Главная', to: '/' },
   { id: 'communities', icon: 'communities', label: 'Сообщества', to: '/communities' },
-  // Temporarily hidden until the prayer-petitions section is ready to return to navigation.
-  // { id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' },
+  ...(!isAdministrator.value
+    ? [{ id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' }]
+    : []),
   ...(!isAdministrator.value
     ? [{ id: 'broadcasts', icon: 'broadcasts', label: 'Трансляции', to: '/broadcasts?active=1', children: [
         { label: 'Активные', to: '/broadcasts?active=1' },

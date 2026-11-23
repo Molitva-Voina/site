@@ -87,12 +87,13 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   assert.match(service, /HOST_NOT_PRESENT/)
 })
 
-test('miracles are public, user-submitted and fully moderated while petitions stay unavailable', async () => {
+test('miracles support platform imports and petitions are available to communities', async () => {
   const landing = await source('../components/LandingPage.vue')
   const shell = await source('../components/app/AppShell.vue')
   const miracles = await source('../pages/miracles.vue')
   const moderation = await source('../pages/admin/miracles.vue')
   const petitions = await source('../pages/prayer-requests.vue')
+  const community = await source('../components/app/CommunityView.vue')
   const service = await source('../../community/src/services/miracles-service.js')
 
   assert.match(landing, /id="miracles"/)
@@ -101,9 +102,12 @@ test('miracles are public, user-submitted and fully moderated while petitions st
   assert.match(miracles, /createMiracle/)
   assert.match(moderation, /reviewMiracle/)
   assert.match(moderation, /importMiracles/)
+  assert.match(moderation, /miracles-on-war-roads\.json/)
   assert.match(service, /trustedAuthor \? 'PUBLISHED' : 'PENDING'/)
-  assert.match(petitions, /navigateTo\('\/'/)
-  assert.match(shell, /\/\/ \{ id: 'prayer-requests'.*label: 'Прошения о молитве'/)
+  assert.match(service, /publishedByPlatform: true/)
+  assert.match(petitions, /createPrayerRequest/)
+  assert.match(shell, /label: 'Прошения о молитве'/)
+  assert.match(community, /CommunityPrayerRequests/)
 })
 
 test('church accounts do not receive a special auto-linked community flow', async () => {

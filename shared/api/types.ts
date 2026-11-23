@@ -185,6 +185,7 @@ export interface MiracleDto {
   body: string
   status: 'PENDING' | 'PUBLISHED' | 'REJECTED'
   trustedAuthor: boolean
+  publishedByPlatform: boolean
   authorAccountKind: 'LAYPERSON' | 'CLERGY' | 'CHURCH' | null
   author: { id: string, displayName: string, avatarUrl: string | null }
   publishedAt: string | null

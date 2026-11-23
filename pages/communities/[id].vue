@@ -134,6 +134,10 @@ const canManageSettings = computed(() => {
   return membership?.status === 'ACTIVE'
     && (membership.role === 'OWNER' || membership.canManageSettings === true)
 })
+const canModeratePrayerRequests = computed(() => canManageSettings.value
+  || hasPermission('community.content.moderate')
+  || hasPermission('prayer.moderation.manage')
+  || hasPermission('prayer.requests.manage'))
 const isMember = computed(() => Boolean(details.data.value?.community.membership?.status === 'ACTIVE'))
 const membershipLabel = computed(() => {
   if (isOwner.value) return 'Вы владелец'
@@ -449,6 +453,7 @@ useSeoMeta({
     :can-post="canPost"
     :can-create-prayer="canCreatePrayer"
     :can-manage-settings="canManageSettings"
+    :can-moderate-prayer-requests="canModeratePrayerRequests"
     :is-member="isMember"
     :authenticated="authenticated"
     :membership-label="membershipLabel"

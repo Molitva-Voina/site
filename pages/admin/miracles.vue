@@ -73,7 +73,7 @@ const chooseImportFile = async (event: Event) => {
   try {
     if (!/\.(json|docx)$/i.test(file.name)) throw new Error('Выберите файл в формате .json или .docx.')
     if (/\.json$/i.test(file.name)) {
-      if (file.size > 2 * 1024 * 1024) throw new Error('JSON должен быть не больше 2 МБ.')
+      if (file.size > 5 * 1024 * 1024) throw new Error('JSON должен быть не больше 5 МБ.')
       importItems.value = parseMiraclesJson(await file.text()).items.map((item, index) => ({ ...item, key: `json-${index + 1}` }))
     }
     else {
@@ -91,6 +91,25 @@ const chooseImportFile = async (event: Event) => {
   finally { importPending.value = false }
 }
 
+const loadPreparedMiracles = async () => {
+  importItems.value = []
+  selectedImportKeys.value = []
+  importFilename.value = 'Чудеса на дорогах войн.pdf'
+  importError.value = ''
+  importPending.value = true
+  try {
+    const response = await fetch('/imports/miracles-on-war-roads.json')
+    if (!response.ok) throw new Error('Не удалось загрузить подготовленный сборник.')
+    importItems.value = parseMiraclesJson(await response.text()).items.map((item, index) => ({
+      ...item,
+      key: `prepared-${index + 1}`,
+    }))
+    selectedImportKeys.value = importItems.value.map(item => item.key)
+  }
+  catch (error) { importError.value = error instanceof Error ? error.message : 'Не удалось загрузить сборник.' }
+  finally { importPending.value = false }
+}
+
 const toggleAllImportItems = () => {
   selectedImportKeys.value = selectedImportKeys.value.length === importItems.value.length
     ? []
@@ -102,13 +121,20 @@ const submitImport = async () => {
   importPending.value = true
   importError.value = ''
   try {
-    const result = await importMiracles(accessToken.value, {
-      sourceFilename: importFilename.value,
-      items: selectedImportItems.value.map(({ title, body }) => ({ title, body })),
-    })
+    const items = selectedImportItems.value.map(({ title, body }) => ({ title, body }))
+    let imported = 0
+    let skipped = 0
+    for (let offset = 0; offset < items.length; offset += 100) {
+      const result = await importMiracles(accessToken.value, {
+        sourceFilename: importFilename.value,
+        items: items.slice(offset, offset + 100),
+      })
+      imported += result.imported
+      skipped += result.skipped
+    }
     importDialog.value?.close()
     errorMessage.value = ''
-    notice.value = `Импортировано чудотворений: ${result.imported}. Пропущено совпадений: ${result.skipped}.`
+    notice.value = `Импортировано чудотворений: ${imported}. Пропущено совпадений: ${skipped}.`
   }
   catch (error) { importError.value = error instanceof Error ? error.message : 'Не удалось импортировать чудотворения.' }
   finally { importPending.value = false }
@@ -154,7 +180,11 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
     <dialog ref="importDialog" class="product-dialog miracle-import-dialog" aria-labelledby="import-miracles-title">
       <form class="product-form" @submit.prevent="submitImport">
         <header><div><p>массовое добавление</p><h2 id="import-miracles-title">Импорт чудотворений</h2></div><button type="button" aria-label="Закрыть" :disabled="importPending" @click="importDialog?.close()">×</button></header>
-        <label><span>JSON или документ Word</span><input type="file" accept=".json,application/json,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseImportFile"><small>Тип файла определяется автоматически. В DOCX распознаются свидетельства из главы 3.</small></label>
+        <section class="miracle-prepared-pack">
+          <div><strong>«Чудеса на дорогах войн»</strong><small>Подготовленный пакет из 325 материалов, извлечённых из книги.</small></div>
+          <AppButton type="button" variant="secondary" :disabled="importPending" @click="loadPreparedMiracles">Выбрать сборник</AppButton>
+        </section>
+        <label><span>Другой JSON или документ Word</span><input type="file" accept=".json,application/json,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseImportFile"><small>Можно выбрать до 500 материалов. Все выбранные записи публикуются сразу от имени площадки «Молитва Воина».</small></label>
         <p v-if="importError" class="product-message product-message--error" role="alert">{{ importError }}</p>
         <div v-if="importPending" class="product-state"><span class="product-spinner" /> Обрабатываем файл…</div>
         <template v-else-if="importItems.length">
@@ -180,6 +210,9 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
 .review-list h3 { margin: 0; font-size: 1.45rem; }
 .review-list article p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 .miracle-import-dialog { width: min(760px, calc(100vw - 2rem)); }
+.miracle-prepared-pack { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: .9rem; background: var(--bg-raised); }
+.miracle-prepared-pack div { display: grid; gap: .3rem; }
+.miracle-prepared-pack small { color: var(--text-secondary); }
 .miracle-import-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .miracle-import-summary button { border: 0; background: transparent; color: var(--accent); cursor: pointer; font-weight: 700; }
 .miracle-import-items { display: grid; gap: .6rem; max-height: 48vh; overflow: auto; }
@@ -187,5 +220,5 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
 .miracle-import-items span { display: grid; gap: .25rem; min-width: 0; }
 .miracle-import-items strong { overflow-wrap: anywhere; }
 .miracle-import-items small { color: var(--text-secondary); }
-@media (max-width: 640px) { .review-list article > header, .review-list article > footer { align-items: stretch; flex-direction: column; } .review-list article > footer .app-button { width: 100%; } }
+@media (max-width: 640px) { .review-list article > header, .review-list article > footer, .miracle-prepared-pack { align-items: stretch; flex-direction: column; } .review-list article > footer .app-button { width: 100%; } }
 </style>
