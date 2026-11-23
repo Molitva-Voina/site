@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, isAdministrator } = useProductAccess()
+const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, hasApprovedReligiousAccount, isAdministrator } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
@@ -48,7 +48,9 @@ const navItems = computed(() => [
   { id: 'prayerbook', icon: 'prayerbook', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: 'library', label: 'Библиотека', to: '/library' },
   ...(canManageLanding.value ? [{ id: 'landing-editor', icon: 'landing', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
-  ...(canAccessModeration.value ? [{ id: 'moderation', icon: 'moderation', label: 'Модерация', to: '/admin/moderation' }] : []),
+  ...(canAccessModeration.value && !hasApprovedReligiousAccount.value
+    ? [{ id: 'moderation', icon: 'moderation', label: 'Модерация', to: '/admin/moderation' }]
+    : []),
   ...(isAdministrator.value || canUseSupportWorkspace.value
     ? [{ id: 'support', icon: 'support', label: 'Поддержка', to: '/support' }]
     : []),

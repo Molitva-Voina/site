@@ -26,6 +26,7 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(secondaryItems, /id: 'my-broadcasts'/)
   assert.doesNotMatch(secondaryItems, /label: 'Профиль', to: '\/profile'/)
   assert.match(shell, /label: 'Модерация', to: '\/admin\/moderation'/)
+  assert.match(shell, /canAccessModeration\.value && !hasApprovedReligiousAccount\.value/)
   assert.match(shell, /label: 'Редактор лендинга', to: '\/landing\?edit=1'/)
   assert.match(shell, /v-if="canManageLanding" to="\/landing\?edit=1">✎ Редактировать лендинг/)
   assert.match(access, /hasPermission\('content\.cms\.manage'\)/)
