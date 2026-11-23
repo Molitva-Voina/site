@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace } = useProductAccess()
+const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, isAdministrator } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
@@ -27,37 +27,45 @@ const profileName = computed(() => auth.user.value?.profile.churchName
   || (auth.authenticated.value ? 'Профиль' : 'Войти'))
 const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
 const navItems = computed(() => [
-  { id: 'home', icon: '▤', label: 'Главная', to: '/' },
-  { id: 'communities', icon: '♙', label: 'Сообщества', to: '/communities' },
+  { id: 'home', icon: 'home', label: 'Главная', to: '/' },
+  { id: 'communities', icon: 'communities', label: 'Сообщества', to: '/communities' },
   // Temporarily hidden until the prayer-petitions section is ready to return to navigation.
-  // { id: 'prayer-requests', icon: '♡', label: 'Прошения о молитве', to: '/prayer-requests' },
-  ...(!canReviewPrayerSessions.value
-    ? [{ id: 'broadcasts', icon: '◉', label: 'Трансляции', to: '/broadcasts?active=1', children: [
+  // { id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' },
+  ...(!isAdministrator.value
+    ? [{ id: 'broadcasts', icon: 'broadcasts', label: 'Трансляции', to: '/broadcasts?active=1', children: [
         { label: 'Активные', to: '/broadcasts?active=1' },
         { label: 'Предстоящие', to: '/broadcasts?future=1' },
       ] }]
-    : [{ id: 'prayer-approvals', icon: '◉', label: 'Трансляции', to: '/prayer-approvals?type=1', children: [
+    : [{ id: 'prayer-approvals', icon: 'broadcasts', label: 'Трансляции', to: '/prayer-approvals?type=1', children: [
         { label: 'На модерации', to: '/prayer-approvals?type=1' },
         { label: 'Благословленные', to: '/prayer-approvals?type=2' },
         { label: 'Отклоненные', to: '/prayer-approvals?type=3' },
       ] }]),
-  { id: 'miracles', icon: '✧', label: 'Чудеса', to: '/miracles' },
-  { id: 'prayerbook', icon: '☦', label: 'Молитвослов', to: '/prayer-book' },
-  { id: 'library', icon: '▥', label: 'Библиотека', to: '/library' },
-  ...(canManageLanding.value ? [{ id: 'landing-editor', icon: '✎', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
-  ...(canAccessModeration.value ? [{ id: 'moderation', icon: '♟', label: 'Модерация', to: '/admin/moderation' }] : []),
-  { id: 'support', icon: '◌', label: canUseSupportWorkspace.value ? 'Поддержка' : 'Помощь', to: '/support' },
+  ...(!isAdministrator.value && canReviewPrayerSessions.value
+    ? [{ id: 'prayer-approvals', icon: 'prayer-request', label: 'Запросы на молитву', to: '/prayer-approvals?type=1' }]
+    : []),
+  { id: 'miracles', icon: 'miracles', label: 'Чудеса', to: '/miracles' },
+  { id: 'prayerbook', icon: 'prayerbook', label: 'Молитвослов', to: '/prayer-book' },
+  { id: 'library', icon: 'library', label: 'Библиотека', to: '/library' },
+  ...(canManageLanding.value ? [{ id: 'landing-editor', icon: 'landing', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
+  ...(canAccessModeration.value ? [{ id: 'moderation', icon: 'moderation', label: 'Модерация', to: '/admin/moderation' }] : []),
+  ...(isAdministrator.value || canUseSupportWorkspace.value
+    ? [{ id: 'support', icon: 'support', label: 'Поддержка', to: '/support' }]
+    : []),
 ] as const)
 
 const secondaryItems = computed(() => [
-  { id: 'my-communities', icon: '♡', label: 'Мои сообщества', to: '/communities?mine=1' },
-  { id: 'my-broadcasts', icon: '◉', label: 'Мои трансляции', to: '/broadcasts?mine=1&active=1', children: [
+  ...(!isAdministrator.value ? [
+    { id: 'my-communities', icon: 'my-communities', label: 'Мои сообщества', to: '/communities?mine=1' },
+    { id: 'my-broadcasts', icon: 'broadcasts', label: 'Мои трансляции', to: '/broadcasts?mine=1&active=1', children: [
     { label: 'Активные', to: '/broadcasts?mine=1&active=1' },
     { label: 'Запланированные', to: '/broadcasts?mine=1&future=1' },
     { label: 'Завершенные', to: '/broadcasts?mine=1&completed=1' },
     { label: 'Отклоненные', to: '/broadcasts?mine=1&declined=1' },
-  ] },
-  { id: 'more', icon: '✉', label: 'Контакты', to: '/contacts' },
+    ] },
+    ...(!canUseSupportWorkspace.value ? [{ id: 'support', icon: 'support', label: 'Помощь', to: '/support' }] : []),
+  ] : []),
+  { id: 'more', icon: 'contacts', label: 'Контакты', to: '/contacts' },
 ] as const)
 
 const isActive = (id: string) => props.active === id
@@ -143,14 +151,14 @@ watch(() => route.fullPath, () => {
           type="button"
           class="app-nav-item legacy-nav-item legacy-nav-item--featured"
           @click="showPrayerRequest"
-        ><span aria-hidden="true">⊕</span><span>Запрос на молитву</span></button>
+        ><AppNavIcon name="request" /><span>Запрос на молитву</span></button>
         <template v-for="item in navItems" :key="`${item.id}-${item.label}`">
           <NuxtLink
             :to="item.to"
             class="app-nav-item legacy-nav-item"
             :class="{ 'app-nav-item--active': isActive(item.id), 'legacy-nav-item--featured': 'featured' in item && item.featured }"
             :aria-current="isActive(item.id) ? 'page' : undefined"
-          ><span aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span></NuxtLink>
+          ><AppNavIcon :name="item.icon" /><span>{{ item.label }}</span></NuxtLink>
           <div v-if="'children' in item && item.children" class="legacy-nav-children">
             <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to" :class="{ active: isChildActive(child.to) }" :aria-current="isChildActive(child.to) ? 'page' : undefined">{{ child.label }}</NuxtLink>
           </div>
@@ -161,12 +169,12 @@ watch(() => route.fullPath, () => {
             :to="item.to"
             class="app-nav-item legacy-nav-item"
             :class="{ 'app-nav-item--active': isActive(item.id) }"
-          ><span aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span></NuxtLink>
+          ><AppNavIcon :name="item.icon" /><span>{{ item.label }}</span></NuxtLink>
           <div v-if="'children' in item && item.children" class="legacy-nav-children">
             <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to" :class="{ active: isChildActive(child.to) }" :aria-current="isChildActive(child.to) ? 'page' : undefined">{{ child.label }}</NuxtLink>
           </div>
         </template>
-        <button class="app-nav-item legacy-nav-item legacy-logout" type="button" @click="logout"><span aria-hidden="true">↪</span><span>Выход</span></button>
+        <button class="app-nav-item legacy-nav-item legacy-logout" type="button" @click="logout"><AppNavIcon name="logout" /><span>Выход</span></button>
       </nav>
     </aside>
     <button v-if="sidebarOpen" class="legacy-sidebar-overlay" type="button" aria-label="Закрыть меню" @click="sidebarOpen = false" />

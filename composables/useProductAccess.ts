@@ -8,6 +8,7 @@ export const useProductAccess = () => {
     && (user.value.accountKind === 'CLERGY' || user.value.accountKind === 'CHURCH')
     && user.value.accountReview?.status === 'APPROVED',
   ))
+  const isAdministrator = computed(() => Boolean(user.value?.roles?.includes('admin')))
   const canCreateCommunities = computed(() => Boolean(
     authenticated.value
     && (hasApprovedReligiousAccount.value || hasPermission('community.groups.create')),
@@ -15,6 +16,7 @@ export const useProductAccess = () => {
   const canCreateBroadcasts = computed(() => Boolean(
     authenticated.value
     && user.value?.status === 'ACTIVE'
+    && !isAdministrator.value
     && ['LAYPERSON', 'CLERGY', 'CHURCH'].includes(user.value.accountKind),
   ))
   const canModerateUsers = computed(() => Boolean(
@@ -90,6 +92,7 @@ export const useProductAccess = () => {
 
   return {
     hasPermission,
+    isAdministrator,
     canCreateCommunities,
     canCreateBroadcasts,
     hasApprovedReligiousAccount,
