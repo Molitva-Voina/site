@@ -175,43 +175,51 @@ onMounted(() => {
 })
 
 useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
+useHead({
+  htmlAttrs: { class: 'oauth-flow-active' },
+  bodyAttrs: { class: 'oauth-flow-body' },
+  link: [
+    { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+    { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600&display=swap' },
+  ],
+})
 </script>
 
 <template>
-  <main class="auth-page oauth-callback-page">
-    <section class="auth-aside" aria-label="О платформе">
-      <NuxtLink class="brand auth-brand" to="/" aria-label="Молитва Воина — на главную">
-        <span class="brand__mark"><img src="/icons/logo-cross.svg" alt="" width="21" height="28"></span>
-        <span class="brand__copy"><strong>Молитва Воина</strong><small>соборное цифровое пространство</small></span>
+  <main class="oauth-flow">
+    <header class="oauth-flow__header">
+      <NuxtLink class="oauth-flow__brand" to="/" aria-label="Молитва Воина — на главную">
+        <span class="oauth-flow__brand-mark"><img src="/icons/logo-cross.svg" alt="" width="20" height="26"></span>
+        <span><strong>Молитва Воина</strong><small>место общей молитвы</small></span>
       </NuxtLink>
-      <div>
-        <p>единая учётная запись</p>
-        <h2>{{ intent === 'login' ? 'Возвращаем вас в пространство общей молитвы' : 'Остался один шаг до участия' }}</h2>
-        <span>Авторизация проходит на стороне {{ providerLabel }}. Пароль от социальной сети сайту не передаётся.</span>
+      <div class="oauth-flow__provider" :class="`oauth-flow__provider--${provider}`">
+        <span aria-hidden="true">{{ provider === 'vk' ? 'VK' : 'Я' }}</span>
+        {{ providerLabel }}
       </div>
-    </section>
+    </header>
 
-    <section class="auth-main">
-      <div class="auth-card oauth-callback-card">
-        <NuxtLink class="auth-back" :to="intent === 'register' ? '/register' : '/login'">← Вернуться</NuxtLink>
-        <header>
-          <p>{{ intent === 'login' ? 'Защищённый вход' : 'Новый участник' }}</p>
+    <section class="oauth-flow__stage">
+      <div class="oauth-flow__ornament" aria-hidden="true">☦</div>
+      <article class="oauth-flow__card" :class="{ 'oauth-flow__card--registration': intent === 'register' }">
+        <NuxtLink class="oauth-flow__back" :to="intent === 'register' ? '/?register=1' : '/?login=1'">← Вернуться</NuxtLink>
+        <header class="oauth-flow__intro">
+          <p>{{ intent === 'login' ? 'Безопасный вход' : 'Новый участник' }}</p>
           <h1>{{ intent === 'login' ? `Входим через ${providerLabel}` : `Регистрация через ${providerLabel}` }}</h1>
-          <span>{{ intent === 'login' ? 'Проверяем одноразовый код и создаём сессию.' : `Используем данные из ${providerLabel}. Запросим только то, чего не хватает.` }}</span>
+          <span>{{ intent === 'login' ? 'Проверяем данные и открываем личный кабинет.' : `Используем данные из ${providerLabel} и запросим только недостающую информацию.` }}</span>
         </header>
 
-        <div v-if="processing && intent === 'login'" class="auth-link-verification" role="status" aria-live="polite">
-          <span class="product-spinner" aria-hidden="true" />
+        <div v-if="processing && intent === 'login'" class="oauth-flow__loading" role="status" aria-live="polite">
+          <span class="oauth-flow__spinner" aria-hidden="true" />
           <strong>Завершаем вход</strong>
           <span>Не закрывайте страницу — это займёт несколько секунд.</span>
         </div>
 
-        <p v-if="errorMessage" class="form-message form-message--error" role="alert">{{ errorMessage }}</p>
-        <p v-if="successMessage" class="form-message form-message--success" role="status">{{ successMessage }}</p>
+        <p v-if="errorMessage" class="oauth-flow__message oauth-flow__message--error" role="alert">{{ errorMessage }}</p>
+        <p v-if="successMessage" class="oauth-flow__message oauth-flow__message--success" role="status">{{ successMessage }}</p>
 
-        <form v-if="intent === 'register' && !successMessage" class="auth-form" @submit.prevent="completeRegistration">
-          <div v-if="contextLoading" class="auth-link-verification" role="status" aria-live="polite">
-            <span class="product-spinner" aria-hidden="true" />
+        <form v-if="intent === 'register' && !successMessage" class="oauth-flow__form" @submit.prevent="completeRegistration">
+          <div v-if="contextLoading" class="oauth-flow__loading oauth-flow__loading--compact" role="status" aria-live="polite">
+            <span class="oauth-flow__spinner" aria-hidden="true" />
             <strong>Получаем данные профиля</strong>
             <span>Это займёт несколько секунд.</span>
           </div>
@@ -249,20 +257,261 @@ useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регис
             <input v-model="form.accepted" type="checkbox" required>
             <span>Я принимаю <NuxtLink to="/legal/terms" target="_blank">условия использования</NuxtLink> и <NuxtLink to="/legal/privacy" target="_blank">политику конфиденциальности</NuxtLink>.</span>
           </label>
-          <div v-if="legalRequest.pending.value" class="legal-status">Получаем актуальные версии документов…</div>
-          <div v-else-if="legalRequest.error.value" class="legal-status legal-status--error">
+          <div v-if="legalRequest.pending.value" class="oauth-flow__legal">Получаем актуальные версии документов…</div>
+          <div v-else-if="legalRequest.error.value" class="oauth-flow__legal oauth-flow__legal--error">
             Документы недоступны. <button type="button" @click="() => legalRequest.refresh()">Повторить</button>
           </div>
-          <button class="auth-submit" type="submit" :disabled="processing || contextLoading || missingRequiredField || !legalRequest.data.value">
+          <button class="oauth-flow__submit" type="submit" :disabled="processing || contextLoading || missingRequiredField || !legalRequest.data.value">
             {{ processing ? 'Создаём аккаунт…' : `Продолжить через ${providerLabel}` }}
           </button>
         </form>
 
-        <nav v-if="errorMessage || successMessage" class="auth-links">
-          <NuxtLink v-if="intent === 'login'" to="/register">Регистрация через соцсеть</NuxtLink>
-          <NuxtLink to="/login">Войти по email</NuxtLink>
+        <nav v-if="errorMessage || successMessage" class="oauth-flow__links">
+          <NuxtLink v-if="intent === 'login'" to="/?register=1">Регистрация через соцсеть</NuxtLink>
+          <NuxtLink to="/?login=1">Войти по email</NuxtLink>
         </nav>
-      </div>
+      </article>
+      <p class="oauth-flow__security">Пароль от {{ providerLabel }} не передаётся сайту</p>
     </section>
   </main>
 </template>
+
+<style scoped>
+:global(html.oauth-flow-active) {
+  --scrollbar-track: #eef0f6;
+  --scrollbar-thumb: #9aa6cd;
+  --scrollbar-thumb-hover: #405189;
+  background: #f5f4f9;
+  color-scheme: light;
+}
+
+:global(html.oauth-flow-active body),
+:global(body.oauth-flow-body) {
+  background: #f5f4f9;
+  color: #1a202c;
+}
+
+.oauth-flow {
+  --flow-primary: #405189;
+  --flow-primary-dark: #2d3a63;
+  --flow-text: #1a202c;
+  --flow-muted: #667085;
+  --flow-border: rgba(64, 81, 137, .22);
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 14% 22%, rgba(122, 143, 196, .18), transparent 28rem),
+    radial-gradient(circle at 86% 84%, rgba(64, 81, 137, .1), transparent 24rem),
+    #f5f4f9;
+  color: var(--flow-text);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.oauth-flow__header {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px max(24px, calc((100vw - 1180px) / 2));
+  border-bottom: 1px solid var(--flow-border);
+  background: rgba(235, 236, 242, .94);
+  box-shadow: 0 2px 12px rgba(26, 35, 64, .05);
+}
+
+.oauth-flow__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--flow-text);
+}
+
+.oauth-flow__brand-mark {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1.5px solid var(--flow-primary);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .78);
+}
+
+.oauth-flow__brand-mark img { width: 20px; height: 26px; }
+.oauth-flow__brand > span:last-child { display: flex; flex-direction: column; gap: 1px; }
+.oauth-flow__brand strong { font: 700 21px/1.05 'Cormorant Garamond', Georgia, serif; }
+.oauth-flow__brand small { color: var(--flow-primary); font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+
+.oauth-flow__provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--flow-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.oauth-flow__provider > span {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.oauth-flow__provider--vk > span { background: #07f; }
+.oauth-flow__provider--yandex > span { background: #fc3f1d; }
+
+.oauth-flow__stage {
+  width: min(100% - 32px, 720px);
+  min-height: calc(100dvh - 72px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 0 auto;
+  padding: 48px 0;
+}
+
+.oauth-flow__ornament {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--flow-primary);
+  font-size: 25px;
+}
+
+.oauth-flow__card {
+  width: min(100%, 540px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 34px;
+  border: 1px solid var(--flow-border);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .97);
+  box-shadow: 0 20px 60px rgba(26, 35, 64, .14);
+}
+
+.oauth-flow__card--registration { width: min(100%, 620px); }
+.oauth-flow__back { width: fit-content; color: var(--flow-primary); font-size: 13px; font-weight: 600; }
+.oauth-flow__back:hover { color: var(--flow-primary-dark); }
+
+.oauth-flow__intro { display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.oauth-flow__intro p { color: var(--flow-primary); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.oauth-flow__intro h1 { color: var(--flow-text); font: 700 clamp(32px, 6vw, 43px)/1.05 'Cormorant Garamond', Georgia, serif; }
+.oauth-flow__intro > span { color: var(--flow-muted); font-size: 14px; line-height: 1.65; }
+
+.oauth-flow__loading {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--flow-border);
+  border-radius: 14px;
+  background: #f8f9fc;
+  text-align: center;
+}
+
+.oauth-flow__loading--compact { min-height: 150px; }
+.oauth-flow__loading strong { color: var(--flow-text); font: 700 24px/1.1 'Cormorant Garamond', Georgia, serif; }
+.oauth-flow__loading > span:last-child { color: var(--flow-muted); font-size: 13px; line-height: 1.5; }
+.oauth-flow__spinner { width: 30px; height: 30px; border: 3px solid #d9ddeb; border-top-color: var(--flow-primary); border-radius: 50%; animation: oauth-flow-spin .75s linear infinite; }
+
+.oauth-flow__message,
+.oauth-flow__legal {
+  padding: 12px 14px;
+  border: 1px solid var(--flow-border);
+  border-radius: 8px;
+  background: #f8f9fc;
+  color: var(--flow-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.oauth-flow__message--error,
+.oauth-flow__legal--error { border-color: #e8b4b1; background: #fff6f5; color: #a83a35; }
+.oauth-flow__message--success { border-color: #a8d1b1; background: #f2fbf4; color: #347343; }
+.oauth-flow__legal button { margin-left: 6px; border: 0; background: transparent; color: var(--flow-primary); font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+.oauth-flow__form { display: flex; flex-direction: column; gap: 17px; }
+.oauth-flow__form > label:not(.consent-field) { display: flex; flex-direction: column; gap: 7px; }
+.oauth-flow__form label > span:first-child { color: var(--flow-text); font-size: 13px; font-weight: 600; }
+.oauth-flow__form label small { color: var(--flow-muted); font-size: 12px; line-height: 1.45; }
+.oauth-flow__form input:not([type='checkbox']),
+.oauth-flow__form select,
+.oauth-flow__form textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1.5px solid var(--flow-border);
+  border-radius: 8px;
+  outline: 0;
+  background: #fff;
+  color: var(--flow-text);
+  font: inherit;
+}
+
+.oauth-flow__form textarea { min-height: 96px; resize: vertical; }
+.oauth-flow__form input:focus,
+.oauth-flow__form select:focus,
+.oauth-flow__form textarea:focus { border-color: var(--flow-primary); box-shadow: 0 0 0 3px rgba(64, 81, 137, .12); }
+.oauth-flow__form .consent-field { display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: 10px; color: var(--flow-muted); font-size: 13px; line-height: 1.5; }
+.oauth-flow__form .consent-field input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--flow-primary); }
+.oauth-flow__form .consent-field a { color: var(--flow-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+.oauth-flow__submit {
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #5a6fa8, var(--flow-primary) 55%, var(--flow-primary-dark));
+  box-shadow: 0 5px 18px rgba(64, 81, 137, .25);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+}
+
+.oauth-flow__submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(45, 58, 99, .3); }
+.oauth-flow__submit:disabled { cursor: wait; opacity: .6; }
+
+.oauth-flow__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--flow-border);
+  color: var(--flow-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.oauth-flow__security { color: var(--flow-muted); font-size: 12px; text-align: center; }
+
+@keyframes oauth-flow-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+  .oauth-flow__header { min-height: 64px; padding: 12px 16px; }
+  .oauth-flow__provider { font-size: 0; }
+  .oauth-flow__stage { min-height: calc(100dvh - 64px); padding: 28px 0 36px; }
+  .oauth-flow__ornament { display: none; }
+  .oauth-flow__card { gap: 20px; padding: 26px 20px; border-radius: 16px; }
+  .oauth-flow__intro h1 { font-size: 34px; }
+  .oauth-flow__loading { min-height: 160px; padding: 22px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oauth-flow__spinner { animation-duration: 1.5s; }
+  .oauth-flow__submit { transition: none; }
+}
+</style>

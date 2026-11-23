@@ -127,6 +127,19 @@ test('landing mounts only the currently active modal', async () => {
   assert.match(landing, /v-if="activeModal === 'register'" class="modal-overlay active"/)
 })
 
+test('oauth callback uses the current light product shell instead of the retired auth theme', async () => {
+  const callback = await source('../pages/oauth/callback.vue')
+
+  assert.match(callback, /htmlAttrs: \{ class: 'oauth-flow-active' \}/)
+  assert.match(callback, /class="oauth-flow__card"/)
+  assert.match(callback, /class="oauth-flow__spinner"/)
+  assert.match(callback, /--flow-primary: #405189/)
+  assert.match(callback, /background: #f5f4f9/)
+  assert.doesNotMatch(callback, /class="auth-page oauth-callback-page"/)
+  assert.doesNotMatch(callback, /class="auth-aside"/)
+  assert.doesNotMatch(callback, /class="product-spinner"/)
+})
+
 test('support workspace shows participant profiles and blocks assignment of closed tickets', async () => {
   const page = await source('../pages/support.vue')
   const service = await source('../../community/src/services/conversations-service.js')
