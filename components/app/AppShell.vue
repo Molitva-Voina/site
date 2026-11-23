@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, hasApprovedReligiousAccount, isAdministrator } = useProductAccess()
+const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, isAdministrator } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
@@ -26,6 +26,7 @@ const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
   || (auth.authenticated.value ? 'Профиль' : 'Войти'))
 const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
+const isReligiousAccount = computed(() => ['CLERGY', 'CHURCH'].includes(auth.user.value?.accountKind || ''))
 const navItems = computed(() => [
   { id: 'home', icon: 'home', label: 'Главная', to: '/' },
   { id: 'communities', icon: 'communities', label: 'Сообщества', to: '/communities' },
@@ -48,7 +49,7 @@ const navItems = computed(() => [
   { id: 'prayerbook', icon: 'prayerbook', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: 'library', label: 'Библиотека', to: '/library' },
   ...(canManageLanding.value ? [{ id: 'landing-editor', icon: 'landing', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
-  ...(canAccessModeration.value && !hasApprovedReligiousAccount.value
+  ...(canAccessModeration.value && !isReligiousAccount.value
     ? [{ id: 'moderation', icon: 'moderation', label: 'Модерация', to: '/admin/moderation' }]
     : []),
   ...(isAdministrator.value || canUseSupportWorkspace.value
