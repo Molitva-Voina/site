@@ -140,6 +140,19 @@ test('oauth callback uses the current light product shell instead of the retired
   assert.doesNotMatch(callback, /class="product-spinner"/)
 })
 
+test('oauth login can continue into registration without restarting the provider flow', async () => {
+  const callback = await source('../pages/oauth/callback.vue')
+
+  assert.match(callback, /error\.code === 'OAUTH_REGISTRATION_REQUIRED'/)
+  assert.match(callback, /await prepareRegistrationOffer\(\)/)
+  assert.match(callback, /registrationOffer && flowMode === 'login'/)
+  assert.match(callback, />Да, создать аккаунт</)
+  assert.match(callback, /form\.accountKind = 'LAYPERSON'/)
+  assert.match(callback, /form\.accepted = true/)
+  assert.match(callback, /if \(!needsMissingData\) await completeRegistration\(\)/)
+  assert.doesNotMatch(callback, /Начните с регистрации через/)
+})
+
 test('support workspace shows participant profiles and blocks assignment of closed tickets', async () => {
   const page = await source('../pages/support.vue')
   const service = await source('../../community/src/services/conversations-service.js')

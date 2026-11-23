@@ -6,17 +6,19 @@ import { ApiError } from '~/shared/api/types'
 const route = useRoute()
 const auth = useAuth()
 const flowCode = computed(() => typeof route.query.flowCode === 'string' ? route.query.flowCode : '')
-const intent = computed(() => route.query.intent === 'register' ? 'register' : 'login')
+const initialIntent = route.query.intent === 'register' ? 'register' : 'login'
+const flowMode = ref<'login' | 'register'>(initialIntent)
 const provider = computed(() => route.query.provider === 'vk' ? 'vk' : 'yandex')
 const providerLabel = computed(() => provider.value === 'vk' ? 'ВКонтакте' : 'Яндекс')
 const redirectTo = computed(() => typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
   ? route.query.redirect
   : '/')
-const processing = ref(intent.value === 'login')
+const processing = ref(flowMode.value === 'login')
 const errorMessage = ref('')
 const successMessage = ref('')
+const registrationOffer = ref(false)
 const registrationContext = ref<OAuthRegistrationContextDto | null>(null)
-const contextLoading = ref(intent.value === 'register')
+const contextLoading = ref(flowMode.value === 'register')
 const form = reactive({
   displayName: '',
   email: '',
@@ -29,22 +31,20 @@ const form = reactive({
   accepted: false,
 })
 const dioceses = await useAsyncData('oauth-registration-dioceses', diocesesRequest, {
-  immediate: intent.value === 'register', default: () => [],
+  immediate: flowMode.value === 'register', default: () => [],
 })
 
 const legalRequest = await useAsyncData('oauth-registration-legal-documents', async () => {
   const [terms, privacy] = await Promise.all([getLegalDocument('terms'), getLegalDocument('privacy')])
   return { terms, privacy }
 }, {
-  immediate: intent.value === 'register',
+  immediate: flowMode.value === 'register',
 })
 
 const normalizeError = (error: unknown) => {
   if (error instanceof ApiError) {
     if (error.code === 'OAUTH_FLOW_INVALID') {
-      return intent.value === 'login'
-        ? `Этот аккаунт ${providerLabel.value} ещё не привязан. Начните с регистрации через ${providerLabel.value}.`
-        : 'Ссылка OAuth устарела. Начните регистрацию заново.'
+      return 'Ссылка OAuth устарела. Начните вход заново.'
     }
     return error.message
   }
@@ -63,6 +63,10 @@ const completeLogin = async () => {
     await navigateTo(redirectTo.value)
   }
   catch (error) {
+    if (error instanceof ApiError && error.code === 'OAUTH_REGISTRATION_REQUIRED') {
+      await prepareRegistrationOffer()
+      return
+    }
     errorMessage.value = normalizeError(error)
     processing.value = false
   }
@@ -146,18 +150,61 @@ const loadRegistrationContext = async () => {
   if (!flowCode.value) {
     errorMessage.value = 'В ссылке отсутствует одноразовый код регистрации.'
     contextLoading.value = false
-    return
+    return false
   }
   contextLoading.value = true
   try {
     registrationContext.value = await oauthRegistrationContextRequest(flowCode.value)
+    return true
   }
   catch (error) {
     errorMessage.value = normalizeError(error)
+    return false
   }
   finally {
     contextLoading.value = false
   }
+}
+
+const prepareRegistrationOffer = async () => {
+  errorMessage.value = ''
+  successMessage.value = ''
+  processing.value = true
+  const [contextReady] = await Promise.all([
+    loadRegistrationContext(),
+    legalRequest.refresh().catch(() => null),
+  ])
+  processing.value = false
+  if (contextReady) registrationOffer.value = true
+}
+
+const openRegistrationForm = () => {
+  registrationOffer.value = false
+  flowMode.value = 'register'
+  errorMessage.value = ''
+  void dioceses.refresh()
+}
+
+const acceptRegistrationOffer = async () => {
+  if (!registrationContext.value) {
+    errorMessage.value = 'Не удалось получить данные профиля. Начните вход заново.'
+    return
+  }
+  if (!legalRequest.data.value) {
+    errorMessage.value = 'Не удалось получить актуальные версии документов.'
+    return
+  }
+  form.accountKind = 'LAYPERSON'
+  form.accepted = true
+  openRegistrationForm()
+  const needsMissingData = registrationContext.value.requiredFields.displayName
+    || registrationContext.value.requiredFields.email
+  if (!needsMissingData) await completeRegistration()
+}
+
+const declineRegistrationOffer = async () => {
+  registrationOffer.value = false
+  await navigateTo('/?login=1')
 }
 
 const missingRequiredField = computed(() => Boolean(
@@ -170,11 +217,11 @@ const missingRequiredField = computed(() => Boolean(
 ))
 
 onMounted(() => {
-  if (intent.value === 'login') completeLogin()
+  if (flowMode.value === 'login') completeLogin()
   else loadRegistrationContext()
 })
 
-useSeoMeta({ title: () => `${intent.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
+useSeoMeta({ title: () => `${flowMode.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
 useHead({
   htmlAttrs: { class: 'oauth-flow-active' },
   bodyAttrs: { class: 'oauth-flow-body' },
@@ -200,15 +247,15 @@ useHead({
 
     <section class="oauth-flow__stage">
       <div class="oauth-flow__ornament" aria-hidden="true">☦</div>
-      <article class="oauth-flow__card" :class="{ 'oauth-flow__card--registration': intent === 'register' }">
-        <NuxtLink class="oauth-flow__back" :to="intent === 'register' ? '/?register=1' : '/?login=1'">← Вернуться</NuxtLink>
+      <article class="oauth-flow__card" :class="{ 'oauth-flow__card--registration': flowMode === 'register' }">
+        <NuxtLink class="oauth-flow__back" :to="flowMode === 'register' ? '/?register=1' : '/?login=1'">← Вернуться</NuxtLink>
         <header class="oauth-flow__intro">
-          <p>{{ intent === 'login' ? 'Безопасный вход' : 'Новый участник' }}</p>
-          <h1>{{ intent === 'login' ? `Входим через ${providerLabel}` : `Регистрация через ${providerLabel}` }}</h1>
-          <span>{{ intent === 'login' ? 'Проверяем данные и открываем личный кабинет.' : `Используем данные из ${providerLabel} и запросим только недостающую информацию.` }}</span>
+          <p>{{ flowMode === 'login' ? 'Безопасный вход' : 'Новый участник' }}</p>
+          <h1>{{ flowMode === 'login' ? `Входим через ${providerLabel}` : `Регистрация через ${providerLabel}` }}</h1>
+          <span>{{ flowMode === 'login' ? 'Проверяем данные и открываем личный кабинет.' : `Используем данные из ${providerLabel} и запросим только недостающую информацию.` }}</span>
         </header>
 
-        <div v-if="processing && intent === 'login'" class="oauth-flow__loading" role="status" aria-live="polite">
+        <div v-if="processing && flowMode === 'login'" class="oauth-flow__loading" role="status" aria-live="polite">
           <span class="oauth-flow__spinner" aria-hidden="true" />
           <strong>Завершаем вход</strong>
           <span>Не закрывайте страницу — это займёт несколько секунд.</span>
@@ -217,7 +264,19 @@ useHead({
         <p v-if="errorMessage" class="oauth-flow__message oauth-flow__message--error" role="alert">{{ errorMessage }}</p>
         <p v-if="successMessage" class="oauth-flow__message oauth-flow__message--success" role="status">{{ successMessage }}</p>
 
-        <form v-if="intent === 'register' && !successMessage" class="oauth-flow__form" @submit.prevent="completeRegistration">
+        <section v-if="registrationOffer && flowMode === 'login'" class="oauth-flow__offer" aria-live="polite">
+          <span class="oauth-flow__offer-icon" aria-hidden="true">+</span>
+          <h2>Аккаунта пока нет</h2>
+          <p>Создать обычный аккаунт мирянина через {{ providerLabel }}? Если сервис передал имя и email, регистрация завершится сразу.</p>
+          <small>Нажимая «Создать аккаунт», вы принимаете <NuxtLink to="/legal/terms" target="_blank">условия использования</NuxtLink> и <NuxtLink to="/legal/privacy" target="_blank">политику конфиденциальности</NuxtLink>.</small>
+          <div class="oauth-flow__offer-actions">
+            <button type="button" class="oauth-flow__submit" :disabled="!legalRequest.data.value" @click="acceptRegistrationOffer">Да, создать аккаунт</button>
+            <button type="button" class="oauth-flow__secondary" @click="openRegistrationForm">Выбрать другой тип</button>
+            <button type="button" class="oauth-flow__text-button" @click="declineRegistrationOffer">Нет, вернуться</button>
+          </div>
+        </section>
+
+        <form v-if="flowMode === 'register' && !successMessage" class="oauth-flow__form" @submit.prevent="completeRegistration">
           <div v-if="contextLoading" class="oauth-flow__loading oauth-flow__loading--compact" role="status" aria-live="polite">
             <span class="oauth-flow__spinner" aria-hidden="true" />
             <strong>Получаем данные профиля</strong>
@@ -267,7 +326,7 @@ useHead({
         </form>
 
         <nav v-if="errorMessage || successMessage" class="oauth-flow__links">
-          <NuxtLink v-if="intent === 'login'" to="/?register=1">Регистрация через соцсеть</NuxtLink>
+          <NuxtLink v-if="flowMode === 'login'" to="/?register=1">Регистрация через соцсеть</NuxtLink>
           <NuxtLink to="/?login=1">Войти по email</NuxtLink>
         </nav>
       </article>
@@ -442,6 +501,36 @@ useHead({
 .oauth-flow__message--success { border-color: #a8d1b1; background: #f2fbf4; color: #347343; }
 .oauth-flow__legal button { margin-left: 6px; border: 0; background: transparent; color: var(--flow-primary); font-weight: 600; text-decoration: underline; cursor: pointer; }
 
+.oauth-flow__offer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--flow-border);
+  border-radius: 14px;
+  background: #f8f9fc;
+  text-align: center;
+}
+
+.oauth-flow__offer-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(64, 81, 137, .12);
+  color: var(--flow-primary);
+  font-size: 25px;
+  line-height: 1;
+}
+
+.oauth-flow__offer h2 { color: var(--flow-text); font: 700 28px/1.1 'Cormorant Garamond', Georgia, serif; }
+.oauth-flow__offer p { color: var(--flow-muted); font-size: 14px; line-height: 1.6; }
+.oauth-flow__offer small { color: var(--flow-muted); font-size: 11px; line-height: 1.55; }
+.oauth-flow__offer small a { color: var(--flow-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.oauth-flow__offer-actions { width: 100%; display: grid; gap: 9px; margin-top: 4px; }
+
 .oauth-flow__form { display: flex; flex-direction: column; gap: 17px; }
 .oauth-flow__form > label:not(.consent-field) { display: flex; flex-direction: column; gap: 7px; }
 .oauth-flow__form label > span:first-child { color: var(--flow-text); font-size: 13px; font-weight: 600; }
@@ -483,6 +572,22 @@ useHead({
 
 .oauth-flow__submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(45, 58, 99, .3); }
 .oauth-flow__submit:disabled { cursor: wait; opacity: .6; }
+
+.oauth-flow__secondary,
+.oauth-flow__text-button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--flow-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.oauth-flow__secondary { border: 1px solid var(--flow-border); }
+.oauth-flow__text-button { border: 0; background: transparent; color: var(--flow-muted); font-size: 13px; }
+.oauth-flow__secondary:hover { border-color: var(--flow-primary); }
+.oauth-flow__text-button:hover { color: var(--flow-primary); }
 
 .oauth-flow__links {
   display: flex;
