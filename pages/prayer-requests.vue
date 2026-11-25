@@ -301,8 +301,8 @@ useSeoMeta({
 .prayer-topic-grid small, .prayer-request-form > label small { color: var(--text-secondary); font-weight: 400; line-height: 1.4; }
 .my-prayer-requests > header p { margin: 0; color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .my-prayer-requests h2 { margin: .25rem 0 0; }
-.my-prayer-requests__list { min-width: 0; display: grid; gap: .75rem; }
-.my-prayer-requests article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; }
+.my-prayer-requests__list { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.my-prayer-requests article { min-width: 0; width: 100%; max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; }
 .my-prayer-requests article > div { min-width: 0; }
 .my-prayer-requests article strong { overflow-wrap: anywhere; word-break: break-word; }
 .my-prayer-requests article p { margin: .45rem 0; }

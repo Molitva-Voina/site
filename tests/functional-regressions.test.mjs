@@ -67,6 +67,8 @@ test('responsive workspaces contain long prayer and moderation content', async (
   const appCss = await source('../assets/css/app.css')
   const cabinetCss = await source('../assets/css/legacy-cabinet.css')
 
+  assert.match(requests, /\.my-prayer-requests__list \{[^}]*grid-template-columns: minmax\(0, 1fr\);/)
+  assert.match(requests, /\.my-prayer-requests article \{[^}]*min-width: 0;[^}]*max-width: 100%;/)
   assert.match(requests, /\.my-prayer-requests article > div \{ min-width: 0; \}/)
   assert.match(requests, /\.my-prayer-requests article strong \{[^}]*overflow-wrap: anywhere;/)
   assert.match(appCss, /\.moderation-page \{[^}]*min-width: 0;[^}]*max-width: 100%;/)
