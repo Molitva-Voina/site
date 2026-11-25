@@ -451,21 +451,32 @@ useHead({
     :data-header-variant="safeSetting('headerVariant', 'default')"
     :data-footer-variant="safeSetting('footerVariant', 'default')"
   >
-    <div v-if="landingEditor.enabled.value" class="editor-toolbar" :class="{ 'editor-toolbar--collapsed': editorToolbarCollapsed }" role="status" data-editor-ui="true">
-      <button
-        type="button"
-        class="editor-toolbar__toggle"
-        :aria-label="editorToolbarCollapsed ? 'Развернуть панель публикации' : 'Свернуть панель публикации'"
-        :aria-expanded="!editorToolbarCollapsed"
-        @click="editorToolbarCollapsed = !editorToolbarCollapsed"
-      >{{ editorToolbarCollapsed ? '‹' : '›' }}</button>
-      <template v-if="!editorToolbarCollapsed">
+    <Transition name="editor-toolbar-slide">
+      <div v-if="landingEditor.enabled.value && !editorToolbarCollapsed" class="editor-toolbar" role="status" data-editor-ui="true">
+        <button
+          type="button"
+          class="editor-toolbar__toggle"
+          aria-label="Свернуть панель публикации"
+          aria-expanded="true"
+          @click="editorToolbarCollapsed = true"
+        >⌄</button>
         <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
         <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
         <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
         <NuxtLink to="/landing">Завершить редактирование</NuxtLink>
-      </template>
-    </div>
+      </div>
+    </Transition>
+    <Transition name="editor-handle-slide">
+      <button
+        v-if="landingEditor.enabled.value && editorToolbarCollapsed"
+        type="button"
+        class="editor-toolbar-handle"
+        data-editor-ui="true"
+        aria-label="Развернуть панель публикации"
+        aria-expanded="false"
+        @click="editorToolbarCollapsed = false"
+      >‹</button>
+    </Transition>
     <nav id="navbar" class="navbar" :class="{ scrolled }">
       <a href="#hero" class="nav-logo" @click="closeMenu">
         <img
