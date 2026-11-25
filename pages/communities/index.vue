@@ -249,6 +249,11 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <span>{{ myError }}</span>
         <AppButton variant="secondary" @click="loadMine">Повторить</AppButton>
       </div>
+      <div v-else-if="scope === 'mine' && bootstrapped && !authenticated" class="product-state">
+        <strong>Войдите, чтобы увидеть свои сообщества</strong>
+        <span>После входа здесь появятся сообщества, которыми вы управляете или в которых участвуете.</span>
+        <AppButton to="/login?redirect=%2Fcommunities%3Fmine%3D1">Войти</AppButton>
+      </div>
       <div v-else-if="!visibleCommunities.length" class="product-state">
         <strong>{{ search ? 'Ничего не найдено' : scope === 'mine' ? 'У вас пока нет сообществ' : 'Каталог пока пуст' }}</strong>
         <span>{{ search ? 'Попробуйте изменить поисковый запрос.' : canCreateCommunities ? 'Ваши права позволяют создать первое сообщество.' : 'Новые сообщества появятся здесь после публикации.' }}</span>

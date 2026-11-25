@@ -26,6 +26,8 @@ let mobileHubHistoryActive = false
 let pendingMobileHubRoute: string | undefined
 let pendingMobileHubAction: 'prayer-request' | undefined
 
+const authenticated = computed(() => auth.authenticated.value)
+
 const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
   || (auth.authenticated.value ? 'Профиль' : 'Войти'))
@@ -63,7 +65,7 @@ const navItems = computed(() => [
 ] as const)
 
 const secondaryItems = computed(() => [
-  ...(!isAdministrator.value ? [
+  ...(authenticated.value && !isAdministrator.value ? [
     { id: 'my-communities', icon: 'my-communities', label: 'Мои сообщества', to: '/communities?mine=1' },
     { id: 'my-broadcasts', icon: 'broadcasts', label: 'Мои трансляции', to: '/broadcasts?mine=1&active=1', children: [
     { label: 'Активные', to: '/broadcasts?mine=1&active=1' },
@@ -205,9 +207,12 @@ watch(isMobileViewport, (mobile) => {
           <span aria-hidden="true">⌄</span>
         </button>
         <div v-if="profileOpen" class="legacy-user-dropdown">
-          <NuxtLink to="/profile">◯ Профиль</NuxtLink>
-          <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
-          <button type="button" @click="logout">↪ Выход</button>
+          <template v-if="authenticated">
+            <NuxtLink to="/profile">◯ Профиль</NuxtLink>
+            <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
+            <button type="button" @click="logout">↪ Выход</button>
+          </template>
+          <NuxtLink v-else to="/login">↪ Войти</NuxtLink>
         </div>
       </div>
     </header>
@@ -245,7 +250,7 @@ watch(isMobileViewport, (mobile) => {
             <NuxtLink v-for="child in item.children" :key="child.to" :to="child.to" :class="{ active: isChildActive(child.to) }" :aria-current="isChildActive(child.to) ? 'page' : undefined">{{ child.label }}</NuxtLink>
           </div>
         </template>
-        <button class="app-nav-item legacy-nav-item legacy-logout" type="button" @click="logout"><AppNavIcon name="logout" /><span>Выход</span></button>
+        <button v-if="authenticated" class="app-nav-item legacy-nav-item legacy-logout" type="button" @click="logout"><AppNavIcon name="logout" /><span>Выход</span></button>
       </nav>
     </aside>
     <button v-if="sidebarOpen" class="legacy-sidebar-overlay" type="button" aria-label="Закрыть меню" @click="sidebarOpen = false" />
@@ -280,13 +285,13 @@ watch(isMobileViewport, (mobile) => {
         <small>Разделы</small>
       </button>
       <NuxtLink
-        to="/profile"
+        :to="authenticated ? '/profile' : '/login'"
         class="app-bottom-nav__item"
         :class="{ 'app-bottom-nav__item--active': isActive('profile') }"
         :aria-current="isActive('profile') ? 'page' : undefined"
       >
         <AppNavIcon name="profile" />
-        <small>Профиль</small>
+        <small>{{ authenticated ? 'Профиль' : 'Войти' }}</small>
       </NuxtLink>
     </nav>
 

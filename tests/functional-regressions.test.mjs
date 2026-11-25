@@ -62,6 +62,19 @@ test('prayer request modal supports general and community review queues', async 
   assert.doesNotMatch(broadcasts, /route\.query\.create/)
 })
 
+test('responsive workspaces contain long prayer and moderation content', async () => {
+  const requests = await source('../pages/prayer-requests.vue')
+  const appCss = await source('../assets/css/app.css')
+  const cabinetCss = await source('../assets/css/legacy-cabinet.css')
+
+  assert.match(requests, /\.my-prayer-requests article > div \{ min-width: 0; \}/)
+  assert.match(requests, /\.my-prayer-requests article strong \{[^}]*overflow-wrap: anywhere;/)
+  assert.match(appCss, /\.moderation-page \{[^}]*min-width: 0;[^}]*max-width: 100%;/)
+  assert.match(appCss, /\.moderation-tabs \{[^}]*overflow-x: auto;/)
+  assert.match(cabinetCss, /\.legacy-main-area \{[^}]*min-width: 0;/)
+  assert.match(cabinetCss, /\.legacy-page-content \{ min-width: 0;/)
+})
+
 test('live room mirrors the PHP prayer, audio, participant and chat layout', async () => {
   const page = await source('../pages/live/[id].vue')
   const player = await source('../components/app/PrayerBroadcastPlayer.vue')

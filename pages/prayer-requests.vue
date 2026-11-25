@@ -253,7 +253,7 @@ useSeoMeta({
 </template>
 
 <style scoped>
-.prayer-request-page { display: grid; gap: 1.5rem; }
+.prayer-request-page { min-width: 0; display: grid; gap: 1.5rem; }
 .prayer-request-page .product-page__hero { padding-bottom: 1rem; }
 .prayer-request-page .product-page__hero h2 { font-size: clamp(1.75rem, 3vw, 2.35rem); line-height: 1.15; }
 .linked-prayer-note { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border-accent); border-radius: 4px; background: var(--bg-surface); }
@@ -262,7 +262,7 @@ useSeoMeta({
 .linked-prayer-note small { color: var(--text-secondary); }
 .linked-prayer-note strong { overflow-wrap: anywhere; }
 .linked-prayer-note a { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 700; }
-.prayer-request-form, .my-prayer-requests { display: grid; gap: 1.25rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.5rem; background: var(--bg-surface); }
+.prayer-request-form, .my-prayer-requests { min-width: 0; display: grid; gap: 1.25rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.5rem; background: var(--bg-surface); }
 .prayer-request-form > label { display: grid; gap: .5rem; font-weight: 700; }
 .prayer-request-form select, .prayer-request-form textarea { width: 100%; padding: .85rem 1rem; border: 1px solid var(--border-default); border-radius: .8rem; background: var(--bg-raised); color: inherit; font: inherit; }
 .community-picker { display: grid; gap: .75rem; padding: 0; border: 0; }
@@ -301,8 +301,10 @@ useSeoMeta({
 .prayer-topic-grid small, .prayer-request-form > label small { color: var(--text-secondary); font-weight: 400; line-height: 1.4; }
 .my-prayer-requests > header p { margin: 0; color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .my-prayer-requests h2 { margin: .25rem 0 0; }
-.my-prayer-requests__list { display: grid; gap: .75rem; }
+.my-prayer-requests__list { min-width: 0; display: grid; gap: .75rem; }
 .my-prayer-requests article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; }
+.my-prayer-requests article > div { min-width: 0; }
+.my-prayer-requests article strong { overflow-wrap: anywhere; word-break: break-word; }
 .my-prayer-requests article p { margin: .45rem 0; }
 .my-prayer-requests article span { display: inline-block; margin-right: .7rem; color: var(--accent); font-size: .78rem; font-weight: 800; text-transform: uppercase; }
 .my-prayer-requests article small { color: var(--text-secondary); }
