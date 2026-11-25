@@ -46,3 +46,35 @@ test('public CMS bootstrap runs during SSR and the page consumes the complete fi
     "sectionAssetUrl('cta', 'backgroundAssetId')",
   ]) assert.ok(page.includes(binding), `missing CMS binding: ${binding}`)
 })
+
+test('landing editor exposes every narrative block and manages repeatable tiles', async () => {
+  const page = await source('../components/LandingPage.vue')
+  const editor = await source('../composables/useLandingEditor.ts')
+  const css = await source('../assets/css/main.css')
+  const landingCss = await source('../assets/css/legacy-landing.css')
+
+  for (const key of [
+    'content.about.eyebrow',
+    'content.about.bodySupplement',
+    'content.about.quote',
+    'content.features.subtitle',
+    'content.broadcasts.title',
+    'content.broadcasts.subtitle',
+    'content.miracles.title',
+    'content.miracles.subtitle',
+    'content.community.eyebrow',
+    'content.spiritual.supplement',
+    'content.cta.reference',
+    'content.contacts.eyebrow',
+    'content.footer.tagline',
+  ]) assert.ok(page.includes(`data-editor-key="${key}"`), `missing editable text: ${key}`)
+
+  assert.match(page, /data-editor-key="`content\.features\.items\.\$\{item\.id\}\.icon`"/)
+  assert.match(page, /data-editor-key="`content\.community\.items\.\$\{item\.id\}\.body`"/)
+  assert.match(page, /@click="addTile\('features'\)"/)
+  assert.match(page, /@click="addTile\('community'\)"/)
+  assert.match(page, /@click="removeTile\('features', item\.id\)"/)
+  assert.match(editor, /const setContentItems =/)
+  assert.match(css, /\.editor-toolbar--collapsed \{[^}]*top: 50%;[^}]*right: 0;/)
+  assert.match(landingCss, /\.cms-tile-add \{/)
+})

@@ -383,6 +383,23 @@ export const useLandingEditor = () => {
     content.value = { ...content.value, sections }
   }
 
+  const setContentItems = (section: 'features' | 'community', items: Array<Record<string, unknown>>) => {
+    if (!isRevisionContent(content.value)) throw new Error('Редактирование плиток поддерживается только схемой лендинга v2.')
+    const current = content.value.content?.[section]
+    if (!current || typeof current !== 'object') throw new Error('Раздел лендинга недоступен для редактирования.')
+    content.value = {
+      ...content.value,
+      content: {
+        ...content.value.content,
+        [section]: {
+          ...current,
+          items: items.map(item => JSON.parse(JSON.stringify(item)) as Record<string, unknown>),
+        },
+      },
+    }
+    markChanged(`content.${section}.items`)
+  }
+
   const setImageAsset = (entryKey: string, assetId: string) => {
     if (!isRevisionContent(content.value)) throw new Error('CMS asset поддерживается только схемой лендинга v2.')
     const semanticDocument = applySemanticLandingImage(content.value, entryKey, assetId)
@@ -448,6 +465,7 @@ export const useLandingEditor = () => {
     publish,
     setEntries,
     setRolePoints,
+    setContentItems,
     setImageAsset,
     uploadImage,
     getAssetPublicUrl: getCmsAssetPublicUrl,

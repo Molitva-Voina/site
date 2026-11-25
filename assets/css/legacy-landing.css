@@ -392,6 +392,37 @@
             position: relative;
             box-shadow: var(--shadow-sm);
         }
+        .cms-tile-remove {
+            position: absolute;
+            z-index: 3;
+            top: 10px;
+            right: 10px;
+            width: 34px;
+            height: 34px;
+            border: 1px solid rgba(176, 54, 54, .32);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .92);
+            color: #9f2f2f;
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .cms-tile-remove:disabled { opacity: .45; cursor: wait; }
+        .cms-tile-add {
+            min-height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 24px auto 0;
+            padding: 0 22px;
+            border: 1px dashed var(--primary);
+            border-radius: var(--radius);
+            background: rgba(64, 81, 137, .05);
+            color: var(--primary-dark);
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .cms-tile-add:disabled { opacity: .5; cursor: wait; }
         .feature-card:hover {
             transform: translateY(-6px);
             box-shadow: var(--shadow-lg);
@@ -450,6 +481,7 @@
         }
         .community-card {
             min-width: 0;
+            min-height: 0;
             background: var(--bg-card);
             border: 1px solid var(--border-primary);
             border-radius: var(--radius);
@@ -458,6 +490,7 @@
             transition: all 0.35s;
             box-shadow: var(--shadow-sm);
             overflow: hidden;
+            position: relative;
         }
         .community-card:hover {
             transform: translateY(-5px);
@@ -465,10 +498,11 @@
             border-color: var(--primary);
         }
         .community-card-icon { font-size: 40px; margin-bottom: 18px; display: block; color: var(--primary); }
+        .community-card-icon img { width: 44px; height: 44px; object-fit: contain; }
         .community-card h3 {
-            display: -webkit-box;
+            display: block;
             max-width: 100%;
-            overflow: hidden;
+            overflow: visible;
             font-size: 20px;
             line-height: 1.35;
             font-weight: 600;
@@ -476,20 +510,16 @@
             margin-bottom: 10px;
             overflow-wrap: anywhere;
             word-break: break-word;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: 2;
         }
         .community-card p {
-            display: -webkit-box;
+            display: block;
             max-width: 100%;
-            overflow: hidden;
+            overflow: visible;
             font-size: 15px;
             line-height: 1.65;
             color: var(--text-medium);
             overflow-wrap: anywhere;
             word-break: break-word;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: 2;
         }
 
         /* ===== SPIRITUAL ===== */
@@ -927,6 +957,7 @@
             .hero { padding: 90px 16px 60px; }
             .hero-cross { font-size: 34px; }
             .feature-card, .community-card { padding: 26px 18px; }
+            .community-card { min-height: 0; }
             
             .modal-container { margin: 10px; }
             .modal-content { padding: 28px 20px 20px; }

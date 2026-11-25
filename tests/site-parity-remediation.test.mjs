@@ -139,7 +139,7 @@ test('mobile news header cannot overflow its card', async () => {
   assert.match(css, /\.legacy-news-card__actions \{ width: 100%/)
 })
 
-test('broadcast and community card copy is clamped to two lines', async () => {
+test('cabinet cards stay clamped while landing community copy remains fully readable', async () => {
   const cabinetCss = await source('../assets/css/legacy-cabinet.css')
   const mainCss = await source('../assets/css/main.css')
   const landingCss = await source('../assets/css/legacy-landing.css')
@@ -150,7 +150,9 @@ test('broadcast and community card copy is clamped to two lines', async () => {
   assert.match(cabinetCss, /\.legacy-community-card p \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
   assert.match(cabinetCss, /\.legacy-request-card header h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
   assert.match(mainCss, /\.broadcast-card h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
-  assert.match(landingCss, /\.community-card h3 \{[^}]*overflow-wrap: anywhere[^}]*-webkit-line-clamp: 2/)
+  assert.match(landingCss, /\.community-card h3 \{[^}]*display: block;[^}]*overflow: visible;/)
+  assert.match(landingCss, /\.community-card p \{[^}]*display: block;[^}]*overflow: visible;/)
+  assert.doesNotMatch(landingCss, /\.community-card (?:h3|p) \{[^}]*-webkit-line-clamp/)
 })
 
 test('landing preserves PHP copy details and fixed-size circular logo', async () => {

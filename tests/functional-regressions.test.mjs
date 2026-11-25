@@ -119,7 +119,9 @@ test('shared broadcasts offer authenticated or capacity-aware guest entry', asyn
   assert.match(presenter, /remaining: Math\.max\(0, limit - used\)/)
   assert.match(session, /ShareLinkButton :path="`\/sessions\/\$\{id\}`"/)
   assert.match(community, /ShareLinkButton :path="`\/communities\/\$\{props\.community\.id\}`"/)
-  assert.match(share, /navigator\.share/)
+  assert.match(share, /const shareApi = .*\.share/)
+  assert.match(share, /shareApi\.call\(navigator, shareData\)/)
+  assert.match(share, /matchMedia\('\(pointer: coarse\)'\)/)
   assert.match(share, /navigator\.clipboard\.writeText/)
 })
 

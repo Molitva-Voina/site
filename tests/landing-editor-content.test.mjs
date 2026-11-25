@@ -13,8 +13,8 @@ const importedDocument = () => ({
     header: { brand: 'Молитва Воина', logoAssetId: null, navigation: [] },
     hero: { title: 'Старый заголовок', subtitle: 'Подзаголовок', backgroundAssetId: null, actions: [] },
     about: { title: 'О проекте', body: 'Исходный текст', imageAssetId: null },
-    features: { title: 'Возможности', items: [] },
-    community: { title: 'Сообщество', body: 'Община', imageAssetId: null, actions: [], items: [] },
+    features: { title: 'Возможности', items: [{ id: 'first-card', icon: '☦', title: 'Первая плитка', body: 'Первый текст' }] },
+    community: { title: 'Сообщество', body: 'Община', imageAssetId: null, actions: [], items: [{ id: 'groups', icon: '🌿', title: 'Группы', body: 'Описание групп' }] },
     spiritual: { title: 'Духовная жизнь', body: 'Традиции', items: [] },
     cta: { title: 'Присоединиться', body: 'Вместе', backgroundAssetId: null, actions: [] },
     contacts: { title: 'Контакты', body: '', showContactChannels: true },
@@ -49,4 +49,19 @@ test('semantic hero image is stored in document.content rather than a missing se
     semanticEntriesFromDocument(saved)['image:content.hero.backgroundAssetId'].assetId,
     '812',
   )
+})
+
+test('semantic landing entries update repeatable tile text and icons by stable id', () => {
+  const source = importedDocument()
+  const entries = semanticEntriesFromDocument(source)
+  entries['text:content.features.items.first-card.icon'] = { kind: 'text', value: '🕊️' }
+  entries['text:content.features.items.first-card.title'] = { kind: 'text', value: 'Обновлённая плитка' }
+  entries['text:content.community.items.groups.body'] = { kind: 'text', value: 'Полный текст без сокращения' }
+
+  const saved = applySemanticLandingEntries(source, entries)
+
+  assert.equal(saved.content.features.items[0].icon, '🕊️')
+  assert.equal(saved.content.features.items[0].title, 'Обновлённая плитка')
+  assert.equal(saved.content.community.items[0].body, 'Полный текст без сокращения')
+  assert.equal(source.content.features.items[0].title, 'Первая плитка')
 })

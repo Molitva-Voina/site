@@ -8,7 +8,8 @@ import { getLandingMiracles, getLandingSessions, getLegalDocument } from '~/shar
 type ModalName = 'login' | 'recover' | 'register' | 'privacy' | 'terms' | 'generic' | null
 type AccountKind = 'LAYPERSON' | 'CLERGY' | 'CHURCH'
 interface CmsLink { id: string, label: string, href: string }
-interface CmsFeature { id: string, title: string, body: string, iconAssetId?: string | null, href?: string | null }
+interface CmsFeature { id: string, title: string, body: string, icon?: string, iconAssetId?: string | null, href?: string | null }
+interface CmsContact { id: string, channelType: string, label: string, value: string, note: string }
 
 const auth = useAuth()
 const landingEditor = useLandingEditor()
@@ -16,6 +17,8 @@ await landingEditor.bootstrap()
 const route = useRoute()
 const clientMounted = ref(false)
 const inlineEditor = ref<InstanceType<typeof LandingInlineEditor> | null>(null)
+const editorToolbarCollapsed = ref(false)
+const tileMutationPending = ref(false)
 const activeModal = ref<ModalName>(null)
 const previousAuthModal = ref<'login' | 'recover' | 'register' | null>(null)
 const menuOpen = ref(false)
@@ -96,6 +99,15 @@ const isCmsFeature = (value: unknown): value is CmsFeature => Boolean(
   && typeof (value as CmsFeature).title === 'string'
   && typeof (value as CmsFeature).body === 'string',
 )
+const isCmsContact = (value: unknown): value is CmsContact => Boolean(
+  value
+  && typeof value === 'object'
+  && typeof (value as CmsContact).id === 'string'
+  && typeof (value as CmsContact).channelType === 'string'
+  && typeof (value as CmsContact).label === 'string'
+  && typeof (value as CmsContact).value === 'string'
+  && typeof (value as CmsContact).note === 'string',
+)
 const cmsLinks = (section: string, field: string) => {
   const value = cmsContent.value[section]?.[field]
   return Array.isArray(value) ? value.filter(isCmsLink) : []
@@ -103,6 +115,10 @@ const cmsLinks = (section: string, field: string) => {
 const cmsFeatures = (section: string) => {
   const value = cmsContent.value[section]?.items
   return Array.isArray(value) ? value.filter(isCmsFeature) : []
+}
+const cmsContacts = () => {
+  const value = cmsContent.value.contacts?.items
+  return Array.isArray(value) ? value.filter(isCmsContact) : []
 }
 const defaultHeaderNavigation: CmsLink[] = [
   { id: 'about', label: 'О проекте', href: '#about' },
@@ -118,17 +134,17 @@ const defaultHeroActions: CmsLink[] = [
   { id: 'about', label: 'Узнать больше', href: '#about' },
 ]
 const defaultFeatures: CmsFeature[] = [
-  { id: 'create', title: 'Создавайте молитвы', body: 'Запускайте онлайн-молитвы в прямом эфире или планируйте их на определённое время. Аудиоконференция и чат — всё в одном месте.' },
-  { id: 'invite', title: 'Приглашайте участников', body: 'Приглашайте к участию родных, друзей или всех желающих. Молитвы могут быть открытыми для всех или частными — для узкого круга.' },
-  { id: 'text', title: 'Выбирайте текст молитвы', body: 'Подбирайте текст молитвы в соответствии с церковной традицией — в полном согласии с православным календарём и уставом.' },
-  { id: 'intention', title: 'Указывайте намерение', body: 'Определяйте цель молитвы — о здравии, упокоении, помощи в жизненных обстоятельствах или благодарение.' },
-  { id: 'join', title: 'Присоединяйтесь', body: 'Находите уже запланированные молитвы и участвуйте в них. Будьте вместе в вере, даже находясь далеко друг от друга.' },
-  { id: 'clergy', title: 'Благословение священнослужителей', body: 'Зарегистрированные священнослужители доступны на платформе. При желании вы можете обратиться к ним за благословением и духовным советом.' },
+  { id: 'create', icon: '🔔', title: 'Создавайте молитвы', body: 'Запускайте онлайн-молитвы в прямом эфире или планируйте их на определённое время. Аудиоконференция и чат — всё в одном месте.' },
+  { id: 'invite', icon: '👥', title: 'Приглашайте участников', body: 'Приглашайте к участию родных, друзей или всех желающих. Молитвы могут быть открытыми для всех или частными — для узкого круга.' },
+  { id: 'text', icon: '📖', title: 'Выбирайте текст молитвы', body: 'Подбирайте текст молитвы в соответствии с церковной традицией — в полном согласии с православным календарём и уставом.' },
+  { id: 'intention', icon: '🕯️', title: 'Указывайте намерение', body: 'Определяйте цель молитвы — о здравии, упокоении, помощи в жизненных обстоятельствах или благодарение.' },
+  { id: 'join', icon: '📅', title: 'Присоединяйтесь', body: 'Находите уже запланированные молитвы и участвуйте в них. Будьте вместе в вере, даже находясь далеко друг от друга.' },
+  { id: 'clergy', icon: '⛪', title: 'Благословение священнослужителей', body: 'Зарегистрированные священнослужители доступны на платформе. При желании вы можете обратиться к ним за благословением и духовным советом.' },
 ]
 const defaultCommunityItems: CmsFeature[] = [
-  { id: 'groups', title: 'Сообщества по интересам', body: 'Создавайте и присоединяйтесь к группам по духовным темам, объединяйте единомышленников для совместного делания.' },
-  { id: 'stories', title: 'Размышления и свидетельства', body: 'Делитесь духовными размышлениями, свидетельствами и просьбами о молитве с другими участниками проекта.' },
-  { id: 'messages', title: 'Личные беседы', body: 'Общайтесь в личных беседах, поддерживайте друг друга в вере и укрепляйте братские связи.' },
+  { id: 'groups', icon: '🌿', title: 'Сообщества по интересам', body: 'Создавайте и присоединяйтесь к группам по духовным темам, объединяйте единомышленников для совместного делания.' },
+  { id: 'stories', icon: '✍️', title: 'Размышления и свидетельства', body: 'Делитесь духовными размышлениями, свидетельствами и просьбами о молитве с другими участниками проекта.' },
+  { id: 'messages', icon: '💬', title: 'Личные беседы', body: 'Общайтесь в личных беседах, поддерживайте друг друга в вере и укрепляйте братские связи.' },
 ]
 const defaultCtaActions: CmsLink[] = [
   { id: 'register', label: 'Зарегистрироваться', href: '#register' },
@@ -150,7 +166,7 @@ const cmsAssetIds = computed(() => {
   add(cmsContent.value.about?.imageAssetId)
   add(cmsContent.value.community?.imageAssetId)
   add(cmsContent.value.cta?.backgroundAssetId)
-  ;['features', 'spiritual'].forEach(section => cmsFeatures(section).forEach(item => add(item.iconAssetId)))
+  ;['features', 'community', 'spiritual'].forEach(section => cmsFeatures(section).forEach(item => add(item.iconAssetId)))
   return [...ids].sort()
 })
 const cmsAssetKey = computed(() => cmsAssetIds.value.join(','))
@@ -207,6 +223,57 @@ const publishedContacts = computed(() => contacts.data.value.length ? contacts.d
 const contactNote = (type: string, primary: boolean) => type === 'PHONE'
   ? 'Пн–Пт, 9:00–18:00 (МСК)'
   : type === 'EMAIL' ? 'Обязательно ответим всем' : primary ? 'Основной канал связи' : ''
+const landingContacts = computed<CmsContact[]>(() => {
+  const configured = cmsContacts()
+  if (configured.length) return configured
+  return publishedContacts.value.map((channel, index) => ({
+    id: `public-${index + 1}`,
+    channelType: channel.channelType,
+    label: channel.label || channel.channelType,
+    value: channel.value,
+    note: contactNote(channel.channelType, channel.isPrimary),
+  }))
+})
+
+const newTileId = (section: 'features' | 'community') => `${section === 'features' ? 'feature' : 'community'}-${Date.now().toString(36)}`
+const addTile = async (section: 'features' | 'community') => {
+  if (tileMutationPending.value) return
+  tileMutationPending.value = true
+  try {
+    const source = section === 'features' ? featureItems.value : communityItems.value
+    landingEditor.setContentItems(section, [
+      ...source.map(item => ({ ...item })),
+      {
+        id: newTileId(section),
+        icon: '☦',
+        title: 'Новая плитка',
+        body: 'Введите описание новой плитки',
+      },
+    ])
+    await landingEditor.save()
+  }
+  catch {
+    // useLandingEditor exposes the localized save error in the editor toolbar.
+  }
+  finally {
+    tileMutationPending.value = false
+  }
+}
+const removeTile = async (section: 'features' | 'community', itemId: string) => {
+  if (tileMutationPending.value) return
+  tileMutationPending.value = true
+  try {
+    const source = section === 'features' ? featureItems.value : communityItems.value
+    landingEditor.setContentItems(section, source.filter(item => item.id !== itemId).map(item => ({ ...item })))
+    await landingEditor.save()
+  }
+  catch {
+    // useLandingEditor exposes the localized save error in the editor toolbar.
+  }
+  finally {
+    tileMutationPending.value = false
+  }
+}
 
 const enabledOAuthProviders = computed(() => oauthProviders.data.value.filter(provider => provider.enabled))
 const currentLegalDocument = computed(() => activeModal.value === 'privacy'
@@ -384,11 +451,20 @@ useHead({
     :data-header-variant="safeSetting('headerVariant', 'default')"
     :data-footer-variant="safeSetting('footerVariant', 'default')"
   >
-    <div v-if="landingEditor.enabled.value" class="editor-toolbar" role="status" data-editor-ui="true">
-      <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
-      <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
-      <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
-      <NuxtLink to="/landing">Завершить редактирование</NuxtLink>
+    <div v-if="landingEditor.enabled.value" class="editor-toolbar" :class="{ 'editor-toolbar--collapsed': editorToolbarCollapsed }" role="status" data-editor-ui="true">
+      <button
+        type="button"
+        class="editor-toolbar__toggle"
+        :aria-label="editorToolbarCollapsed ? 'Развернуть панель публикации' : 'Свернуть панель публикации'"
+        :aria-expanded="!editorToolbarCollapsed"
+        @click="editorToolbarCollapsed = !editorToolbarCollapsed"
+      >{{ editorToolbarCollapsed ? '‹' : '›' }}</button>
+      <template v-if="!editorToolbarCollapsed">
+        <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
+        <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
+        <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
+        <NuxtLink to="/landing">Завершить редактирование</NuxtLink>
+      </template>
     </div>
     <nav id="navbar" class="navbar" :class="{ scrolled }">
       <a href="#hero" class="nav-logo" @click="closeMenu">
@@ -415,16 +491,16 @@ useHead({
         <div class="hero-content"><div class="hero-cross">☦</div><h1 class="hero-title" data-editor-key="content.hero.title">{{ cmsText('hero', 'title', 'Место общей молитвы, единства и духовной поддержки') }}</h1><p class="hero-subtitle" data-editor-key="content.hero.subtitle">{{ cmsText('hero', 'subtitle', 'Объединяйтесь в вере, поддерживайте друг друга и обращайтесь к Господу в едином духовном делании — находясь в разных уголках мира.') }}</p><div class="hero-buttons"><a v-for="(action, index) in heroActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)"><span>{{ action.label }}</span><svg v-if="index === 0" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></a></div></div>
         <div class="hero-scroll"><div class="hero-scroll-line" /></div>
       </section>
-      <section id="about" class="about"><div class="container"><div class="section-label reveal">О проекте</div><h2 class="section-title reveal" data-editor-key="content.about.title">{{ cmsText('about', 'title', 'Когда молитва объединяет') }}</h2><div class="about-content"><div class="about-text reveal"><p data-editor-key="content.about.body">{{ cmsText('about', 'body', 'В жизни каждого человека наступают моменты, когда особенно важно обратиться к Богу — с благодарностью, просьбой или покаянием. Но не всегда есть возможность быть рядом с близкими или собраться вместе в храме.') }}</p><p>Этот проект создан как <span class="highlight">пространство для совместной молитвы</span>, где люди могут объединяться в вере, поддерживать друг друга и обращаться к Господу в едином духовном делании, находясь в разных уголках мира.</p></div><div class="about-visual reveal reveal-delay-2"><img v-if="sectionAssetUrl('about', 'imageAssetId')" class="cms-section-image" :src="sectionAssetUrl('about', 'imageAssetId')" alt="" data-editor-key="content.about.imageAssetId"><div v-else class="about-card"><span class="about-card-icon">🕊️</span><div class="about-card-text">«Где двое или трое собраны во имя Моё, там Я посреди них»</div><div class="about-reference">Мф. 18:20</div></div></div></div></div></section>
-      <section id="how" class="how-it-works"><div class="container"><div class="section-label reveal">Как это работает</div><h2 class="section-title reveal" data-editor-key="content.features.title">{{ cmsText('features', 'title', 'Всё для совместной молитвы') }}</h2><p class="section-text reveal">Каждый пользователь может создать молитвенное пространство и пригласить к участию других верующих</p><div class="features-grid"><article v-for="(item, index) in featureItems" :key="item.id" class="feature-card reveal" :class="{ 'full-width': index === featureItems.length - 1 && featureItems.length % 3 === 0 }"><div class="feature-icon"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt=""><template v-else>{{ fallbackFeatureIcons[index] || '☦' }}</template></div><div><h3>{{ item.title }}</h3><p>{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></div></article></div></div></section>
-      <section id="broadcasts" class="landing-dynamic-section landing-broadcasts"><div class="container"><div class="section-label reveal">Предстоящие молитвы</div><h2 class="section-title reveal">Присоединитесь к общей молитве</h2><p class="section-text reveal">Ближайшие открытые трансляции, которые уже получили благословение.</p><div v-if="upcomingSessions.length" class="landing-dynamic-grid"><article v-for="session in upcomingSessions" :key="session.id" class="landing-dynamic-card reveal"><span class="landing-dynamic-card__mark">☦</span><time :datetime="session.plannedAt || undefined">{{ landingDate(session.plannedAt) }}</time><h3>{{ session.name }}</h3><p>{{ session.description || session.prayer?.name || 'Открытая соборная молитва' }}</p><a :href="`/sessions/${session.id}`" class="landing-card-link">Открыть молитву <span aria-hidden="true">→</span></a></article></div><p v-else class="landing-dynamic-empty">Новые открытые молитвы скоро появятся в расписании.</p><div class="landing-section-action"><a href="/broadcasts?future=1" class="btn-secondary">Все предстоящие молитвы</a></div></div></section>
-      <section id="miracles" class="landing-dynamic-section landing-miracles"><div class="container"><div class="section-label reveal">Чудеса на дорогах войны</div><h2 class="section-title reveal">Свидетельства веры и надежды</h2><p class="section-text reveal">Прочтите истории о помощи, спасении и неожиданной поддержке в трудные минуты.</p><div v-if="featuredMiracles.length" class="landing-dynamic-grid"><article v-for="miracle in featuredMiracles" :key="miracle.id" class="landing-dynamic-card landing-miracle-card reveal"><span class="landing-dynamic-card__mark">✧</span><time :datetime="miracle.publishedAt || miracle.createdAt">{{ landingDate(miracle.publishedAt || miracle.createdAt) }}</time><h3>{{ miracle.title }}</h3><p>{{ miracle.body }}</p><a href="/miracles" class="landing-card-link">Читать историю <span aria-hidden="true">→</span></a></article></div><p v-else class="landing-dynamic-empty">Первые свидетельства готовятся к публикации.</p><div class="landing-section-action"><a href="/miracles" class="btn-primary">Читать и поделиться своей историей</a></div></div></section>
-      <section id="community" class="community"><div class="container"><div class="section-label reveal">Сообщество и общение</div><h2 class="section-title reveal" data-editor-key="content.community.title">{{ cmsText('community', 'title', 'Больше, чем просто молитва') }}</h2><p class="section-text reveal" data-editor-key="content.community.body">{{ cmsText('community', 'body', 'Проект даёт возможность быть частью живой общины верующих') }}</p><img v-if="sectionAssetUrl('community', 'imageAssetId')" class="cms-section-image cms-section-image--wide" :src="sectionAssetUrl('community', 'imageAssetId')" alt="" data-editor-key="content.community.imageAssetId"><div class="community-grid"><article v-for="(item, index) in communityItems" :key="item.id" class="community-card reveal"><span class="community-card-icon">{{ fallbackCommunityIcons[index] || '☦' }}</span><h3>{{ item.title }}</h3><p>{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></article></div><div v-if="communityActions.length" class="cta-buttons cms-actions"><a v-for="(action, index) in communityActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)">{{ action.label }}</a></div></div></section>
-      <section id="spiritual" class="spiritual"><div class="container"><div class="section-label reveal">Духовная основа</div><h2 class="section-title reveal" data-editor-key="content.spiritual.title">{{ cmsText('spiritual', 'title', 'Верность традициям') }}</h2><div class="spiritual-box reveal"><p data-editor-key="content.spiritual.body">{{ cmsText('spiritual', 'body', 'Мы стремимся сохранить уважение к традициям Православной Церкви, понимая, что никакая онлайн-встреча не заменяет участия в Таинствах и живого присутствия в храме.') }}</p><template v-if="spiritualItems.length"><article v-for="item in spiritualItems" :key="item.id" class="cms-spiritual-item"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt=""><div><h3>{{ item.title }}</h3><p>{{ item.body }}</p></div></article></template><p v-else>Проект служит <span class="highlight">дополнением</span> — возможностью объединиться в молитве тогда, когда это особенно необходимо.</p></div></div></section>
-      <section id="cta" class="cta" data-editor-background data-editor-key="content.cta.backgroundAssetId" :data-editor-current="sectionAssetUrl('cta', 'backgroundAssetId')" :style="assetBackgroundStyle('cta', 'backgroundAssetId')"><div class="container"><div class="ornament-divider reveal"><span class="ornament-cross">☦</span></div><blockquote class="cta-quote reveal" data-editor-key="content.cta.title">{{ cmsText('cta', 'title', 'Где двое или трое собраны во имя Моё, там Я посреди них') }}</blockquote><div class="cta-ref reveal reveal-delay-1">Евангелие от Матфея 18:20</div><p class="cta-text reveal reveal-delay-2" data-editor-key="content.cta.body">{{ cmsText('cta', 'body', 'Присоединяйтесь к общей молитве, поддерживайте друг друга и укрепляйтесь в вере.') }}</p><div class="cta-buttons reveal reveal-delay-3"><a v-for="(action, index) in ctaActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)"><span>{{ action.label }}</span><svg v-if="index === 0" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></a></div></div></section>
-      <section id="contacts" class="contacts"><div class="container"><div class="section-label reveal">Контакты</div><h2 class="section-title reveal" data-editor-key="content.contacts.title">{{ cmsText('contacts', 'title', 'Свяжитесь с нами') }}</h2><p class="section-text reveal" data-editor-key="content.contacts.body">{{ cmsText('contacts', 'body', 'Если у вас возникли вопросы, предложения или вам нужна техническая помощь в использовании сервиса, наша команда всегда на связи.') }}</p><div v-if="cmsBoolean('contacts', 'showContactChannels', true)" class="contacts-grid reveal reveal-delay-2"><article v-for="channel in publishedContacts" :key="channel.id" class="contact-card" data-editor-dynamic="contact"><span class="contact-icon">{{ channel.channelType === 'PHONE' ? '📞' : channel.channelType === 'EMAIL' ? '✉️' : '💬' }}</span><h3>{{ channel.label || channel.channelType }}</h3><a :href="contactHref(channel.channelType, channel.value)" class="contact-link">{{ channel.value }}</a><p v-if="contactNote(channel.channelType, channel.isPrimary)" class="contact-note">{{ contactNote(channel.channelType, channel.isPrimary) }}</p></article></div></div></section>
+      <section id="about" class="about"><div class="container"><div class="section-label reveal" data-editor-key="content.about.eyebrow">{{ cmsText('about', 'eyebrow', 'О проекте') }}</div><h2 class="section-title reveal" data-editor-key="content.about.title">{{ cmsText('about', 'title', 'Когда молитва объединяет') }}</h2><div class="about-content"><div class="about-text reveal"><p data-editor-key="content.about.body">{{ cmsText('about', 'body', 'В жизни каждого человека наступают моменты, когда особенно важно обратиться к Богу — с благодарностью, просьбой или покаянием. Но не всегда есть возможность быть рядом с близкими или собраться вместе в храме.') }}</p><p data-editor-key="content.about.bodySupplement">{{ cmsText('about', 'bodySupplement', 'Этот проект создан как пространство для совместной молитвы, где люди могут объединяться в вере, поддерживать друг друга и обращаться к Господу в едином духовном делании, находясь в разных уголках мира.') }}</p></div><div class="about-visual reveal reveal-delay-2"><img v-if="sectionAssetUrl('about', 'imageAssetId')" class="cms-section-image" :src="sectionAssetUrl('about', 'imageAssetId')" alt="" data-editor-key="content.about.imageAssetId"><div v-else class="about-card"><span class="about-card-icon">🕊️</span><div class="about-card-text" data-editor-key="content.about.quote">{{ cmsText('about', 'quote', '«Где двое или трое собраны во имя Моё, там Я посреди них»') }}</div><div class="about-reference" data-editor-key="content.about.reference">{{ cmsText('about', 'reference', 'Мф. 18:20') }}</div></div></div></div></div></section>
+      <section id="how" class="how-it-works"><div class="container"><div class="section-label reveal" data-editor-key="content.features.eyebrow">{{ cmsText('features', 'eyebrow', 'Как это работает') }}</div><h2 class="section-title reveal" data-editor-key="content.features.title">{{ cmsText('features', 'title', 'Всё для совместной молитвы') }}</h2><p class="section-text reveal" data-editor-key="content.features.subtitle">{{ cmsText('features', 'subtitle', 'Каждый пользователь может создать молитвенное пространство и пригласить к участию других верующих') }}</p><div class="features-grid"><article v-for="(item, index) in featureItems" :key="item.id" class="feature-card reveal" :class="{ 'full-width': index === featureItems.length - 1 && featureItems.length % 3 === 0 }"><button v-if="landingEditor.enabled.value" type="button" class="cms-tile-remove" data-editor-ui="true" :disabled="tileMutationPending" aria-label="Удалить плитку" @click="removeTile('features', item.id)">×</button><div class="feature-icon"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt="" :data-editor-key="`content.features.items.${item.id}.iconAssetId`"><span v-else :data-editor-key="`content.features.items.${item.id}.icon`">{{ item.icon || fallbackFeatureIcons[index] || '☦' }}</span></div><div><h3 :data-editor-key="`content.features.items.${item.id}.title`">{{ item.title }}</h3><p :data-editor-key="`content.features.items.${item.id}.body`">{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></div></article></div><button v-if="landingEditor.enabled.value" type="button" class="cms-tile-add" data-editor-ui="true" :disabled="tileMutationPending || featureItems.length >= 30" @click="addTile('features')">＋ Добавить плитку</button></div></section>
+      <section id="broadcasts" class="landing-dynamic-section landing-broadcasts"><div class="container"><div class="section-label reveal" data-editor-key="content.broadcasts.eyebrow">{{ cmsText('broadcasts', 'eyebrow', 'Предстоящие молитвы') }}</div><h2 class="section-title reveal" data-editor-key="content.broadcasts.title">{{ cmsText('broadcasts', 'title', 'Присоединитесь к общей молитве') }}</h2><p class="section-text reveal" data-editor-key="content.broadcasts.subtitle">{{ cmsText('broadcasts', 'subtitle', 'Ближайшие открытые трансляции, которые уже получили благословение.') }}</p><div v-if="upcomingSessions.length" class="landing-dynamic-grid"><article v-for="session in upcomingSessions" :key="session.id" class="landing-dynamic-card reveal"><span class="landing-dynamic-card__mark">☦</span><time :datetime="session.plannedAt || undefined">{{ landingDate(session.plannedAt) }}</time><h3>{{ session.name }}</h3><p>{{ session.description || session.prayer?.name || 'Открытая соборная молитва' }}</p><a :href="`/sessions/${session.id}`" class="landing-card-link">Открыть молитву <span aria-hidden="true">→</span></a></article></div><p v-else class="landing-dynamic-empty" data-editor-key="content.broadcasts.emptyState">{{ cmsText('broadcasts', 'emptyState', 'Новые открытые молитвы скоро появятся в расписании.') }}</p><div class="landing-section-action"><a href="/broadcasts?future=1" class="btn-secondary">Все предстоящие молитвы</a></div></div></section>
+      <section id="miracles" class="landing-dynamic-section landing-miracles"><div class="container"><div class="section-label reveal" data-editor-key="content.miracles.eyebrow">{{ cmsText('miracles', 'eyebrow', 'Чудеса на дорогах войны') }}</div><h2 class="section-title reveal" data-editor-key="content.miracles.title">{{ cmsText('miracles', 'title', 'Свидетельства веры и надежды') }}</h2><p class="section-text reveal" data-editor-key="content.miracles.subtitle">{{ cmsText('miracles', 'subtitle', 'Прочтите истории о помощи, спасении и неожиданной поддержке в трудные минуты.') }}</p><div v-if="featuredMiracles.length" class="landing-dynamic-grid"><article v-for="miracle in featuredMiracles" :key="miracle.id" class="landing-dynamic-card landing-miracle-card reveal"><span class="landing-dynamic-card__mark">✧</span><time :datetime="miracle.publishedAt || miracle.createdAt">{{ landingDate(miracle.publishedAt || miracle.createdAt) }}</time><h3>{{ miracle.title }}</h3><p>{{ miracle.body }}</p><a href="/miracles" class="landing-card-link">Читать историю <span aria-hidden="true">→</span></a></article></div><p v-else class="landing-dynamic-empty" data-editor-key="content.miracles.emptyState">{{ cmsText('miracles', 'emptyState', 'Первые свидетельства готовятся к публикации.') }}</p><div class="landing-section-action"><a href="/miracles" class="btn-primary">Читать и поделиться своей историей</a></div></div></section>
+      <section id="community" class="community"><div class="container"><div class="section-label reveal" data-editor-key="content.community.eyebrow">{{ cmsText('community', 'eyebrow', 'Сообщество и общение') }}</div><h2 class="section-title reveal" data-editor-key="content.community.title">{{ cmsText('community', 'title', 'Больше, чем просто молитва') }}</h2><p class="section-text reveal" data-editor-key="content.community.body">{{ cmsText('community', 'body', 'Проект даёт возможность быть частью живой общины верующих') }}</p><img v-if="sectionAssetUrl('community', 'imageAssetId')" class="cms-section-image cms-section-image--wide" :src="sectionAssetUrl('community', 'imageAssetId')" alt="" data-editor-key="content.community.imageAssetId"><div class="community-grid"><article v-for="(item, index) in communityItems" :key="item.id" class="community-card reveal"><button v-if="landingEditor.enabled.value" type="button" class="cms-tile-remove" data-editor-ui="true" :disabled="tileMutationPending" aria-label="Удалить плитку" @click="removeTile('community', item.id)">×</button><span class="community-card-icon"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt="" :data-editor-key="`content.community.items.${item.id}.iconAssetId`"><span v-else :data-editor-key="`content.community.items.${item.id}.icon`">{{ item.icon || fallbackCommunityIcons[index] || '☦' }}</span></span><h3 :data-editor-key="`content.community.items.${item.id}.title`">{{ item.title }}</h3><p :data-editor-key="`content.community.items.${item.id}.body`">{{ item.body }}</p><a v-if="item.href" :href="item.href" class="cms-item-link">Подробнее</a></article></div><button v-if="landingEditor.enabled.value" type="button" class="cms-tile-add" data-editor-ui="true" :disabled="tileMutationPending || communityItems.length >= 30" @click="addTile('community')">＋ Добавить плитку</button><div v-if="communityActions.length" class="cta-buttons cms-actions"><a v-for="(action, index) in communityActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)">{{ action.label }}</a></div></div></section>
+      <section id="spiritual" class="spiritual"><div class="container"><div class="section-label reveal" data-editor-key="content.spiritual.eyebrow">{{ cmsText('spiritual', 'eyebrow', 'Духовная основа') }}</div><h2 class="section-title reveal" data-editor-key="content.spiritual.title">{{ cmsText('spiritual', 'title', 'Верность традициям') }}</h2><div class="spiritual-box reveal"><p data-editor-key="content.spiritual.body">{{ cmsText('spiritual', 'body', 'Мы стремимся сохранить уважение к традициям Православной Церкви, понимая, что никакая онлайн-встреча не заменяет участия в Таинствах и живого присутствия в храме.') }}</p><template v-if="spiritualItems.length"><article v-for="item in spiritualItems" :key="item.id" class="cms-spiritual-item"><img v-if="assetUrl(item.iconAssetId)" :src="assetUrl(item.iconAssetId)" alt="" :data-editor-key="`content.spiritual.items.${item.id}.iconAssetId`"><div><h3 :data-editor-key="`content.spiritual.items.${item.id}.title`">{{ item.title }}</h3><p :data-editor-key="`content.spiritual.items.${item.id}.body`">{{ item.body }}</p></div></article></template><p data-editor-key="content.spiritual.supplement">{{ cmsText('spiritual', 'supplement', 'Проект служит дополнением — возможностью объединиться в молитве тогда, когда это особенно необходимо.') }}</p></div></div></section>
+      <section id="cta" class="cta" data-editor-background data-editor-key="content.cta.backgroundAssetId" :data-editor-current="sectionAssetUrl('cta', 'backgroundAssetId')" :style="assetBackgroundStyle('cta', 'backgroundAssetId')"><div class="container"><div class="ornament-divider reveal"><span class="ornament-cross">☦</span></div><blockquote class="cta-quote reveal" data-editor-key="content.cta.title">{{ cmsText('cta', 'title', 'Где двое или трое собраны во имя Моё, там Я посреди них') }}</blockquote><div class="cta-ref reveal reveal-delay-1" data-editor-key="content.cta.reference">{{ cmsText('cta', 'reference', 'Евангелие от Матфея 18:20') }}</div><p class="cta-text reveal reveal-delay-2" data-editor-key="content.cta.body">{{ cmsText('cta', 'body', 'Присоединяйтесь к общей молитве, поддерживайте друг друга и укрепляйтесь в вере.') }}</p><div class="cta-buttons reveal reveal-delay-3"><a v-for="(action, index) in ctaActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)"><span>{{ action.label }}</span><svg v-if="index === 0" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></a></div></div></section>
+      <section id="contacts" class="contacts"><div class="container"><div class="section-label reveal" data-editor-key="content.contacts.eyebrow">{{ cmsText('contacts', 'eyebrow', 'Контакты') }}</div><h2 class="section-title reveal" data-editor-key="content.contacts.title">{{ cmsText('contacts', 'title', 'Свяжитесь с нами') }}</h2><p class="section-text reveal" data-editor-key="content.contacts.body">{{ cmsText('contacts', 'body', 'Если у вас возникли вопросы, предложения или вам нужна техническая помощь в использовании сервиса, наша команда всегда на связи.') }}</p><div v-if="cmsBoolean('contacts', 'showContactChannels', true)" class="contacts-grid reveal reveal-delay-2"><article v-for="channel in landingContacts" :key="channel.id" class="contact-card"><span class="contact-icon">{{ channel.channelType === 'PHONE' ? '📞' : channel.channelType === 'EMAIL' ? '✉️' : '💬' }}</span><h3 :data-editor-key="`content.contacts.items.${channel.id}.label`">{{ channel.label }}</h3><a :href="contactHref(channel.channelType, channel.value)" class="contact-link" :data-editor-key="`content.contacts.items.${channel.id}.value`">{{ channel.value }}</a><p class="contact-note" :data-editor-key="`content.contacts.items.${channel.id}.note`">{{ channel.note }}</p></article></div></div></section>
     </main>
-    <footer class="footer"><div class="footer-logo">☦ <span data-editor-key="content.footer.brand">{{ cmsText('footer', 'brand', 'МолитваВоина') }}</span></div><nav v-if="footerNavigation.length" class="footer-navigation" aria-label="Навигация в подвале"><a v-for="item in footerNavigation" :key="item.id" :href="item.href">{{ item.label }}</a></nav><div class="footer-ornament">✦ ✦ ✦</div><p class="footer-text">Место общей молитвы, единства и духовной поддержки</p><p class="footer-text footer-copyright">© {{ new Date().getFullYear() }} <span data-editor-key="content.footer.copyright">{{ cmsText('footer', 'copyright', 'Все права защищены') }}</span></p></footer>
+    <footer class="footer"><div class="footer-logo">☦ <span data-editor-key="content.footer.brand">{{ cmsText('footer', 'brand', 'МолитваВоина') }}</span></div><nav v-if="footerNavigation.length" class="footer-navigation" aria-label="Навигация в подвале"><a v-for="item in footerNavigation" :key="item.id" :href="item.href">{{ item.label }}</a></nav><div class="footer-ornament">✦ ✦ ✦</div><p class="footer-text" data-editor-key="content.footer.tagline">{{ cmsText('footer', 'tagline', 'Место общей молитвы, единства и духовной поддержки') }}</p><p class="footer-text footer-copyright">© {{ new Date().getFullYear() }} <span data-editor-key="content.footer.copyright">{{ cmsText('footer', 'copyright', 'Все права защищены') }}</span></p></footer>
     <LandingInlineEditor v-if="clientMounted && landingEditor.ready.value" ref="inlineEditor" root-id="landing-cms-root" :editable="landingEditor.enabled.value" />
 
     <div v-if="activeModal === 'login'" class="modal-overlay active" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="login-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="login-title" class="modal-title">Войти в свой аккаунт</h3><div v-if="enabledOAuthProviders.length" class="oauth-options"><button v-for="provider in enabledOAuthProviders" :key="provider.provider" type="button" class="oauth-button" :class="`oauth-button--${provider.provider}`" @click="startOAuth(provider.provider)"><span>{{ provider.provider === 'vk' ? 'VK' : 'Я' }}</span> Войти через {{ provider.provider === 'vk' ? 'ВКонтакте' : 'Яндекс' }}</button><div class="oauth-divider"><span>или по e-mail</span></div></div><form @submit.prevent="submitLogin"><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="loginEmail" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="form-group"><label class="form-label">Пароль <span class="required">*</span></label><input v-model="loginPassword" type="password" class="form-input" placeholder="Введите пароль" required maxlength="50"></div><div class="form-link-row"><a href="#" class="form-link" @click.prevent="openModal('recover')">Забыли пароль?</a></div><button type="submit" class="btn-submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Войти' }}</button><p class="form-footer">Если нет аккаунта, <a href="#" class="form-link" @click.prevent="openModal('register')">Зарегистрируйтесь</a></p></form></div></div></div>
