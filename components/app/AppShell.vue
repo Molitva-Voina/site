@@ -194,7 +194,10 @@ watch(isMobileViewport, (mobile) => {
       >
         <span /><span /><span />
       </button>
-      <NuxtLink class="legacy-mobile-logo" to="/">Молитва Воина</NuxtLink>
+      <NuxtLink class="legacy-mobile-logo" to="/">
+        <img src="/icons/logo-cross.svg" alt="" width="17" height="23">
+        <span>Молитва Воина</span>
+      </NuxtLink>
       <div class="legacy-user-menu">
         <button type="button" class="legacy-user-trigger" aria-label="Открыть меню профиля" :aria-expanded="profileOpen" @click="toggleProfile">
           <span class="legacy-avatar"><img v-if="avatarUrl" :src="avatarUrl" alt=""><span v-else>●</span></span>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PrayerRequestDto } from '~/shared/api/types'
 import {
-  getCommunityPrayerRequests,
+  getCommunityPrayerRequestBatch,
   getPrayerRequestModerationQueue,
   reviewPrayerRequest,
 } from '~/shared/api/community'
@@ -12,14 +12,27 @@ const props = withDefaults(defineProps<{
   canModerate?: boolean
 }>(), { accessToken: null, canModerate: false })
 
-const openRequests = ref<PrayerRequestDto[]>([])
+const BATCH_SIZE = 10
+const VISIBLE_REQUESTS = 2
+const ROTATION_INTERVAL_MS = 12_000
+
+const requestBatch = ref<PrayerRequestDto[]>([])
+const visibleStart = ref(0)
+const nextCursor = ref<string | null>(null)
+const seenRequestIds = new Set<string>()
 const pendingRequests = ref<PrayerRequestDto[]>([])
 const loading = ref(true)
+const rotating = ref(false)
 const error = ref('')
 const busyId = ref('')
 const rejectDialog = ref<HTMLDialogElement | null>(null)
 const requestToReject = ref<PrayerRequestDto | null>(null)
 const rejectionReason = ref('')
+let rotationTimer: ReturnType<typeof setInterval> | null = null
+
+const visibleRequests = computed(() =>
+  requestBatch.value.slice(visibleStart.value, visibleStart.value + VISIBLE_REQUESTS),
+)
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
@@ -28,17 +41,33 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
+const fetchBatch = async (cursor?: string, preserveCurrent = false) => {
+  const page = await getCommunityPrayerRequestBatch(
+    props.groupId,
+    { limit: BATCH_SIZE, ...(cursor ? { cursor } : {}) },
+    props.accessToken,
+  )
+  const unseen = page.items.filter(request => !seenRequestIds.has(request.id))
+  unseen.forEach(request => seenRequestIds.add(request.id))
+  if (unseen.length || !preserveCurrent) {
+    requestBatch.value = unseen
+    visibleStart.value = 0
+  }
+  nextCursor.value = page.nextCursor
+  return unseen.length > 0
+}
+
 const load = async () => {
   loading.value = true
   error.value = ''
+  seenRequestIds.clear()
   try {
-    const [open, moderation] = await Promise.all([
-      getCommunityPrayerRequests(props.groupId, props.accessToken),
+    const [, moderation] = await Promise.all([
+      fetchBatch(),
       props.canModerate && props.accessToken
         ? getPrayerRequestModerationQueue(props.accessToken, props.groupId)
         : Promise.resolve([]),
     ])
-    openRequests.value = open
     pendingRequests.value = moderation
   }
   catch (loadError) {
@@ -47,6 +76,37 @@ const load = async () => {
   finally {
     loading.value = false
   }
+}
+
+const advanceRequests = async () => {
+  if (loading.value || rotating.value) return
+  const nextStart = visibleStart.value + VISIBLE_REQUESTS
+  if (nextStart < requestBatch.value.length) {
+    visibleStart.value = nextStart
+    return
+  }
+
+  rotating.value = true
+  try {
+    const cursor = nextCursor.value || undefined
+    const foundUnseen = await fetchBatch(cursor, true)
+    // At the end of the feed, poll its first page for newly approved requests.
+    // Already displayed IDs are filtered out, so the carousel never loops.
+    if (!foundUnseen && !cursor) nextCursor.value = null
+  }
+  catch (rotationError) {
+    if (!visibleRequests.value.length) {
+      error.value = rotationError instanceof Error ? rotationError.message : 'Не удалось обновить прошения'
+    }
+  }
+  finally {
+    rotating.value = false
+  }
+}
+
+const startRotation = () => {
+  if (rotationTimer) clearInterval(rotationTimer)
+  rotationTimer = setInterval(advanceRequests, ROTATION_INTERVAL_MS)
 }
 
 const performReview = async (request: PrayerRequestDto, approved: boolean, reason?: string) => {
@@ -89,6 +149,10 @@ const rejectRequest = async () => {
 }
 
 watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immediate: true })
+onMounted(startRotation)
+onBeforeUnmount(() => {
+  if (rotationTimer) clearInterval(rotationTimer)
+})
 </script>
 
 <template>
@@ -103,8 +167,8 @@ watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immed
 
     <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем прошения…</div>
     <p v-else-if="error" class="product-message product-message--error" role="alert">{{ error }}</p>
-    <div v-else-if="openRequests.length" class="community-prayer-requests__grid">
-      <article v-for="request in openRequests" :key="request.id">
+    <div v-else-if="visibleRequests.length" class="community-prayer-requests__grid" aria-live="polite">
+      <article v-for="request in visibleRequests" :key="request.id">
         <span>☦</span>
         <p>{{ request.text }}</p>
         <time :datetime="request.createdAt">{{ formatDate(request.createdAt) }}</time>
@@ -157,7 +221,7 @@ watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immed
 .community-prayer-requests > header, .community-prayer-requests__moderation > header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }
 .community-prayer-requests header p { margin: 0 0 .3rem; color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .community-prayer-requests h2, .community-prayer-requests h3 { margin: 0; }
-.community-prayer-requests__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .85rem; }
+.community-prayer-requests__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
 .community-prayer-requests__grid article { display: grid; gap: .65rem; min-height: 150px; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
 .community-prayer-requests__grid article > span { color: var(--accent); font-size: 1.5rem; }
 .community-prayer-requests__grid p { margin: 0; font-size: 1.05rem; line-height: 1.55; }
@@ -167,5 +231,5 @@ watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immed
 .community-prayer-requests__moderation > article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--border-default); }
 .community-prayer-requests__moderation article p { margin: .35rem 0 0; }
 .community-prayer-requests__actions { display: flex; flex-shrink: 0; gap: .6rem; }
-@media (max-width: 720px) { .community-prayer-requests > header, .community-prayer-requests__moderation > article { align-items: stretch; flex-direction: column; } .community-prayer-requests__actions { width: 100%; } }
+@media (max-width: 720px) { .community-prayer-requests > header, .community-prayer-requests__moderation > article { align-items: stretch; flex-direction: column; } .community-prayer-requests__grid { grid-template-columns: 1fr; } .community-prayer-requests__actions { width: 100%; } }
 </style>

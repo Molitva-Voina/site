@@ -110,6 +110,22 @@ test('miracles support platform imports and petitions are available to communiti
   assert.match(community, /CommunityPrayerRequests/)
 })
 
+test('community prayer requests rotate two at a time through cursor-paginated batches', async () => {
+  const component = await source('../components/app/CommunityPrayerRequests.vue')
+  const api = await source('../shared/api/community.ts')
+
+  assert.match(component, /const BATCH_SIZE = 10/)
+  assert.match(component, /const VISIBLE_REQUESTS = 2/)
+  assert.match(component, /const ROTATION_INTERVAL_MS = 12_000/)
+  assert.match(component, /slice\(visibleStart\.value, visibleStart\.value \+ VISIBLE_REQUESTS\)/)
+  assert.match(component, /!seenRequestIds\.has\(request\.id\)/)
+  assert.match(component, /await fetchBatch\(cursor, true\)/)
+  assert.match(component, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(component, /@media \(max-width: 720px\)[\s\S]*grid-template-columns: 1fr/)
+  assert.match(api, /getCommunityPrayerRequestBatch/)
+  assert.match(api, /nextCursor: response\.meta\?\.nextCursor \|\| null/)
+})
+
 test('church accounts do not receive a special auto-linked community flow', async () => {
   const communities = await source('../pages/communities/index.vue')
 

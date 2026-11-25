@@ -172,6 +172,21 @@ export const getCommunityPrayerRequests = async (groupId: string, accessToken?: 
   return response.data
 }
 
+export const getCommunityPrayerRequestBatch = async (
+  groupId: string,
+  query: { limit?: number, cursor?: string } = {},
+  accessToken?: string | null,
+) => {
+  const response = await apiRequest<PrayerRequestDto[]>(`/v1/groups/${groupId}/prayer-requests`, {
+    query: { limit: 10, ...query },
+    headers: authHeaders(accessToken || null),
+  })
+  return {
+    items: response.data,
+    nextCursor: response.meta?.nextCursor || null,
+  }
+}
+
 export const getMyPrayerRequests = async (accessToken: string) => {
   const response = await apiRequest<PrayerRequestDto[]>('/v1/prayer-requests/my', {
     query: { limit: 100 },
