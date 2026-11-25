@@ -51,7 +51,8 @@ let messageTimer: number | undefined
 let hideTextControlsTimer: number | undefined
 
 const activeTextDeletable = computed(() => activeText.value?.element.dataset.editorDeletable === 'role-point')
-const activeTextIsEmoji = computed(() => /^text:content\.(features|community|spiritual)\.items\.[a-z][a-z0-9-]{1,79}\.icon$/.test(activeText.value?.key || ''))
+const isEmojiTextKey = (key: string) => /^text:content\.(features|community|spiritual)\.items\.[a-z][a-z0-9-]{1,79}\.icon$/.test(key)
+const activeTextIsEmoji = computed(() => isEmojiTextKey(activeText.value?.key || ''))
 const emojiOptions = [
   '☦️', '✝️', '🕊️', '🙏', '🕯️', '⛪', '📖', '🤲',
   '❤️', '💙', '🤍', '💛', '🌿', '🌸', '🌹', '🌻',
@@ -151,7 +152,7 @@ const positionTextControls = (binding: TextBinding) => {
 const activateText = (binding: TextBinding) => {
   window.clearTimeout(hideTextControlsTimer)
   if (activeText.value?.element !== binding.element) {
-    textMenuOpen.value = false
+    textMenuOpen.value = isEmojiTextKey(binding.key)
     textEmojiPickerOpen.value = false
   }
   activeText.value = binding
