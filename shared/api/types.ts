@@ -213,6 +213,7 @@ export interface PrayerSessionDto {
   interestCount: number
   interested?: boolean
   guestOnlineCount: number
+  guestCapacity?: { limit: number, used: number, remaining: number }
   createdAt: string
   updatedAt: string
   contentRevision?: number

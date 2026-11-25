@@ -42,6 +42,13 @@ const supervisorPhone = ref('')
 const registrationAccepted = ref(false)
 let revealObserver: IntersectionObserver | null = null
 
+const safeRedirect = computed(() => {
+  const value = route.query.redirect
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')
+    ? value
+    : '/'
+})
+
 const oauthProviders = await useAsyncData('legacy-landing-oauth-providers', oauthProvidersRequest, { default: () => [] })
 const dioceses = await useAsyncData('legacy-landing-dioceses', diocesesRequest, { default: () => [] })
 const legalDocuments = await useAsyncData('legacy-landing-legal-documents', async () => {
@@ -240,7 +247,7 @@ const submitLogin = async () => {
   submitting.value = true
   try {
     await auth.login(loginEmail.value.trim(), loginPassword.value)
-    await navigateTo('/')
+    await navigateTo(safeRedirect.value)
   }
   catch (error) { showGeneric('Ошибка', normalizeError(error)) }
   finally { submitting.value = false }
@@ -311,7 +318,10 @@ const startOAuth = (provider: OAuthProvider) => {
   const callback = new URL('/oauth/callback', window.location.origin)
   callback.searchParams.set('intent', activeModal.value === 'register' ? 'register' : 'login')
   callback.searchParams.set('provider', provider)
-  callback.searchParams.set('redirect', '/')
+  callback.searchParams.set(
+    'redirect',
+    safeRedirect.value,
+  )
   const start = new URL(`/api/v1/auth/oauth/${provider}/start`, window.location.origin)
   start.searchParams.set('returnUrl', callback.toString())
   window.location.assign(start)

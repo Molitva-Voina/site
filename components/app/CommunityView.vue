@@ -522,6 +522,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <AppButton v-if="props.isMember" variant="secondary" @click="emit('requestPrayer')">Запрос на молитву</AppButton>
           <AppButton v-if="props.isOwner" @click="openPostEditor">Добавить пост</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" :disabled="invitePending" @click="openInvitation">Пригласить</AppButton>
+          <ShareLinkButton :path="`/communities/${props.community.id}`" :title="props.community.title" />
           <AppButton v-if="props.isOwner" variant="danger" :disabled="props.communityDeletePending" @click="openDeleteCommunityConfirm">Удалить</AppButton>
           <AppButton v-if="props.canModerateGroup" variant="danger" :disabled="props.communityModerationPending" @click="openCommunityModeration('suspend')">Заблокировать</AppButton>
           <AppButton v-if="props.canModerateGroup" variant="secondary" :disabled="props.communityModerationPending" @click="openCommunityModeration('archive')">Убрать из каталога</AppButton>

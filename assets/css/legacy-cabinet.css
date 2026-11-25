@@ -240,6 +240,12 @@
 .legacy-live-request-word { margin-top: 22px; }
 .legacy-live-login { position: absolute; right: 20px; bottom: 18px; left: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; background: rgba(255,255,255,.96); border: 1px solid #e9ebec; border-radius: 4px; box-shadow: 0 5px 10px rgba(30,32,37,.12); }
 .legacy-live-login p { margin: 0; color: #878a99; font-size: 12px; }
+.legacy-live-guest-choice { display: grid; justify-items: center; gap: 12px; max-width: 620px; margin: 42px auto; padding: clamp(24px, 5vw, 44px); border: 1px solid #e9ebec; border-radius: 14px; background: #f8f9fb; text-align: center; }
+.legacy-live-guest-choice > p:first-of-type { margin: 0; color: #405189; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.legacy-live-guest-choice h3 { margin: 0; color: #343a40; font-size: clamp(22px, 4vw, 30px); }
+.legacy-live-guest-choice h3 + p { max-width: 500px; margin: 0; color: #667085; line-height: 1.55; }
+.legacy-live-guest-choice strong { color: #405189; }
+.legacy-live-guest-choice > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
 .legacy-live-audio { position: relative; height: 120px; margin: 0 24px 20px; overflow: hidden; background: #fff; border: 1px solid #e9ebec; border-radius: 4px; }
 .legacy-live-audio canvas { width: 100%; height: 100%; display: block; }
 .legacy-live-audio__connect { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255,255,255,.82); }

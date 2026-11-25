@@ -87,6 +87,26 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   assert.match(service, /HOST_NOT_PRESENT/)
 })
 
+test('shared broadcasts offer authenticated or capacity-aware guest entry', async () => {
+  const live = await source('../pages/live/[id].vue')
+  const session = await source('../pages/sessions/[id].vue')
+  const community = await source('../components/app/CommunityView.vue')
+  const share = await source('../components/app/ShareLinkButton.vue')
+  const presenter = await source('../../prayer/src/api/presenters/index.js')
+
+  assert.match(live, /Как вы хотите присоединиться\?/)
+  assert.match(live, /Свободных гостевых мест:/)
+  assert.match(live, /Свободных гостевых мест нет/)
+  assert.match(live, /guestConfirmed = true/)
+  assert.match(live, /v-if="authenticated \|\| guestConfirmed"/)
+  assert.match(live, /redirect=.*\/live\//)
+  assert.match(presenter, /remaining: Math\.max\(0, limit - used\)/)
+  assert.match(session, /ShareLinkButton :path="`\/sessions\/\$\{id\}`"/)
+  assert.match(community, /ShareLinkButton :path="`\/communities\/\$\{props\.community\.id\}`"/)
+  assert.match(share, /navigator\.share/)
+  assert.match(share, /navigator\.clipboard\.writeText/)
+})
+
 test('miracles support platform imports and petitions are available to communities', async () => {
   const landing = await source('../components/LandingPage.vue')
   const shell = await source('../components/app/AppShell.vue')

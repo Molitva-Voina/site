@@ -2,11 +2,15 @@
 import { decidePrayerApproval, listPrayerApprovals, type PrayerApprovalDto } from '~/shared/api/workspace'
 
 const { accessToken, bootstrapped, bootstrapError, bootstrap } = useAuth()
-const { canReviewPrayerSessions } = useProductAccess()
+const { canReviewPrayerSessions, isAdministrator } = useProductAccess()
 const route = useRoute()
 const router = useRouter()
 const selectedType = computed(() => route.query.type === '2' ? 'approved' : route.query.type === '3' ? 'rejected' : 'pending')
-const selectedScope = computed<'community' | 'global'>(() => route.query.scope === 'global' ? 'global' : 'community')
+const selectedScope = computed<'community' | 'global'>(() => {
+  if (route.query.scope === 'community') return 'community'
+  if (route.query.scope === 'global') return 'global'
+  return isAdministrator.value ? 'global' : 'community'
+})
 const approvals = ref<PrayerApprovalDto[]>([])
 const pending = ref(false)
 const busyId = ref('')

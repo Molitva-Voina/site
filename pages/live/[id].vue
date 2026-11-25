@@ -25,6 +25,7 @@ const speakerRequestPending = ref(false)
 const speakerRequestStatus = ref('')
 const showChat = ref(false)
 const inviteCopied = ref(false)
+const guestConfirmed = ref(false)
 const player = ref<{
   connect: () => Promise<void>
   disconnect: () => Promise<void>
@@ -71,6 +72,12 @@ const dateLabel = computed(() => {
 })
 const onlineMembers = computed(() => members.value.filter(member => member.online))
 const participantCount = computed(() => onlineMembers.value.length || session.value?.guestOnlineCount || 0)
+const guestCapacity = computed(() => session.value?.guestCapacity ?? {
+  limit: 30,
+  used: session.value?.guestOnlineCount || 0,
+  remaining: Math.max(0, 30 - (session.value?.guestOnlineCount || 0)),
+})
+const guestLoginPath = computed(() => `/?login=1&redirect=${encodeURIComponent(`/live/${id.value}`)}`)
 const ownerName = computed(() => {
   const host = members.value.find(member => member.role === 'host')
   if (host?.profile?.displayName) return host.profile.displayName
@@ -282,7 +289,25 @@ useSeoMeta({
 
       <p v-if="actionError" class="product-message product-message--error" role="alert">{{ actionError }}</p>
 
-      <div v-if="isLive" class="legacy-live-layout">
+      <section v-if="isLive && !authenticated && !guestConfirmed" class="legacy-live-guest-choice" aria-labelledby="guest-choice-title">
+        <img src="/icons/logo-cross.svg" alt="" width="34" height="46">
+        <p>прямая трансляция</p>
+        <h3 id="guest-choice-title">Как вы хотите присоединиться?</h3>
+        <template v-if="guestCapacity.remaining > 0">
+          <p>Войдите в аккаунт для доступа к чату и просьбам о слове либо продолжите как гость только для прослушивания.</p>
+          <strong>Свободных гостевых мест: {{ guestCapacity.remaining }} из {{ guestCapacity.limit }}</strong>
+          <div>
+            <AppButton :to="guestLoginPath">Авторизоваться</AppButton>
+            <AppButton variant="secondary" @click="guestConfirmed = true">Продолжить как гость</AppButton>
+          </div>
+        </template>
+        <template v-else>
+          <p>Свободных гостевых мест нет. Чтобы присоединиться к трансляции, необходимо авторизоваться.</p>
+          <AppButton :to="guestLoginPath">Авторизоваться</AppButton>
+        </template>
+      </section>
+
+      <div v-else-if="isLive" class="legacy-live-layout">
         <main class="legacy-live-main">
           <section v-show="!showChat" class="legacy-live-prayer">
             <p class="legacy-live-prayer__meta">
@@ -321,6 +346,7 @@ useSeoMeta({
         </main>
         <aside class="legacy-live-sidebar">
           <PrayerBroadcastPlayer
+            v-if="authenticated || guestConfirmed"
             ref="player"
             :session-id="id"
             :access-token="accessToken"

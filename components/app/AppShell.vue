@@ -42,10 +42,10 @@ const navItems = computed(() => [
         { label: 'Активные', to: '/broadcasts?active=1' },
         { label: 'Предстоящие', to: '/broadcasts?future=1' },
       ] }]
-    : [{ id: 'prayer-approvals', icon: 'broadcasts', label: 'Трансляции', to: '/prayer-approvals?type=1', children: [
-        { label: 'На модерации', to: '/prayer-approvals?type=1' },
-        { label: 'Благословленные', to: '/prayer-approvals?type=2' },
-        { label: 'Отклоненные', to: '/prayer-approvals?type=3' },
+    : [{ id: 'prayer-approvals', icon: 'broadcasts', label: 'Трансляции', to: '/prayer-approvals?type=1&scope=global', children: [
+        { label: 'На модерации', to: '/prayer-approvals?type=1&scope=global' },
+        { label: 'Благословленные', to: '/prayer-approvals?type=2&scope=global' },
+        { label: 'Отклоненные', to: '/prayer-approvals?type=3&scope=global' },
       ] }]),
   ...(!isAdministrator.value && canReviewPrayerSessions.value
     ? [{ id: 'prayer-approvals', icon: 'prayer-request', label: 'Запросы на молитву', to: '/prayer-approvals?type=1' }]

@@ -237,6 +237,7 @@ useSeoMeta({
           <strong>{{ plannedLabel }}</strong>
         </div>
         <div class="session-hero__actions">
+          <ShareLinkButton :path="`/sessions/${id}`" :title="session.name" />
           <AppButton v-if="!authenticated" to="/login">Войти для участия</AppButton>
           <template v-else-if="!isHost">
             <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" variant="secondary" @click="toggleInterest">{{ interested ? 'Не ждать' : 'Буду участвовать' }}</AppButton>
