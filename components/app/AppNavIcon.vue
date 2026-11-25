@@ -9,7 +9,13 @@ defineProps<{ name: string }>()
         <circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" />
       </template>
       <template v-else-if="name === 'home'">
+        <path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10M9 20v-6h6v6" />
+      </template>
+      <template v-else-if="name === 'menu'">
         <rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" />
+      </template>
+      <template v-else-if="name === 'profile'">
+        <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
       </template>
       <template v-else-if="name === 'communities' || name === 'my-communities'">
         <path d="M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2" /><circle cx="9.5" cy="7" r="3" /><path d="M16 4.5a3 3 0 0 1 0 5.8M21 20v-2a4 4 0 0 0-3-3.7" />

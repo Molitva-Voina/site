@@ -58,6 +58,31 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(shell, /navigateTo\('\/landing', \{ replace: true \}\)/)
 })
 
+test('mobile cabinet uses a bottom navigation and a role-aware tile hub', async () => {
+  const shell = await source('../components/app/AppShell.vue')
+  const cabinetCss = await source('../assets/css/legacy-cabinet.css')
+  const icons = await source('../components/app/AppNavIcon.vue')
+
+  assert.match(shell, /aria-label="Мобильная навигация"/)
+  assert.match(shell, /<small>Главная<\/small>/)
+  assert.match(shell, /<small>Разделы<\/small>/)
+  assert.match(shell, /<small>Профиль<\/small>/)
+  assert.match(shell, /const mobileHubItems = computed\(\(\) => \[/)
+  assert.match(shell, /\.\.\.navItems\.value\.filter\(item => item\.id !== 'home'\)/)
+  assert.match(shell, /\.\.\.secondaryItems\.value/)
+  assert.match(shell, /v-if="canCreateBroadcasts"[\s\S]*selectMobilePrayerRequest/)
+  assert.match(shell, /class="app-mobile-hub legacy-mobile-hub" role="dialog" aria-modal="true"/)
+  assert.match(shell, /window\.history\.pushState\([\s\S]*prayerMobileHub: true/)
+  assert.match(shell, /window\.addEventListener\('popstate', handleMobileHubPopState\)/)
+  assert.match(shell, /aria-label="Открыть меню профиля"/)
+  assert.match(cabinetCss, /@media \(max-width: 991px\) \{[\s\S]*\.legacy-menu-button \{ display: none; \}/)
+  assert.match(cabinetCss, /\.legacy-mobile-bottom-nav \{[\s\S]*display: grid;/)
+  assert.match(cabinetCss, /bottom: max\(10px, env\(safe-area-inset-bottom\)\)/)
+  assert.match(cabinetCss, /\.app-mobile-hub__tile \{[\s\S]*min-height: 96px;/)
+  assert.match(icons, /name === 'menu'/)
+  assert.match(icons, /name === 'profile'/)
+})
+
 test('community catalog keeps all and mine separate and exposes group moderation', async () => {
   const catalog = await source('../pages/communities/index.vue')
   const detail = await source('../pages/communities/[id].vue')

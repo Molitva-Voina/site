@@ -20,7 +20,11 @@ const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const isMobileViewport = ref(false)
 const profileOpen = ref(false)
+const mobileHubOpen = ref(false)
 let mobileViewportQuery: MediaQueryList | undefined
+let mobileHubHistoryActive = false
+let pendingMobileHubRoute: string | undefined
+let pendingMobileHubAction: 'prayer-request' | undefined
 
 const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
@@ -71,6 +75,10 @@ const secondaryItems = computed(() => [
   ] : []),
   { id: 'more', icon: 'contacts', label: 'Контакты', to: '/contacts' },
 ] as const)
+const mobileHubItems = computed(() => [
+  ...navItems.value.filter(item => item.id !== 'home'),
+  ...secondaryItems.value,
+])
 
 const isActive = (id: string) => props.active === id
 const menuExpanded = computed(() => isMobileViewport.value ? sidebarOpen.value : !sidebarCollapsed.value)
@@ -86,11 +94,52 @@ const toggleSidebar = () => {
 }
 const showPrayerRequest = () => {
   sidebarOpen.value = false
+  mobileHubOpen.value = false
   openPrayerRequest()
+}
+const openMobileHub = () => {
+  profileOpen.value = false
+  if (mobileHubOpen.value) return
+  mobileHubOpen.value = true
+  if (import.meta.client) {
+    window.history.pushState({ ...window.history.state, prayerMobileHub: true }, '', route.fullPath)
+    mobileHubHistoryActive = true
+  }
+}
+const finishMobileHubClose = () => {
+  mobileHubOpen.value = false
+  mobileHubHistoryActive = false
+  const target = pendingMobileHubRoute
+  const action = pendingMobileHubAction
+  pendingMobileHubRoute = undefined
+  pendingMobileHubAction = undefined
+  if (target) void router.push(target)
+  else if (action === 'prayer-request') openPrayerRequest()
+}
+const closeMobileHub = () => {
+  if (!mobileHubOpen.value) return
+  if (mobileHubHistoryActive && import.meta.client) window.history.back()
+  else finishMobileHubClose()
+}
+const selectMobileHubRoute = (to: string) => {
+  pendingMobileHubRoute = to
+  closeMobileHub()
+}
+const selectMobilePrayerRequest = () => {
+  pendingMobileHubAction = 'prayer-request'
+  closeMobileHub()
+}
+const handleMobileHubPopState = () => {
+  if (mobileHubOpen.value) finishMobileHubClose()
+}
+const toggleProfile = () => {
+  if (mobileHubOpen.value) closeMobileHub()
+  profileOpen.value = !profileOpen.value
 }
 const logout = async () => {
   profileOpen.value = false
   sidebarOpen.value = false
+  mobileHubOpen.value = false
   await auth.logout()
   await navigateTo('/landing', { replace: true })
 }
@@ -105,15 +154,30 @@ onMounted(() => {
   mobileViewportQuery = window.matchMedia('(max-width: 991px)')
   syncViewport()
   mobileViewportQuery.addEventListener('change', syncViewport)
+  window.addEventListener('popstate', handleMobileHubPopState)
 })
 
 onBeforeUnmount(() => {
   mobileViewportQuery?.removeEventListener('change', syncViewport)
+  window.removeEventListener('popstate', handleMobileHubPopState)
+  document.documentElement.classList.remove('legacy-mobile-hub-open')
 })
 
 watch(() => route.fullPath, () => {
   sidebarOpen.value = false
+  mobileHubOpen.value = false
+  mobileHubHistoryActive = false
+  pendingMobileHubRoute = undefined
+  pendingMobileHubAction = undefined
   profileOpen.value = false
+})
+
+watch(mobileHubOpen, (open) => {
+  if (import.meta.client) document.documentElement.classList.toggle('legacy-mobile-hub-open', open)
+})
+
+watch(isMobileViewport, (mobile) => {
+  if (!mobile && mobileHubOpen.value) closeMobileHub()
 })
 </script>
 
@@ -132,7 +196,7 @@ watch(() => route.fullPath, () => {
       </button>
       <NuxtLink class="legacy-mobile-logo" to="/">Молитва Воина</NuxtLink>
       <div class="legacy-user-menu">
-        <button type="button" class="legacy-user-trigger" :aria-expanded="profileOpen" @click="profileOpen = !profileOpen">
+        <button type="button" class="legacy-user-trigger" aria-label="Открыть меню профиля" :aria-expanded="profileOpen" @click="toggleProfile">
           <span class="legacy-avatar"><img v-if="avatarUrl" :src="avatarUrl" alt=""><span v-else>●</span></span>
           <span class="legacy-user-copy"><strong>{{ profileName }}</strong><small>{{ accountKindLabel }}</small></span>
           <span aria-hidden="true">⌄</span>
@@ -190,6 +254,67 @@ watch(() => route.fullPath, () => {
       </main>
       <footer class="legacy-cabinet-footer"><span>Молитва Воина</span><span>Сервис совместных молитв</span></footer>
     </section>
+
+    <nav class="app-bottom-nav legacy-mobile-bottom-nav" aria-label="Мобильная навигация">
+      <NuxtLink
+        to="/"
+        class="app-bottom-nav__item"
+        :class="{ 'app-bottom-nav__item--active': isActive('home') }"
+        :aria-current="isActive('home') ? 'page' : undefined"
+      >
+        <AppNavIcon name="home" />
+        <small>Главная</small>
+      </NuxtLink>
+      <button
+        type="button"
+        class="app-bottom-nav__item app-bottom-nav__item--hub"
+        :class="{ 'app-bottom-nav__item--active': mobileHubOpen }"
+        aria-label="Открыть все разделы"
+        :aria-expanded="mobileHubOpen"
+        @click="openMobileHub"
+      >
+        <AppNavIcon name="menu" />
+        <small>Разделы</small>
+      </button>
+      <NuxtLink
+        to="/profile"
+        class="app-bottom-nav__item"
+        :class="{ 'app-bottom-nav__item--active': isActive('profile') }"
+        :aria-current="isActive('profile') ? 'page' : undefined"
+      >
+        <AppNavIcon name="profile" />
+        <small>Профиль</small>
+      </NuxtLink>
+    </nav>
+
+    <Transition name="mobile-hub">
+      <section v-if="mobileHubOpen" class="app-mobile-hub legacy-mobile-hub" role="dialog" aria-modal="true" aria-labelledby="mobile-hub-title">
+        <button class="app-mobile-hub__backdrop" type="button" aria-label="Закрыть разделы" @click="closeMobileHub" />
+        <div class="app-mobile-hub__panel">
+          <header>
+            <div><p>Навигация</p><h2 id="mobile-hub-title">Все разделы</h2></div>
+            <button type="button" aria-label="Закрыть" @click="closeMobileHub">×</button>
+          </header>
+          <div class="app-mobile-hub__tabs">
+            <button
+              v-if="canCreateBroadcasts"
+              type="button"
+              class="app-mobile-hub__tile app-mobile-hub__tile--featured"
+              @click="selectMobilePrayerRequest"
+            ><AppNavIcon name="request" /><span>Запрос на молитву</span></button>
+            <button
+              v-for="item in mobileHubItems"
+              :key="`${item.id}-${item.label}`"
+              type="button"
+              class="app-mobile-hub__tile"
+              :class="{ active: isActive(item.id) }"
+              :aria-current="isActive(item.id) ? 'page' : undefined"
+              @click="selectMobileHubRoute(item.to)"
+            ><AppNavIcon :name="item.icon" /><span>{{ item.label }}</span></button>
+          </div>
+        </div>
+      </section>
+    </Transition>
     <PrayerRequestDialog />
   </div>
 </template>
