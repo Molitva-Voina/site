@@ -257,6 +257,7 @@ h1, h2, h3 { font-family: 'EB Garamond', Georgia, serif; }
 .legal-dialog__content p + p { margin-top: 16px; }
 
 .editor-toolbar { --editor-blue: #465d9d; --editor-blue-dark: #35497f; --editor-blue-soft: #eef2fb; --editor-border: #d5dced; --editor-text: #27324a; position: fixed; z-index: 50; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--editor-border); border-radius: 14px; background: rgba(255, 255, 255, .98); color: var(--editor-text); box-shadow: 0 14px 38px rgba(42, 56, 91, .2); backdrop-filter: blur(12px); }
+.legacy-landing .editor-toolbar { padding: 10px 14px 10px 12px; }
 .editor-toolbar span { display: flex; align-items: center; gap: 7px; color: var(--editor-text); font-size: 13px; font-weight: 700; }
 .editor-toolbar span i { width: 8px; height: 8px; border-radius: 50%; background: #65c27c; box-shadow: 0 0 0 4px rgba(101, 194, 124, .12); }
 .editor-toolbar p { color: #65708a; font-size: 12px; }
@@ -268,6 +269,7 @@ h1, h2, h3 { font-family: 'EB Garamond', Georgia, serif; }
 .editor-toolbar a { display: inline-flex; align-items: center; border-color: var(--editor-border); background: #fff; color: var(--editor-blue-dark); }
 .editor-toolbar .editor-toolbar__toggle { width: 38px; min-height: 38px; flex: 0 0 38px; margin-left: 5px; padding: 0 0 4px; border-radius: 50%; font-size: 25px; line-height: 1; }
 .editor-toolbar-handle { --editor-blue: #465d9d; position: fixed; z-index: 50; top: 50%; right: 0; width: 50px; height: 76px; display: grid; place-items: center; padding: 0 3px 0 0; border: 1px solid #d5dced; border-right: 0; border-radius: 38px 0 0 38px; background: rgba(255, 255, 255, .98); color: var(--editor-blue); font-size: 30px; line-height: 1; cursor: pointer; box-shadow: 0 14px 38px rgba(42, 56, 91, .2); transform: translateY(-50%); }
+.legacy-landing .editor-toolbar-handle { padding: 0 3px 0 0; }
 .editor-toolbar-handle:hover, .editor-toolbar-handle:focus-visible { background: #eef2fb; color: #35497f; }
 .editor-toolbar-slide-enter-active { transition: transform .34s cubic-bezier(.22, 1, .36, 1) .16s, opacity .25s ease .16s; }
 .editor-toolbar-slide-leave-active { transition: transform .3s cubic-bezier(.55, 0, 1, .45), opacity .22s ease; }
