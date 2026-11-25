@@ -267,13 +267,13 @@ h1, h2, h3 { font-family: 'EB Garamond', Georgia, serif; }
 .editor-toolbar button:hover:not(:disabled), .editor-toolbar a:hover { border-color: var(--editor-blue-dark); background: var(--editor-blue-dark); }
 .editor-toolbar button:disabled { opacity: .48; cursor: not-allowed; }
 .editor-toolbar a { display: inline-flex; align-items: center; border-color: var(--editor-border); background: #fff; color: var(--editor-blue-dark); }
-.editor-toolbar .editor-toolbar__toggle { width: 38px; min-height: 38px; flex: 0 0 38px; margin-left: 5px; padding: 0 0 4px; border-radius: 50%; font-size: 25px; line-height: 1; }
+.editor-toolbar .editor-toolbar__toggle { width: 38px; min-height: 38px; flex: 0 0 38px; margin-left: 5px; padding: 0; border-radius: 50%; font-size: 25px; line-height: 1; }
 .editor-toolbar-handle { --editor-blue: #465d9d; position: fixed; z-index: 50; top: 50%; right: 0; width: 50px; height: 76px; display: grid; place-items: center; padding: 0 3px 0 0; border: 1px solid #d5dced; border-right: 0; border-radius: 38px 0 0 38px; background: rgba(255, 255, 255, .98); color: var(--editor-blue); font-size: 30px; line-height: 1; cursor: pointer; box-shadow: 0 14px 38px rgba(42, 56, 91, .2); transform: translateY(-50%); }
 .legacy-landing .editor-toolbar-handle { padding: 0 3px 0 0; }
 .editor-toolbar-handle:hover, .editor-toolbar-handle:focus-visible { background: #eef2fb; color: #35497f; }
 .editor-toolbar-slide-enter-active { transition: transform .34s cubic-bezier(.22, 1, .36, 1) .16s, opacity .25s ease .16s; }
 .editor-toolbar-slide-leave-active { transition: transform .3s cubic-bezier(.55, 0, 1, .45), opacity .22s ease; }
-.editor-toolbar-slide-enter-from, .editor-toolbar-slide-leave-to { opacity: 0; transform: translateY(calc(100% + 36px)); }
+.editor-toolbar-slide-enter-from, .editor-toolbar-slide-leave-to { opacity: 0; transform: translateX(calc(100% + 36px)); }
 .editor-handle-slide-enter-active { transition: transform .3s cubic-bezier(.22, 1, .36, 1) .16s, opacity .22s ease .16s; }
 .editor-handle-slide-leave-active { transition: transform .24s cubic-bezier(.55, 0, 1, .45), opacity .18s ease; }
 .editor-handle-slide-enter-from, .editor-handle-slide-leave-to { opacity: 0; transform: translate(100%, -50%); }
@@ -425,13 +425,15 @@ h1, h2, h3 { font-family: 'EB Garamond', Georgia, serif; }
   .site-footer__bottom div { width: 100%; flex-direction: column; gap: 0; }
   .site-footer__bottom button { width: 100%; }
   .legal-dialog { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
-  .editor-toolbar { left: 12px; right: 12px; bottom: 12px; justify-content: space-between; }
+  .editor-toolbar { left: 8px; right: 8px; bottom: 8px; gap: 6px; justify-content: space-between; }
+  .legacy-landing .editor-toolbar { padding: 7px 8px; }
   .editor-toolbar p { display: none; }
   .editor-toolbar span { font-size: 0; }
-  .editor-toolbar span i { margin-inline: 6px; }
-  .editor-toolbar button { flex: 1; }
-  .editor-toolbar a { flex: 1; justify-content: center; }
-  .editor-toolbar .editor-toolbar__toggle { flex: 0 0 38px; margin-left: 4px; }
+  .editor-toolbar span i { margin-inline: 3px; }
+  .editor-toolbar button, .editor-toolbar a { min-height: 38px; padding: 6px 9px; font-size: 12px; }
+  .editor-toolbar button { flex: 1 1 auto; }
+  .editor-toolbar a { flex: 1 1 auto; justify-content: center; }
+  .editor-toolbar .editor-toolbar__toggle { width: 34px; min-height: 34px; flex: 0 0 34px; margin-left: 2px; padding: 0; font-size: 23px; }
   .landing-editor { padding: 20px; border-left: 0; }
   .inline-image-actions, .inline-text-actions--icon { left: 8px !important; max-width: calc(100vw - 16px); }
 }

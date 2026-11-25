@@ -78,7 +78,7 @@ test('landing editor exposes every narrative block and manages repeatable tiles'
   assert.match(page, /<Transition name="editor-toolbar-slide">/)
   assert.match(page, /<Transition name="editor-handle-slide">/)
   assert.match(css, /\.editor-toolbar-handle \{[^}]*top: 50%;[^}]*right: 0;/)
-  assert.match(css, /\.editor-toolbar-slide-leave-to \{[^}]*translateY\(calc\(100% \+ 36px\)\)/)
+  assert.match(css, /\.editor-toolbar-slide-leave-to \{[^}]*translateX\(calc\(100% \+ 36px\)\)/)
   assert.match(css, /\.editor-handle-slide-enter-from[^}]*translate\(100%, -50%\)/)
   assert.match(landingCss, /\.cms-tile-add \{/)
 })

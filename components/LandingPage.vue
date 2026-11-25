@@ -459,11 +459,11 @@ useHead({
           aria-label="Свернуть панель публикации"
           aria-expanded="true"
           @click="editorToolbarCollapsed = true"
-        >⌄</button>
+        >›</button>
         <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
         <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
         <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
-        <NuxtLink to="/landing">Завершить редактирование</NuxtLink>
+        <NuxtLink to="/landing">Завершить</NuxtLink>
       </div>
     </Transition>
     <Transition name="editor-handle-slide">
