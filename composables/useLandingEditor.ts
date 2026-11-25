@@ -400,6 +400,30 @@ export const useLandingEditor = () => {
     markChanged(`content.${section}.items`)
   }
 
+  const setItemEmoji = (imageEntryKey: string, emoji: string) => {
+    if (!isRevisionContent(content.value)) throw new Error('Выбор эмодзи поддерживается только схемой лендинга v2.')
+    const match = /^image:content\.(features|community|spiritual)\.items\.([a-z][a-z0-9-]{1,79})\.iconAssetId$/.exec(imageEntryKey)
+    if (!match) throw new Error('Эта иконка не поддерживает выбор эмодзи.')
+    const [, section, itemId] = match
+    const current = content.value.content?.[section!]
+    const items = current && typeof current === 'object' && Array.isArray(current.items) ? current.items : null
+    if (!items) throw new Error('Раздел лендинга недоступен для редактирования.')
+    content.value = {
+      ...content.value,
+      content: {
+        ...content.value.content,
+        [section!]: {
+          ...current,
+          items: items.map((item) => {
+            if (!item || typeof item !== 'object' || item.id !== itemId) return item
+            return { ...item, icon: emoji, iconAssetId: null }
+          }),
+        },
+      },
+    }
+    markChanged(`content.${section}.items.${itemId}.icon`)
+  }
+
   const setImageAsset = (entryKey: string, assetId: string) => {
     if (!isRevisionContent(content.value)) throw new Error('CMS asset поддерживается только схемой лендинга v2.')
     const semanticDocument = applySemanticLandingImage(content.value, entryKey, assetId)
@@ -466,6 +490,7 @@ export const useLandingEditor = () => {
     setEntries,
     setRolePoints,
     setContentItems,
+    setItemEmoji,
     setImageAsset,
     uploadImage,
     getAssetPublicUrl: getCmsAssetPublicUrl,
