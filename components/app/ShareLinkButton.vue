@@ -17,9 +17,12 @@ const announce = (message: string) => {
 const share = async () => {
   if (!import.meta.client) return
   const url = new URL(props.path, window.location.origin).toString()
-  if (navigator.share) {
+  const shareData = { title: props.title, url }
+  const shareApi = (navigator as Navigator & { share?: (data: ShareData) => Promise<void> }).share
+  const useNativeShare = typeof shareApi === 'function' && window.matchMedia('(pointer: coarse)').matches
+  if (useNativeShare) {
     try {
-      await navigator.share({ title: props.title, url })
+      await shareApi.call(navigator, shareData)
       announce('Ссылка отправлена')
       return
     }
