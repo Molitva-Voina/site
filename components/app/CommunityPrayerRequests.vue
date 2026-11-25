@@ -29,6 +29,7 @@ const rejectDialog = ref<HTMLDialogElement | null>(null)
 const requestToReject = ref<PrayerRequestDto | null>(null)
 const rejectionReason = ref('')
 let rotationTimer: ReturnType<typeof setInterval> | null = null
+let loadRun = 0
 
 const visibleRequests = computed(() =>
   requestBatch.value.slice(visibleStart.value, visibleStart.value + VISIBLE_REQUESTS),
@@ -41,12 +42,13 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
 }).format(new Date(value))
 
-const fetchBatch = async (cursor?: string, preserveCurrent = false) => {
-  const page = await getCommunityPrayerRequestBatch(
-    props.groupId,
-    { limit: BATCH_SIZE, ...(cursor ? { cursor } : {}) },
-    props.accessToken,
-  )
+const requestPage = async (cursor?: string) => await getCommunityPrayerRequestBatch(
+  props.groupId,
+  { limit: BATCH_SIZE, ...(cursor ? { cursor } : {}) },
+  props.accessToken,
+)
+
+const applyPage = (page: Awaited<ReturnType<typeof requestPage>>, preserveCurrent = false) => {
   const unseen = page.items.filter(request => !seenRequestIds.has(request.id))
   unseen.forEach(request => seenRequestIds.add(request.id))
   if (unseen.length || !preserveCurrent) {
@@ -58,23 +60,27 @@ const fetchBatch = async (cursor?: string, preserveCurrent = false) => {
 }
 
 const load = async () => {
+  const currentRun = ++loadRun
   loading.value = true
   error.value = ''
-  seenRequestIds.clear()
   try {
-    const [, moderation] = await Promise.all([
-      fetchBatch(),
+    const [page, moderation] = await Promise.all([
+      requestPage(),
       props.canModerate && props.accessToken
         ? getPrayerRequestModerationQueue(props.accessToken, props.groupId)
         : Promise.resolve([]),
     ])
+    if (currentRun !== loadRun) return
+    seenRequestIds.clear()
+    applyPage(page)
     pendingRequests.value = moderation
   }
   catch (loadError) {
+    if (currentRun !== loadRun) return
     error.value = loadError instanceof Error ? loadError.message : 'Не удалось загрузить прошения'
   }
   finally {
-    loading.value = false
+    if (currentRun === loadRun) loading.value = false
   }
 }
 
@@ -89,10 +95,11 @@ const advanceRequests = async () => {
   rotating.value = true
   try {
     const cursor = nextCursor.value || undefined
-    const foundUnseen = await fetchBatch(cursor, true)
-    // At the end of the feed, poll its first page for newly approved requests.
-    // Already displayed IDs are filtered out, so the carousel never loops.
-    if (!foundUnseen && !cursor) nextCursor.value = null
+    const page = await requestPage(cursor)
+    // After the last page, deliberately restart from the first one. Inside a
+    // pass, IDs remain protected from early repeats.
+    if (!cursor) seenRequestIds.clear()
+    applyPage(page, true)
   }
   catch (rotationError) {
     if (!visibleRequests.value.length) {
@@ -167,14 +174,21 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем прошения…</div>
     <p v-else-if="error" class="product-message product-message--error" role="alert">{{ error }}</p>
-    <div v-else-if="visibleRequests.length" class="community-prayer-requests__grid" aria-live="polite">
-      <article v-for="request in visibleRequests" :key="request.id">
-        <span>☦</span>
-        <p>{{ request.text }}</p>
-        <time :datetime="request.createdAt">{{ formatDate(request.createdAt) }}</time>
-      </article>
-    </div>
-    <div v-else class="community-prayer-requests__empty">Открытых прошений пока нет. Вы можете оставить первое.</div>
+    <Transition v-else name="prayer-request-page" mode="out-in">
+      <div
+        v-if="visibleRequests.length"
+        :key="visibleRequests.map(request => request.id).join('-')"
+        class="community-prayer-requests__grid"
+        aria-live="polite"
+      >
+        <article v-for="request in visibleRequests" :key="request.id">
+          <span>☦</span>
+          <p>{{ request.text }}</p>
+          <time :datetime="request.createdAt">{{ formatDate(request.createdAt) }}</time>
+        </article>
+      </div>
+      <div v-else key="empty" class="community-prayer-requests__empty">Открытых прошений пока нет. Вы можете оставить первое.</div>
+    </Transition>
 
     <div v-if="props.canModerate && pendingRequests.length" class="community-prayer-requests__moderation">
       <header>
@@ -231,5 +245,9 @@ onBeforeUnmount(() => {
 .community-prayer-requests__moderation > article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--border-default); }
 .community-prayer-requests__moderation article p { margin: .35rem 0 0; }
 .community-prayer-requests__actions { display: flex; flex-shrink: 0; gap: .6rem; }
-@media (max-width: 720px) { .community-prayer-requests > header, .community-prayer-requests__moderation > article { align-items: stretch; flex-direction: column; } .community-prayer-requests__grid { grid-template-columns: 1fr; } .community-prayer-requests__actions { width: 100%; } }
+.prayer-request-page-enter-active, .prayer-request-page-leave-active { transition: opacity .38s ease, transform .38s cubic-bezier(.22, .75, .22, 1); }
+.prayer-request-page-enter-from { opacity: 0; transform: translateX(24px); }
+.prayer-request-page-leave-to { opacity: 0; transform: translateX(-24px); }
+@media (prefers-reduced-motion: reduce) { .prayer-request-page-enter-active, .prayer-request-page-leave-active { transition: none; } }
+@media (max-width: 720px) { .community-prayer-requests > header, .community-prayer-requests__moderation > article { align-items: stretch; flex-direction: column; } .community-prayer-requests__grid { gap: .55rem; } .community-prayer-requests__grid article { min-width: 0; min-height: 138px; padding: .8rem; } .community-prayer-requests__grid p { overflow-wrap: anywhere; font-size: .92rem; line-height: 1.4; } .community-prayer-requests time { font-size: .72rem; } .community-prayer-requests__actions { width: 100%; } }
 </style>
