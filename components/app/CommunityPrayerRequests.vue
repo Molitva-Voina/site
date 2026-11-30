@@ -6,6 +6,8 @@ import {
   reviewPrayerRequest,
 } from '~/shared/api/community'
 
+const { requireAuth } = useAuthRequired()
+
 const props = withDefaults(defineProps<{
   groupId: string
   accessToken?: string | null
@@ -147,6 +149,19 @@ const closeRejectDialog = () => {
   rejectionReason.value = ''
 }
 
+const openPrayerRequest = async () => {
+  const target = `/prayer-requests?community=${props.groupId}`
+  if (props.accessToken) {
+    await navigateTo(target)
+    return
+  }
+  requireAuth({
+    reason: 'Войдите или зарегистрируйтесь, чтобы попросить сообщество о молитве.',
+    redirect: target,
+    action: 'community-prayer-request',
+  })
+}
+
 const rejectRequest = async () => {
   const request = requestToReject.value
   const reason = rejectionReason.value.trim()
@@ -169,7 +184,7 @@ onBeforeUnmount(() => {
         <p>молитвенные прошения</p>
         <h2 id="community-prayer-requests-title">О чём просят помолиться</h2>
       </div>
-      <AppButton :to="`/prayer-requests?community=${props.groupId}`">Попросить о молитве</AppButton>
+      <AppButton @click="openPrayerRequest">Попросить о молитве</AppButton>
     </header>
 
     <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем прошения…</div>

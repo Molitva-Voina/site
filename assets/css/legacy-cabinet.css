@@ -195,6 +195,7 @@
 .legacy-users-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .legacy-users-filters input, .legacy-users-filters select { min-height: 36px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 4px; }
 .legacy-cabinet-shell .app-button { min-height: 38px; padding-inline: 16px; border-radius: 4px; }
+.legacy-cabinet-shell .auth-required-dialog__actions .app-button { min-height: 44px; }
 .legacy-cabinet-shell .app-button--primary { border-color: #405189; background: #405189; color: #fff; }
 .legacy-cabinet-shell .app-button--secondary { border-color: #ced4da; background: #fff; color: #495057; }
 .legacy-table-wrap { overflow-x: auto; padding: 16px; background: #fff; border: 1px solid #edf0f3; border-radius: 4px; }

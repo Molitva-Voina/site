@@ -55,6 +55,16 @@ const request = await useAsyncData(
 )
 
 const session = computed(() => request.data.value)
+const requestErrorStatus = computed(() => {
+  const error = request.error.value as { status?: number, statusCode?: number, code?: string } | null
+  return error?.statusCode ?? error?.status ?? 0
+})
+const requestErrorCode = computed(() => {
+  const error = request.error.value as { code?: string, data?: { error?: { code?: string } } } | null
+  return error?.code ?? error?.data?.error?.code ?? ''
+})
+const publicReadLimited = computed(() => requestErrorStatus.value === 429
+  || requestErrorCode.value === 'PUBLIC_READ_RATE_LIMIT_EXCEEDED')
 const isHost = computed(() => Boolean(
   authenticated.value
   && session.value
@@ -85,6 +95,9 @@ const ownerName = computed(() => {
   return 'Ведущий молитвы'
 })
 const connectionLabel = computed(() => {
+  if (request.pending.value) return 'Открываем эфир…'
+  if (publicReadLimited.value) return 'Небольшая пауза'
+  if (request.error.value || !session.value) return 'Эфир недоступен'
   if (!isLive.value) return 'Эфир завершён'
   if (playerState.connected) return 'Подключено'
   return playerState.statusText || 'Подключение ...'
@@ -238,6 +251,11 @@ useSeoMeta({
 <template>
   <AppShell title="Открытая молитва" :breadcrumb="connectionLabel" active="broadcasts" :mobile-back-to="`/broadcasts?active=1`">
     <div v-if="request.pending.value" class="product-state"><span class="product-spinner" /> Открываем эфир…</div>
+    <div v-else-if="publicReadLimited" class="product-state product-state--error">
+      <strong>Небольшая пауза</strong>
+      <span>Лимит гостевого просмотра исчерпан. Эфир продолжается — подождите до окончания обратного отсчёта и повторите загрузку.</span>
+      <AppButton variant="secondary" @click="request.refresh">Повторить</AppButton>
+    </div>
     <div v-else-if="request.error.value || !session" class="product-state product-state--error">
       <strong>Не удалось открыть эфир</strong>
       <span>{{ request.error.value?.message || 'Трансляция не найдена.' }}</span>

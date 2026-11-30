@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { trapDialogFocus } from '~/utils/dialog-focus'
+
 const dialog = ref<HTMLDialogElement | null>(null)
 const { state, dismiss, loginTarget, registerTarget } = useAuthRequired()
 
@@ -15,6 +17,8 @@ const continueToAuth = async () => {
 const onBackdrop = (event: MouseEvent) => {
   if (event.target === dialog.value) void close()
 }
+
+const onKeydown = (event: KeyboardEvent) => trapDialogFocus(event, dialog.value)
 
 watch(() => state.value.open, async (open) => {
   await nextTick()
@@ -35,6 +39,7 @@ watch(() => state.value.open, async (open) => {
     aria-describedby="auth-required-description"
     @cancel.prevent="close"
     @click="onBackdrop"
+    @keydown="onKeydown"
   >
     <section>
       <button class="auth-required-dialog__close" type="button" aria-label="Закрыть" @click="close">×</button>

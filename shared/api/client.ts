@@ -85,24 +85,31 @@ const normalizeApiError = (error: unknown) => {
   })
 }
 
+const isPublicReadMethod = (options: FetchOptions<'json'>) => {
+  const method = String(options.method ?? 'GET').toUpperCase()
+  return method === 'GET' || method === 'HEAD'
+}
+
 const notifyRateLimit = (error: ApiError, anonymousRequest: boolean) => {
   if (error.status !== 429) return
   const retryAfterSeconds = error.retryAfterSeconds || 60
-  if (anonymousRequest || error.code === 'PUBLIC_READ_RATE_LIMIT_EXCEEDED') {
+  const publicReadLimit = error.code === 'PUBLIC_READ_RATE_LIMIT_EXCEEDED'
+  if (publicReadLimit) {
     publicReadLimitedUntil = Math.max(publicReadLimitedUntil, Date.now() + retryAfterSeconds * 1000)
   }
-  rateLimitHandler?.(retryAfterSeconds)
+  if (!anonymousRequest || publicReadLimit) rateLimitHandler?.(retryAfterSeconds)
 }
 
 export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> = {}) => {
   const headers = new Headers(options.headers)
   const isAuthEndpoint = path.startsWith('/api/v1/auth/')
+  const publicReadRequest = isPublicReadMethod(options)
   if (!headers.has('accept')) headers.set('accept', 'application/json')
   if (!headers.has('authorization') && !isAuthEndpoint) {
     const sessionId = guestSessionId()
     if (sessionId) headers.set('x-guest-session-id', sessionId)
   }
-  if (!headers.has('authorization') && !isAuthEndpoint && publicReadLimitedUntil > Date.now()) {
+  if (!headers.has('authorization') && !isAuthEndpoint && publicReadRequest && publicReadLimitedUntil > Date.now()) {
     const retryAfterSeconds = Math.max(1, Math.ceil((publicReadLimitedUntil - Date.now()) / 1000))
     const error = new ApiError({
       status: 429,
