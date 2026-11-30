@@ -285,6 +285,7 @@ test('landing auth modals support keyboard close, focus containment, and focus r
 
 test('guest rate limits use a stable browser identity and explain the authorization benefit', async () => {
   const app = await source('../app.vue')
+  const css = await source('../assets/css/app.css')
   const client = await source('../shared/api/client.ts')
   const types = await source('../shared/api/types.ts')
   const notice = await source('../composables/useRateLimitNotice.ts')
@@ -306,4 +307,6 @@ test('guest rate limits use a stable browser identity and explain the authorizat
   assert.match(dialog, />Войти<\/NuxtLink>/)
   assert.match(dialog, />Зарегистрироваться<\/NuxtLink>/)
   assert.match(auth, /configureRateLimitNotice/)
+  assert.match(css, /\.auth-required-dialog \{ --bg-surface: #fff;/)
+  assert.match(css, /--accent: #405189;/)
 })

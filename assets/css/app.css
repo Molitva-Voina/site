@@ -216,14 +216,14 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .product-state__actions { display: flex; gap: 10px; }
 .product-state--error { border-color: rgba(226, 92, 92, .45); }
 .auth-required-state { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.auth-required-dialog { width: min(520px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: visible; border: 0; border-radius: 18px; background: transparent; color: var(--text-primary); }
-.auth-required-dialog::backdrop { background: rgba(20, 25, 43, .58); backdrop-filter: blur(4px); }
-.auth-required-dialog > section { position: relative; display: grid; justify-items: center; gap: 14px; padding: clamp(28px, 6vw, 44px); border: 1px solid var(--border-default); border-radius: 18px; background: var(--bg-surface); box-shadow: 0 24px 70px rgba(20, 25, 43, .24); text-align: center; }
-.auth-required-dialog__close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: 50%; background: var(--bg-raised); color: var(--text-secondary); font: inherit; font-size: 24px; cursor: pointer; }
-.auth-required-dialog__mark { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 50%; color: var(--accent); font-size: 30px; }
+.auth-required-dialog { --bg-surface: #fff; --bg-raised: #f8f9fa; --action-secondary: #fff; --border-default: #e2e6ef; --border-accent: rgba(64, 81, 137, .3); --accent: #405189; --accent-soft: #354271; --accent-contrast: #fff; --text-primary: #495057; --text-secondary: #74788d; width: min(520px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: visible; border: 0; border-radius: 16px; background: transparent; color: var(--text-primary); color-scheme: light; font-family: Inter, system-ui, sans-serif; }
+.auth-required-dialog::backdrop { background: rgba(38, 48, 78, .42); backdrop-filter: blur(4px); }
+.auth-required-dialog > section { position: relative; display: grid; justify-items: center; gap: 14px; padding: clamp(28px, 6vw, 44px); border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); box-shadow: 0 24px 70px rgba(42, 56, 91, .22); text-align: center; }
+.auth-required-dialog__close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-raised); color: var(--text-secondary); font: inherit; font-size: 24px; cursor: pointer; }
+.auth-required-dialog__mark { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 50%; background: #eef1f7; color: var(--accent); font-size: 30px; }
 .auth-required-dialog p { max-width: 400px; margin: 0; color: var(--text-secondary); line-height: 1.55; }
 .auth-required-dialog > section > p:first-of-type { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.auth-required-dialog h2 { margin: 0; font-size: clamp(28px, 5vw, 38px); }
+.auth-required-dialog h2 { margin: 0; font-family: Inter, system-ui, sans-serif; font-size: clamp(25px, 5vw, 32px); }
 .auth-required-dialog__actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
 .auth-required-dialog__actions .app-button { min-height: 44px; justify-content: center; text-align: center; }
 .auth-required-dialog__actions .app-button:last-child { grid-column: 1 / -1; }
