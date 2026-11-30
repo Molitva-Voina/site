@@ -201,19 +201,22 @@ watch(isMobileViewport, (mobile) => {
         <img src="/icons/logo-cross.svg" alt="" width="17" height="23">
         <span>Молитва Воина</span>
       </NuxtLink>
-      <div class="legacy-user-menu">
-        <button type="button" class="legacy-user-trigger" aria-label="Открыть меню профиля" :aria-expanded="profileOpen" @click="toggleProfile">
-          <span class="legacy-avatar"><img v-if="avatarUrl" :src="avatarUrl" alt=""><span v-else>●</span></span>
-          <span class="legacy-user-copy"><strong>{{ profileName }}</strong><small>{{ accountKindLabel }}</small></span>
-          <span aria-hidden="true">⌄</span>
-        </button>
-        <div v-if="profileOpen" class="legacy-user-dropdown">
-          <template v-if="authenticated">
-            <NuxtLink to="/profile">◯ Профиль</NuxtLink>
-            <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
-            <button type="button" @click="logout">↪ Выход</button>
-          </template>
-          <button v-else type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })">↪ Войти</button>
+      <div class="legacy-topbar-actions">
+        <NotificationCenter v-if="authenticated" />
+        <div class="legacy-user-menu">
+          <button type="button" class="legacy-user-trigger" aria-label="Открыть меню профиля" :aria-expanded="profileOpen" @click="toggleProfile">
+            <span class="legacy-avatar"><img v-if="avatarUrl" :src="avatarUrl" alt=""><span v-else>●</span></span>
+            <span class="legacy-user-copy"><strong>{{ profileName }}</strong><small>{{ accountKindLabel }}</small></span>
+            <span aria-hidden="true">⌄</span>
+          </button>
+          <div v-if="profileOpen" class="legacy-user-dropdown">
+            <template v-if="authenticated">
+              <NuxtLink to="/profile">◯ Профиль</NuxtLink>
+              <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
+              <button type="button" @click="logout">↪ Выход</button>
+            </template>
+            <button v-else type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })">↪ Войти</button>
+          </div>
         </div>
       </div>
     </header>

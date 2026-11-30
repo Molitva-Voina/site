@@ -337,3 +337,19 @@ test('guest rate limits use a stable browser identity and explain the authorizat
   assert.match(css, /--accent: #405189;/)
   assert.match(legacyCss, /\.legacy-cabinet-shell \.auth-required-dialog__actions \.app-button \{ min-height: 44px;/)
 })
+
+test('authenticated cabinet exposes durable five-minute prayer notifications', async () => {
+  const shell = await source('../components/app/AppShell.vue')
+  const center = await source('../components/app/NotificationCenter.vue')
+  const api = await source('../shared/api/notifications.ts')
+  const scheduler = await source('../../prayer/src/workers/schedulers.js')
+
+  assert.match(shell, /<NotificationCenter v-if="authenticated"/)
+  assert.match(center, /unreadCount/)
+  assert.match(center, /markAllPrayerNotificationsRead/)
+  assert.match(center, /notification\.actionUrl/)
+  assert.match(api, /\/api\/v1\/sessions\/notifications\/inbox/)
+  assert.match(scheduler, /Date\.now\(\) \+ 5 \* 60000/)
+  assert.match(scheduler, /reminder5:user:/)
+  assert.match(scheduler, /session\.likes\.map/)
+})

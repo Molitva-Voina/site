@@ -231,6 +231,24 @@ export interface PrayerSessionDto {
   initialInvitation?: { id: string, token: string, expiresAt: string | null, maxUses: number | null, useCount: number } | null
 }
 
+export interface PrayerNotificationDto {
+  id: string
+  type: 'prayer.session-reminder' | string
+  title: string
+  body: string
+  actionUrl: string | null
+  payload: {
+    sessionId?: string
+    contentRevision?: number
+    plannedAt?: string
+    audience?: 'owner' | 'interested' | string
+    [key: string]: unknown
+  }
+  readAt: string | null
+  createdAt: string
+  expiresAt: string | null
+}
+
 export interface PrayerCategoryDto {
   id: string
   parentId: string | null

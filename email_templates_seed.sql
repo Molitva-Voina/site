@@ -205,12 +205,12 @@ template_data (
     'prayer.session-reminder',
     'ru',
     'Напоминание о начале молитвы',
-    'Молитва начнётся через 15 минут',
+    'Молитва начнётся через 5 минут',
     'Напоминание о запланированной совместной молитве.',
     'Напоминание',
     'Скоро начинаем',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Запланированная молитва начнётся в течение 15 минут.</p>
+      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Запланированная молитва начнётся в течение 5 минут.</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #4b4028;border-radius:8px;background:#181b20;">
         <tr><td style="padding:18px;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Начало</td><td align="right" style="padding:18px;color:#f0e1bd;font:bold 15px/1.5 Arial,sans-serif;">{{plannedAt}}</td></tr>
         <tr><td style="padding:18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:18px;border-top:1px solid #2a2d32;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
@@ -219,7 +219,7 @@ template_data (
     $content$,
     $text$Молитва воина
 
-Молитва начнётся через 15 минут.
+Молитва начнётся через 5 минут.
 
 Начало: {{plannedAt}}
 Номер молитвы: {{sessionId}}$text$,

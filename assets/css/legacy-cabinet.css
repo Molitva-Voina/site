@@ -80,7 +80,8 @@
   .legacy-menu-button span { transition: none; }
 }
 .legacy-mobile-logo { display: none; color: var(--legacy-primary); font-size: 17px; font-weight: 600; }
-.legacy-user-menu { position: relative; margin-left: auto; }
+.legacy-topbar-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.legacy-user-menu { position: relative; }
 .legacy-user-trigger {
   min-height: 70px;
   display: flex;
@@ -417,6 +418,7 @@
   }
   .legacy-mobile-logo img { width: 17px; height: 23px; display: block; flex: 0 0 17px; object-fit: contain; }
   .legacy-user-menu { pointer-events: auto; }
+  .legacy-topbar-actions { gap: 8px; pointer-events: auto; }
   .legacy-user-trigger {
     width: 48px;
     min-height: 48px;
