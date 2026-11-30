@@ -27,18 +27,28 @@ const onBackdrop = (event: MouseEvent) => {
 
 const onKeydown = (event: KeyboardEvent) => trapDialogFocus(event, dialog.value)
 
-watch(() => state.value.open, async (open) => {
+const syncDialog = async () => {
   now.value = Date.now()
   await nextTick()
-  if (open && dialog.value && !dialog.value.open) {
-    dialog.value.showModal()
+  const element = dialog.value
+  if (!element) return
+  if (state.value.open && !element.open) {
+    element.showModal()
     await nextTick()
-    dialog.value.querySelector<HTMLElement>('[data-rate-limit-primary]')?.focus()
+    element.querySelector<HTMLElement>('[data-rate-limit-primary]')?.focus()
   }
-  else if (!open && dialog.value?.open) dialog.value.close()
-}, { immediate: true })
+  else if (!state.value.open && element.open) element.close()
+}
 
-onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
+// Watch the full state reference so repeated notices also re-synchronise an
+// already-open state. The mounted sync covers a notice raised before the
+// dialog ref exists during hydration.
+watch(state, () => { void syncDialog() }, { immediate: true, flush: 'post' })
+
+onMounted(() => {
+  timer = setInterval(() => { now.value = Date.now() }, 1000)
+  void syncDialog()
+})
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 </script>
 
