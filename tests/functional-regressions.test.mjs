@@ -301,6 +301,7 @@ test('guest rate limits use a stable browser identity and explain the authorizat
   assert.match(client, /response\?: \{ status\?: number, _data\?: ApiErrorBody, headers\?: Headers \}/)
   assert.match(types, /retryAfterSeconds\?: number/)
   assert.match(notice, /retryUntil/)
+  assert.match(notice, /route\.query\.login === '1' \|\| route\.query\.register === '1'/)
   assert.match(dialog, /Лимит гостевого просмотра исчерпан/)
   assert.match(dialog, /для авторизованных пользователей лимит значительно выше/)
   assert.match(dialog, /Повторить запрос можно через/)

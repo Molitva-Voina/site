@@ -26,6 +26,7 @@ export const useRateLimitNotice = () => {
   }))
 
   const show = ({ guest, retryAfterSeconds }: RateLimitNoticeOptions) => {
+    if (route.query.login === '1' || route.query.register === '1') return
     if (import.meta.client && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement
     state.value = {
       open: true,
