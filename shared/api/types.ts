@@ -28,6 +28,7 @@ export interface ApiErrorShape {
   message: string
   details: Array<{ field?: string, message?: string }>
   requestId?: string
+  retryAfterSeconds?: number
 }
 
 export class ApiError extends Error implements ApiErrorShape {
@@ -35,6 +36,7 @@ export class ApiError extends Error implements ApiErrorShape {
   code: string
   details: Array<{ field?: string, message?: string }>
   requestId?: string
+  retryAfterSeconds?: number
 
   constructor(input: ApiErrorShape) {
     super(input.message)
@@ -43,6 +45,7 @@ export class ApiError extends Error implements ApiErrorShape {
     this.code = input.code
     this.details = input.details
     this.requestId = input.requestId
+    this.retryAfterSeconds = input.retryAfterSeconds
   }
 }
 

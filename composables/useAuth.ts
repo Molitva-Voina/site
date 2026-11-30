@@ -17,13 +17,14 @@ import {
   type RegisterPayload,
 } from '~/shared/api/auth'
 import { ApiError, type CurrentUserDto, type RegistrationStatusDto, type UserProfileDto } from '~/shared/api/types'
-import { configureAuthRecovery, configureAuthRequired } from '~/shared/api/client'
+import { configureAuthRecovery, configureAuthRequired, configureRateLimitNotice } from '~/shared/api/client'
 
 const guestStorageKey = 'molitva-guest-mode'
 let bootstrapPromise: Promise<CurrentUserDto | null> | null = null
 
 export const useAuth = () => {
   const authRequired = useAuthRequired()
+  const rateLimitNotice = useRateLimitNotice()
   const accessToken = useState<string | null>('auth-access-token', () => null)
   const user = useState<CurrentUserDto | null>('auth-user', () => null)
   const registrationStatus = useState<RegistrationStatusDto | null>('auth-registration-status', () => null)
@@ -86,6 +87,10 @@ export const useAuth = () => {
     setGuest(true)
     bootstrapped.value = true
     authRequired.requireAuth({ reason: 'Сессия истекла. Войдите снова, чтобы продолжить действие.' })
+  })
+
+  configureRateLimitNotice((retryAfterSeconds) => {
+    rateLimitNotice.show({ guest: !accessToken.value, retryAfterSeconds })
   })
 
   const bootstrap = async () => {

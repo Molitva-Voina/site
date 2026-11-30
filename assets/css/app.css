@@ -227,6 +227,7 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .auth-required-dialog__actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
 .auth-required-dialog__actions .app-button { min-height: 44px; justify-content: center; text-align: center; }
 .auth-required-dialog__actions .app-button:last-child { grid-column: 1 / -1; }
+.rate-limit-dialog__countdown { color: var(--accent); font-size: 15px; }
 .product-spinner { width: 24px; height: 24px; border: 2px solid var(--border-default); border-top-color: var(--accent); border-radius: 50%; animation: product-spin .8s linear infinite; }
 @keyframes product-spin { to { transform: rotate(360deg); } }
 .product-empty-state > span:first-child { width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 50%; color: var(--accent); }

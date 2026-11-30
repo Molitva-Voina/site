@@ -8,10 +8,15 @@ const apiBase = () => {
 
 type AuthRecovery = () => Promise<string | null>
 type AuthRequiredHandler = () => void
+type RateLimitHandler = (retryAfterSeconds: number) => void
 
 let authRecovery: AuthRecovery | null = null
 let authRecoveryPromise: Promise<string | null> | null = null
 let authRequiredHandler: AuthRequiredHandler | null = null
+let rateLimitHandler: RateLimitHandler | null = null
+let publicReadLimitedUntil = 0
+let guestSessionIdMemory = ''
+const guestSessionStorageKey = 'molitva-guest-session-id'
 
 export const configureAuthRecovery = (recovery: AuthRecovery) => {
   authRecovery = recovery
@@ -19,6 +24,25 @@ export const configureAuthRecovery = (recovery: AuthRecovery) => {
 
 export const configureAuthRequired = (handler: AuthRequiredHandler) => {
   authRequiredHandler = handler
+}
+
+export const configureRateLimitNotice = (handler: RateLimitHandler) => {
+  rateLimitHandler = handler
+}
+
+const guestSessionId = () => {
+  if (!import.meta.client) return ''
+  if (guestSessionIdMemory) return guestSessionIdMemory
+  try {
+    const stored = localStorage.getItem(guestSessionStorageKey)
+    if (stored) return (guestSessionIdMemory = stored)
+    guestSessionIdMemory = crypto.randomUUID()
+    localStorage.setItem(guestSessionStorageKey, guestSessionIdMemory)
+    return guestSessionIdMemory
+  }
+  catch {
+    return (guestSessionIdMemory ||= crypto.randomUUID())
+  }
 }
 
 const recoverAccessToken = async () => {
@@ -36,7 +60,7 @@ const normalizeApiError = (error: unknown) => {
     status?: number
     statusCode?: number
     data?: ApiErrorBody
-    response?: { status?: number, _data?: ApiErrorBody }
+    response?: { status?: number, _data?: ApiErrorBody, headers?: Headers }
     message?: string
   }
   const body = value.data ?? value.response?._data
@@ -46,6 +70,8 @@ const normalizeApiError = (error: unknown) => {
   const pendingAccountToken = apiError?.code === 'AUTH_INVALID'
     && /status токена/i.test(apiError.message ?? '')
   const requestId = apiError?.requestId
+  const retryAfterValue = value.response?.headers?.get('retry-after')
+  const retryAfterSeconds = Math.max(1, Number.parseInt(retryAfterValue || '60', 10) || 60)
   const baseMessage = pendingAccountToken
     ? 'Ваш аккаунт находится на модерации. Доступ откроется после подтверждения администратором.'
     : apiError?.message ?? h3Body?.message ?? (status ? 'Не удалось выполнить запрос' : 'Нет связи с сервером')
@@ -55,12 +81,39 @@ const normalizeApiError = (error: unknown) => {
     message: requestId && status >= 500 ? `${baseMessage}. Код обращения: ${requestId}` : baseMessage,
     details: apiError?.details ?? [],
     requestId,
+    retryAfterSeconds: status === 429 ? retryAfterSeconds : undefined,
   })
+}
+
+const notifyRateLimit = (error: ApiError, anonymousRequest: boolean) => {
+  if (error.status !== 429) return
+  const retryAfterSeconds = error.retryAfterSeconds || 60
+  if (anonymousRequest || error.code === 'PUBLIC_READ_RATE_LIMIT_EXCEEDED') {
+    publicReadLimitedUntil = Math.max(publicReadLimitedUntil, Date.now() + retryAfterSeconds * 1000)
+  }
+  rateLimitHandler?.(retryAfterSeconds)
 }
 
 export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> = {}) => {
   const headers = new Headers(options.headers)
+  const isAuthEndpoint = path.startsWith('/api/v1/auth/')
   if (!headers.has('accept')) headers.set('accept', 'application/json')
+  if (!headers.has('authorization') && !isAuthEndpoint) {
+    const sessionId = guestSessionId()
+    if (sessionId) headers.set('x-guest-session-id', sessionId)
+  }
+  if (!headers.has('authorization') && !isAuthEndpoint && publicReadLimitedUntil > Date.now()) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((publicReadLimitedUntil - Date.now()) / 1000))
+    const error = new ApiError({
+      status: 429,
+      code: 'PUBLIC_READ_RATE_LIMIT_EXCEEDED',
+      message: 'Лимит просмотра исчерпан',
+      details: [],
+      retryAfterSeconds,
+    })
+    notifyRateLimit(error, true)
+    throw error
+  }
   const request = () => $fetch<ApiEnvelope<T>>(path, {
     baseURL: apiBase() || undefined,
     credentials: 'include',
@@ -75,6 +128,7 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
   }
   catch (error) {
     const normalized = normalizeApiError(error)
+    if (!isAuthEndpoint) notifyRateLimit(normalized, !headers.has('authorization'))
     const pendingAccountToken = normalized.code === 'AUTH_INVALID'
       && /аккаунт находится на модерации/i.test(normalized.message)
     const isAuthRefresh = path === '/api/v1/auth/refresh'
@@ -101,6 +155,7 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
     }
     catch (retryError) {
       const retryNormalized = normalizeApiError(retryError)
+      notifyRateLimit(retryNormalized, false)
       if (retryNormalized.status === 401) authRequiredHandler?.()
       throw retryNormalized
     }

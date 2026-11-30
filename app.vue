@@ -13,4 +13,5 @@ useHead({
 
 <template>
   <NuxtPage />
+  <RateLimitDialog />
 </template>
