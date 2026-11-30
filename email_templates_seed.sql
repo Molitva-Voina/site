@@ -40,13 +40,13 @@ template_data (
     'Регистрация',
     'Подтвердите вашу почту',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">
         Спасибо за регистрацию. Подтвердите адрес электронной почты, чтобы активировать аккаунт и войти на сайт.
       </p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:4px 0 28px;">
-        <a href="{{verificationUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #c5a55a;border-radius:4px;background:#c5a55a;color:#0b0c0e;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Подтвердить почту</a>
+        <a href="{{verificationUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #465d9f;border-radius:4px;background:#465d9f;color:#f4f6fb;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Подтвердить почту</a>
       </td></tr></table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{verificationUrl}}" style="color:#f0e1bd;word-break:break-all;">{{verificationUrl}}</a></p>
+      <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{verificationUrl}}" style="color:#465d9f;word-break:break-all;">{{verificationUrl}}</a></p>
     $content$,
     $text$Молитва воина
 
@@ -70,13 +70,13 @@ template_data (
     'Безопасность',
     'Восстановление доступа',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">
         Мы получили запрос на восстановление доступа. Перейдите по ссылке ниже и задайте новый пароль.
       </p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:4px 0 28px;">
-        <a href="{{resetUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #c5a55a;border-radius:4px;background:#c5a55a;color:#0b0c0e;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Создать новый пароль</a>
+        <a href="{{resetUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #465d9f;border-radius:4px;background:#465d9f;color:#f4f6fb;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Создать новый пароль</a>
       </td></tr></table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{resetUrl}}" style="color:#f0e1bd;word-break:break-all;">{{resetUrl}}</a></p>
+      <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{resetUrl}}" style="color:#465d9f;word-break:break-all;">{{resetUrl}}</a></p>
     $content$,
     $text$Молитва воина
 
@@ -99,13 +99,13 @@ template_data (
     'Настройки аккаунта',
     'Подтвердите новый адрес',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">
         Для завершения изменения адреса электронной почты подтвердите новый адрес по кнопке ниже.
       </p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:4px 0 28px;">
-        <a href="{{confirmUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #c5a55a;border-radius:4px;background:#c5a55a;color:#0b0c0e;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Подтвердить адрес</a>
+        <a href="{{confirmUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #465d9f;border-radius:4px;background:#465d9f;color:#f4f6fb;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Подтвердить адрес</a>
       </td></tr></table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{confirmUrl}}" style="color:#f0e1bd;word-break:break-all;">{{confirmUrl}}</a></p>
+      <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{confirmUrl}}" style="color:#465d9f;word-break:break-all;">{{confirmUrl}}</a></p>
     $content$,
     $text$Молитва воина
 
@@ -126,13 +126,13 @@ template_data (
     'Приглашение',
     'Добро пожаловать',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">
         Для вас создан аккаунт в сервисе совместных молитв. Примите приглашение и установите пароль для входа.
       </p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:4px 0 28px;">
-        <a href="{{invitationUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #c5a55a;border-radius:4px;background:#c5a55a;color:#0b0c0e;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Принять приглашение</a>
+        <a href="{{invitationUrl}}" target="_blank" style="display:inline-block;padding:14px 28px;border:1px solid #465d9f;border-radius:4px;background:#465d9f;color:#f4f6fb;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Принять приглашение</a>
       </td></tr></table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{invitationUrl}}" style="color:#f0e1bd;word-break:break-all;">{{invitationUrl}}</a></p>
+      <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{invitationUrl}}" style="color:#465d9f;word-break:break-all;">{{invitationUrl}}</a></p>
     $content$,
     $text$Молитва воина
 
@@ -153,14 +153,14 @@ template_data (
     'Безопасность аккаунта',
     'Статус аккаунта изменён',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Администратор изменил состояние вашего аккаунта.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #2a2d32;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:16px 18px;border-bottom:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Новый статус</td></tr>
-        <tr><td style="padding:16px 18px;color:#f4f1ea;font:bold 16px/1.5 Arial,sans-serif;">{{status}}</td></tr>
-        <tr><td style="padding:16px 18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Причина</td></tr>
-        <tr><td style="padding:16px 18px;color:#d2cec4;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Администратор изменил состояние вашего аккаунта.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:16px 18px;border-bottom:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Новый статус</td></tr>
+        <tr><td style="padding:16px 18px;color:#303744;font:bold 16px/1.5 Arial,sans-serif;">{{status}}</td></tr>
+        <tr><td style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Причина</td></tr>
+        <tr><td style="padding:16px 18px;color:#4f596b;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
       </table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Если вы считаете это ошибкой, обратитесь в поддержку.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть личный кабинет</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
@@ -169,7 +169,9 @@ template_data (
 Новый статус: {{status}}
 Причина: {{reason}}
 
-Если вы считаете это ошибкой, обратитесь в поддержку.$text$,
+Если вы считаете это ошибкой, обратитесь в поддержку.
+
+Личный кабинет: https://molitvavoina.ru/$text$,
     '["status","reason"]'::JSONB,
     '{"status":{"type":"string","maxLength":50},"reason":{"type":"string","maxLength":2000}}'::JSONB,
     TRUE
@@ -183,20 +185,23 @@ template_data (
     'Проверка аккаунта',
     'Решение по регистрации',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Проверка данных аккаунта священнослужителя или храма завершена.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #2a2d32;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:16px 18px;border-bottom:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Решение</td></tr>
-        <tr><td style="padding:16px 18px;color:#f4f1ea;font:bold 16px/1.5 Arial,sans-serif;">{{decision}}</td></tr>
-        <tr><td style="padding:16px 18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Комментарий</td></tr>
-        <tr><td style="padding:16px 18px;color:#d2cec4;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Проверка данных аккаунта священнослужителя или храма завершена.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:16px 18px;border-bottom:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Решение</td></tr>
+        <tr><td style="padding:16px 18px;color:#303744;font:bold 16px/1.5 Arial,sans-serif;">{{decision}}</td></tr>
+        <tr><td style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Комментарий</td></tr>
+        <tr><td style="padding:16px 18px;color:#4f596b;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
       </table>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть личный кабинет</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
 Проверка регистрационных данных завершена.
 
 Решение: {{decision}}
-Комментарий: {{reason}}$text$,
+Комментарий: {{reason}}
+
+Личный кабинет: https://molitvavoina.ru/$text$,
     '["decision","reason"]'::JSONB,
     '{"decision":{"type":"string","maxLength":50},"reason":{"type":"string","maxLength":2000}}'::JSONB,
     TRUE
@@ -210,21 +215,51 @@ template_data (
     'Напоминание',
     'Скоро начинаем',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Запланированная молитва начнётся в течение 5 минут.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #4b4028;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:18px;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Начало</td><td align="right" style="padding:18px;color:#f0e1bd;font:bold 15px/1.5 Arial,sans-serif;">{{plannedAt}}</td></tr>
-        <tr><td style="padding:18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:18px;border-top:1px solid #2a2d32;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Запланированная молитва начнётся в течение 5 минут.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:18px;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Начало</td><td align="right" style="padding:18px;color:#465d9f;font:bold 15px/1.5 Arial,sans-serif;">{{plannedAt}}</td></tr>
+        <tr><td style="padding:18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:18px;border-top:1px solid #dfe4ee;color:#303744;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
       </table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Подготовьтесь заранее и присоединитесь к молитве в назначенное время.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Перейти к молитве</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
 Молитва начнётся через 5 минут.
 
 Начало: {{plannedAt}}
-Номер молитвы: {{sessionId}}$text$,
+Номер молитвы: {{sessionId}}
+
+Перейти к молитве: https://molitvavoina.ru/sessions/{{sessionId}}$text$,
     '["sessionId","contentRevision","plannedAt"]'::JSONB,
     '{"sessionId":{"type":"string","maxLength":32},"contentRevision":{"type":"number"},"plannedAt":{"type":"string","maxLength":64}}'::JSONB,
+    TRUE
+  ),
+  (
+    'prayer.session-started',
+    'ru',
+    'Уведомление о начале молитвы',
+    'Молитва началась — присоединяйтесь',
+    'Совместная молитва уже началась.',
+    'Молитва началась',
+    'Присоединяйтесь прямо сейчас',
+    $content$
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Совместная молитва уже началась. Нажмите кнопку ниже, чтобы сразу открыть её в браузере.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:18px;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Начало</td><td align="right" style="padding:18px;color:#303744;font:bold 15px/1.5 Arial,sans-serif;">{{startedAt}}</td></tr>
+        <tr><td style="padding:18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:18px;border-top:1px solid #dfe4ee;color:#303744;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
+      </table>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:15px 28px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 16px/20px Arial,sans-serif;text-decoration:none;">Перейти к молитве</a></td></tr></table>
+    $content$,
+    $text$Молитва Воина
+
+Молитва началась. Вы можете присоединиться прямо сейчас.
+
+Начало: {{startedAt}}
+Номер молитвы: {{sessionId}}
+
+Перейти к молитве: https://molitvavoina.ru/sessions/{{sessionId}}$text$,
+    '["sessionId","contentRevision","startedAt"]'::JSONB,
+    '{"sessionId":{"type":"string","maxLength":32},"contentRevision":{"type":"number"},"startedAt":{"type":"string","maxLength":64}}'::JSONB,
     TRUE
   ),
   (
@@ -236,12 +271,13 @@ template_data (
     'Обновление',
     'Параметры молитвы изменились',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Организатор изменил параметры молитвы, участником которой вы являетесь.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #2a2d32;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:16px 18px;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
-        <tr><td style="padding:16px 18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Версия</td><td align="right" style="padding:16px 18px;border-top:1px solid #2a2d32;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{contentRevision}}</td></tr>
-        <tr><td colspan="2" style="padding:16px 18px;border-top:1px solid #2a2d32;color:#d2cec4;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Организатор изменил параметры молитвы, участником которой вы являетесь.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:16px 18px;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#303744;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
+        <tr><td style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Версия</td><td align="right" style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#303744;font:15px/1.5 Arial,sans-serif;">{{contentRevision}}</td></tr>
+        <tr><td colspan="2" style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#4f596b;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
       </table>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть молитву</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
@@ -249,7 +285,9 @@ template_data (
 
 Номер молитвы: {{sessionId}}
 Версия: {{contentRevision}}
-Причина изменения: {{reason}}$text$,
+Причина изменения: {{reason}}
+
+Открыть молитву: https://molitvavoina.ru/sessions/{{sessionId}}$text$,
     '["sessionId","contentRevision","reason"]'::JSONB,
     '{"sessionId":{"type":"string","maxLength":32},"contentRevision":{"type":"number"},"reason":{"type":"string","maxLength":100}}'::JSONB,
     TRUE
@@ -263,12 +301,12 @@ template_data (
     'Модерация',
     'Требуется ваше решение',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Вам назначен запрос на благословение запланированной молитвы.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #4b4028;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:16px 18px;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
-        <tr><td style="padding:16px 18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер запроса</td><td align="right" style="padding:16px 18px;border-top:1px solid #2a2d32;color:#f0e1bd;font:bold 15px/1.5 Arial,sans-serif;">{{requestNumber}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Вам назначен запрос на благословение запланированной молитвы.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:16px 18px;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#303744;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
+        <tr><td style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер запроса</td><td align="right" style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#465d9f;font:bold 15px/1.5 Arial,sans-serif;">{{requestNumber}}</td></tr>
       </table>
-      <p style="margin:0;color:#9b9890;font:13px/1.6 Arial,sans-serif;">Откройте панель модерации, ознакомьтесь с содержанием и примите решение.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Рассмотреть запрос</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
@@ -276,7 +314,9 @@ template_data (
 
 Номер молитвы: {{sessionId}}
 Номер запроса: {{requestNumber}}
-Версия: {{contentRevision}}$text$,
+Версия: {{contentRevision}}
+
+Рассмотреть запрос: https://molitvavoina.ru/sessions/{{sessionId}}$text$,
     '["sessionId","contentRevision","requestNumber"]'::JSONB,
     '{"sessionId":{"type":"string","maxLength":32},"contentRevision":{"type":"number"},"requestNumber":{"type":"number"}}'::JSONB,
     TRUE
@@ -290,12 +330,13 @@ template_data (
     'Модерация',
     'Решение принято',
     $content$
-      <p style="margin:0 0 24px;color:#d2cec4;font:16px/1.65 Arial,sans-serif;">Проверка вашего запроса на молитву завершена.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #2a2d32;border-radius:8px;background:#181b20;">
-        <tr><td style="padding:16px 18px;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#f4f1ea;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
-        <tr><td style="padding:16px 18px;border-top:1px solid #2a2d32;color:#9b9890;font:13px/1.5 Arial,sans-serif;">Решение</td><td align="right" style="padding:16px 18px;border-top:1px solid #2a2d32;color:#f0e1bd;font:bold 15px/1.5 Arial,sans-serif;">{{decision}}</td></tr>
-        <tr><td colspan="2" style="padding:16px 18px;border-top:1px solid #2a2d32;color:#d2cec4;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
+      <p style="margin:0 0 24px;color:#4f596b;font:16px/1.65 Arial,sans-serif;">Проверка вашего запроса на молитву завершена.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;border:1px solid #dfe4ee;border-radius:8px;background:#f8f9fc;">
+        <tr><td style="padding:16px 18px;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Номер молитвы</td><td align="right" style="padding:16px 18px;color:#303744;font:15px/1.5 Arial,sans-serif;">{{sessionId}}</td></tr>
+        <tr><td style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#7a8497;font:13px/1.5 Arial,sans-serif;">Решение</td><td align="right" style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#465d9f;font:bold 15px/1.5 Arial,sans-serif;">{{decision}}</td></tr>
+        <tr><td colspan="2" style="padding:16px 18px;border-top:1px solid #dfe4ee;color:#4f596b;font:15px/1.6 Arial,sans-serif;">{{reason}}</td></tr>
       </table>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть молитву</a></td></tr></table>
     $content$,
     $text$Молитва воина
 
@@ -305,7 +346,9 @@ template_data (
 Номер запроса: {{requestNumber}}
 Решение: {{decision}}
 Причина: {{reason}}
-Версия: {{contentRevision}}$text$,
+Версия: {{contentRevision}}
+
+Открыть молитву: https://molitvavoina.ru/sessions/{{sessionId}}$text$,
     '["sessionId","contentRevision","requestNumber","decision","reason"]'::JSONB,
     '{"sessionId":{"type":"string","maxLength":32},"contentRevision":{"type":"number"},"requestNumber":{"type":"number"},"decision":{"type":"string","maxLength":50},"reason":{"type":"string","maxLength":2000}}'::JSONB,
     TRUE
@@ -323,8 +366,8 @@ prepared AS (
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="supported-color-schemes" content="dark">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
   <title>$html$ || td.subject || $html$</title>
   <style>
     @media only screen and (max-width:620px) {
@@ -334,38 +377,38 @@ prepared AS (
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background:#0b0c0e;color:#f4f1ea;">
+<body style="margin:0;padding:0;background:#f4f6fb;color:#303744;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">$html$ || td.preheader || $html$</div>
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;background:#0b0c0e;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;background:#f4f6fb;">
     <tr>
       <td align="center" style="padding:32px 12px;">
-        <table role="presentation" class="email-shell" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;border:1px solid #3b3324;border-radius:10px;background:#121418;overflow:hidden;">
+        <table role="presentation" class="email-shell" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;border:1px solid #dfe4ee;border-radius:10px;background:#ffffff;overflow:hidden;">
           <tr>
-            <td class="email-pad" style="padding:28px 42px 24px;border-bottom:1px solid #3b3324;">
+            <td class="email-pad" style="padding:28px 42px 24px;border-bottom:1px solid #dfe4ee;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td width="48" valign="middle">
-                    <div style="width:40px;height:40px;border:1px solid #c5a55a;border-radius:50%;color:#c5a55a;font:26px/40px Georgia,serif;text-align:center;">†</div>
+                    <div style="width:40px;height:40px;border:1px solid #465d9f;border-radius:50%;color:#465d9f;font:26px/40px Georgia,serif;text-align:center;">†</div>
                   </td>
                   <td valign="middle" style="padding-left:12px;">
-                    <div style="color:#f4f1ea;font:bold 22px/1.15 Georgia,'Times New Roman',serif;">Молитва воина</div>
-                    <div style="padding-top:3px;color:#c5a55a;font:bold 9px/1.3 Arial,sans-serif;letter-spacing:1.2px;text-transform:uppercase;">Вместе в молитве</div>
+                    <div style="color:#303744;font:bold 22px/1.15 Georgia,'Times New Roman',serif;">Молитва воина</div>
+                    <div style="padding-top:3px;color:#465d9f;font:bold 9px/1.3 Arial,sans-serif;letter-spacing:1.2px;text-transform:uppercase;">Вместе в молитве</div>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td class="email-pad" style="padding:42px 42px 12px;color:#c5a55a;font:bold 11px/1.4 Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase;">$html$ || td.eyebrow || $html$</td>
+            <td class="email-pad" style="padding:42px 42px 12px;color:#465d9f;font:bold 11px/1.4 Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase;">$html$ || td.eyebrow || $html$</td>
           </tr>
           <tr>
-            <td class="email-pad email-title" style="padding:0 42px 24px;color:#f4f1ea;font:bold 40px/1.08 Georgia,'Times New Roman',serif;">$html$ || td.title || $html$</td>
+            <td class="email-pad email-title" style="padding:0 42px 24px;color:#303744;font:bold 40px/1.08 Georgia,'Times New Roman',serif;">$html$ || td.title || $html$</td>
           </tr>
           <tr>
             <td class="email-pad" style="padding:0 42px 42px;">$html$ || td.content_html || $html$</td>
           </tr>
           <tr>
-            <td class="email-pad" style="padding:24px 42px;border-top:1px solid #2a2d32;background:#0f1114;color:#7f7c75;font:12px/1.6 Arial,sans-serif;">
+            <td class="email-pad" style="padding:24px 42px;border-top:1px solid #dfe4ee;background:#f8f9fc;color:#7a8497;font:12px/1.6 Arial,sans-serif;">
               Это служебное письмо сервиса «Молитва воина». Пожалуйста, не отвечайте на него.<br>
               Если действие запрашивали не вы, проигнорируйте письмо или обратитесь в поддержку.
             </td>
@@ -431,7 +474,7 @@ ON CONFLICT (code, locale) DO UPDATE SET
 
 COMMIT;
 
--- Verification: must return 10 active rows.
+-- Verification: must return 11 active rows.
 SELECT
   id,
   code,
@@ -451,6 +494,7 @@ WHERE code IN (
   'identity.security-status-changed',
   'identity.account-review-decision',
   'prayer.session-reminder',
+  'prayer.session-started',
   'prayer.session-changed',
   'prayer.approval-requested',
   'prayer.approval-decided'
