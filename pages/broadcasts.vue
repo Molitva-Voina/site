@@ -12,6 +12,10 @@ const catalogPrayerFilterName = computed(() => typeof route.query.prayerName ===
   ? route.query.prayerName
   : '')
 type BroadcastFilter = 'all' | 'live' | 'scheduled' | 'finished' | 'declined'
+type BroadcastFilterOption = {
+  value: Exclude<BroadcastFilter, 'all'>
+  label: string
+}
 const mineOnly = computed(() => route.query.mine === '1')
 const routeBroadcastFilter = computed<BroadcastFilter>(() => {
   const status = typeof route.query.status === 'string' ? route.query.status : ''
@@ -37,6 +41,17 @@ const catalogStatusLabel = computed(() => routeBroadcastFilter.value === 'live'
   ? 'Активные эфиры'
   : routeBroadcastFilter.value === 'scheduled' ? 'Запланированные эфиры' : 'Все эфиры')
 const filter = ref<BroadcastFilter>(routeBroadcastFilter.value)
+const availableFilters = computed<BroadcastFilterOption[]>(() => mineOnly.value
+  ? [
+      { value: 'live', label: 'Активные' },
+      { value: 'scheduled', label: 'Запланированные' },
+      { value: 'finished', label: 'Завершенные' },
+      { value: 'declined', label: 'Отклоненные' },
+    ]
+  : [
+      { value: 'live', label: 'Активные' },
+      { value: 'scheduled', label: 'Предстоящие' },
+    ])
 const search = ref('')
 const managedSessions = ref<PrayerSessionDto[]>([])
 const nowMs = ref(Date.now())
@@ -103,12 +118,15 @@ const clearPrayerFilter = async () => {
 const setFilter = async (status: BroadcastFilter) => {
   filter.value = status
   const query = { ...route.query }
+  delete query.status
   delete query.active
   delete query.future
   delete query.completed
   delete query.declined
-  if (status === 'all') delete query.status
-  else query.status = status
+  if (status === 'live') query.active = '1'
+  if (status === 'scheduled') query.future = '1'
+  if (status === 'finished') query.completed = '1'
+  if (status === 'declined') query.declined = '1'
   await router.replace({ query })
 }
 
@@ -187,6 +205,19 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
 <template>
   <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="mineOnly ? 'my-broadcasts' : 'broadcasts'">
     <section class="product-page" aria-labelledby="broadcasts-title">
+      <nav class="broadcast-mobile-filters" aria-label="Разделы трансляций">
+        <button
+          v-for="option in availableFilters"
+          :key="option.value"
+          type="button"
+          :class="{ active: filter === option.value }"
+          :aria-current="filter === option.value ? 'page' : undefined"
+          @click="setFilter(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </nav>
+
       <div v-if="authenticated" class="product-page__actions">
         <AppButton @click="openPrayerRequest">Запрос на молитву</AppButton>
       </div>
@@ -240,3 +271,41 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
 
   </AppShell>
 </template>
+
+<style scoped>
+.broadcast-mobile-filters {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .broadcast-mobile-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 4px;
+    border: 1px solid #e2e6ef;
+    border-radius: 12px;
+    background: #fff;
+  }
+
+  .broadcast-mobile-filters button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #74788d;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+  }
+
+  .broadcast-mobile-filters button.active {
+    background: #405189;
+    color: #fff;
+  }
+}
+</style>

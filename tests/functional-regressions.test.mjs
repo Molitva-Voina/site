@@ -23,6 +23,18 @@ test('broadcast cards use real moderation, countdown and RSVP state', async () =
   assert.match(presenter, /interested: Array\.isArray\(session\.likes\)/)
 })
 
+test('mobile broadcast pages expose every status inside the section', async () => {
+  const page = await source('../pages/broadcasts.vue')
+
+  assert.match(page, /class="broadcast-mobile-filters"/)
+  assert.match(page, /\{ value: 'live', label: 'Активные' \}/)
+  assert.match(page, /\{ value: 'scheduled', label: 'Запланированные' \}/)
+  assert.match(page, /\{ value: 'finished', label: 'Завершенные' \}/)
+  assert.match(page, /\{ value: 'declined', label: 'Отклоненные' \}/)
+  assert.match(page, /@media \(max-width: 700px\)/)
+  assert.match(page, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+})
+
 test('scheduled session trusts server start capability and keeps polling until live', async () => {
   const page = await source('../pages/sessions/[id].vue')
 
