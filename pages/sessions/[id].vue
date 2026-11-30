@@ -13,6 +13,7 @@ import { uploadPrayerCover } from '~/shared/api/media'
 
 const route = useRoute()
 const { accessToken, authenticated, user } = useAuth()
+const { requireAuth } = useAuthRequired()
 const id = computed(() => String(route.params.id))
 const actionPending = ref(false)
 const actionError = ref('')
@@ -238,7 +239,7 @@ useSeoMeta({
         </div>
         <div class="session-hero__actions">
           <ShareLinkButton :path="`/sessions/${id}`" :title="session.name" />
-          <AppButton v-if="!authenticated" to="/login">Войти для участия</AppButton>
+          <AppButton v-if="!authenticated && session.status === 'scheduled'" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы отметить участие в предстоящей молитве.', action: 'session-interest' })">Войти для участия</AppButton>
           <template v-else-if="!isHost">
             <AppButton v-if="session.status === 'scheduled'" :disabled="actionPending" variant="secondary" @click="toggleInterest">{{ interested ? 'Не ждать' : 'Буду участвовать' }}</AppButton>
           </template>
@@ -273,8 +274,7 @@ useSeoMeta({
             <p>Эфир, звук и управление участниками теперь открываются на отдельной странице.</p>
           </div>
         </div>
-        <AppButton v-if="authenticated" :to="`/live/${id}`">Открыть прямой эфир</AppButton>
-        <AppButton v-else to="/login">Войти и слушать эфир</AppButton>
+        <AppButton :to="`/live/${id}`">Открыть прямой эфир</AppButton>
       </section>
 
       <dialog ref="deleteDialog" class="confirm-dialog" aria-labelledby="delete-prayer-title">

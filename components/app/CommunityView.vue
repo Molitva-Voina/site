@@ -108,6 +108,7 @@ const emit = defineEmits<{
   changePrayerPermission: [payload: { userId: string, canCreatePrayer: boolean }]
   changeSettingsPermission: [payload: { userId: string, canManageSettings: boolean }]
 }>()
+const { requireAuth } = useAuthRequired()
 
 const confirmEndOpen = ref(false)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
@@ -516,7 +517,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <p>{{ props.community.description }}</p>
           <div class="community-meta">Основатель сообщества</div>
           <div class="community-profile__actions">
-          <AppButton v-if="!props.authenticated" to="/?login=1" variant="secondary">Войти, чтобы подписаться</AppButton>
+          <AppButton v-if="!props.authenticated" variant="secondary" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы подписаться на сообщество.', action: 'community-join' })">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
           <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Вы подписаны</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" @click="emit('requestPrayer')">Запрос на молитву</AppButton>

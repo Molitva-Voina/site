@@ -718,8 +718,8 @@
             position: absolute;
             top: 16px;
             right: 16px;
-            width: 32px;
-            height: 32px;
+            width: 44px;
+            height: 44px;
             border: none;
             background: rgba(64, 81, 137, 0.1);
             border-radius: 50%;
@@ -875,6 +875,12 @@
         }
         .form-footer .form-link {
             margin-left: 4px;
+        }
+        .form-link-row .form-link,
+        .form-footer .form-link {
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
         }
         
         /* Submit button */

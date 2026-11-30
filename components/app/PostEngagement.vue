@@ -38,6 +38,7 @@ const errorMessage = ref('')
 const liked = ref(Boolean(props.post.likedByMe))
 const likeCount = ref(props.post.likeCount || 0)
 const commentCount = ref(props.post.commentCount || 0)
+const { requireAuth } = useAuthRequired()
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -153,9 +154,9 @@ if (props.expanded) void loadComments()
         <span aria-hidden="true">{{ liked ? '♥' : '♡' }}</span> {{ likeCount }}
         <span class="post-engagement__label">{{ liked ? 'Нравится' : 'Отметить' }}</span>
       </button>
-      <NuxtLink v-else class="post-engagement__action" to="/login">
+      <button v-else class="post-engagement__action" type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы поставить отметку публикации.', action: 'post-like' })">
         <span aria-hidden="true">♡</span> {{ likeCount }} <span class="post-engagement__label">Нравится</span>
-      </NuxtLink>
+      </button>
       <button
         class="post-engagement__action"
         type="button"
@@ -187,7 +188,7 @@ if (props.expanded) void loadComments()
       </form>
       <p v-else-if="!props.post.commentsAllowed" class="post-engagement__notice">В этом сообществе новые комментарии отключены.</p>
       <p v-else-if="!props.accessToken" class="post-engagement__notice">
-        <NuxtLink to="/login">Войдите</NuxtLink>, чтобы оставить комментарий.
+        <button type="button" class="post-engagement__auth-link" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы оставить комментарий.', action: 'post-comment' })">Войдите</button>, чтобы оставить комментарий.
       </p>
       <p v-else class="post-engagement__notice">Подпишитесь на сообщество, чтобы комментировать.</p>
 
@@ -231,3 +232,7 @@ if (props.expanded) void loadComments()
     <p v-if="errorMessage && !commentsOpen" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
   </section>
 </template>
+
+<style scoped>
+.post-engagement__auth-link { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+</style>

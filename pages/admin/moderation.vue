@@ -18,7 +18,7 @@ import {
 } from '~/shared/api/admin'
 import type { AccountKind } from '~/shared/api/types'
 
-const { accessToken } = useAuth()
+const { accessToken, authenticated, bootstrapped } = useAuth()
 const route = useRoute()
 const {
   hasPermission,
@@ -280,7 +280,14 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
 
 <template>
   <AppShell title="Модерация" active="moderation">
-    <section v-if="!canAccessModeration" class="product-empty-state">
+    <section v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> Восстанавливаем сессию…</section>
+    <AuthRequiredState
+      v-else-if="!authenticated"
+      title="Для модерации нужен вход"
+      description="Войдите в аккаунт с административными полномочиями, чтобы открыть рабочее место."
+      action="admin-moderation"
+    />
+    <section v-else-if="!canAccessModeration" class="product-empty-state">
       <span aria-hidden="true">⚙</span>
       <p>служебный раздел</p>
       <h2>Недостаточно прав</h2>

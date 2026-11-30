@@ -5,6 +5,7 @@ import { uploadCommunityCover } from '~/shared/api/media'
 
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const { canCreateCommunities, hasPermission } = useProductAccess()
+const { requireAuth } = useAuthRequired()
 const route = useRoute()
 const search = ref('')
 const scope = ref<'all' | 'mine'>(route.query.mine === '1' ? 'mine' : 'all')
@@ -252,7 +253,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
       <div v-else-if="scope === 'mine' && bootstrapped && !authenticated" class="product-state">
         <strong>Войдите, чтобы увидеть свои сообщества</strong>
         <span>После входа здесь появятся сообщества, которыми вы управляете или в которых участвуете.</span>
-        <AppButton to="/login?redirect=%2Fcommunities%3Fmine%3D1">Войти</AppButton>
+        <AppButton @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы увидеть свои сообщества.', action: 'my-communities' })">Войти или зарегистрироваться</AppButton>
       </div>
       <div v-else-if="!visibleCommunities.length" class="product-state">
         <strong>{{ search ? 'Ничего не найдено' : scope === 'mine' ? 'У вас пока нет сообществ' : 'Каталог пока пуст' }}</strong>

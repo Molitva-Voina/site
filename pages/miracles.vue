@@ -4,6 +4,7 @@ import { createMiracle, deleteMiracle, getMiracles, getMyMiracles } from '~/shar
 
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const { hasApprovedReligiousAccount } = useProductAccess()
+const { requireAuth } = useAuthRequired()
 const miracles = ref<MiracleDto[]>([])
 const mine = ref<MiracleDto[]>([])
 const nextCursor = ref<string | null>(null)
@@ -148,7 +149,7 @@ useSeoMeta({
           <span>Свидетельства о помощи, исцелении, укреплении и событиях, за которые люди благодарят Господа.</span>
           <div class="miracles-hero__actions">
             <AppButton v-if="authenticated" @click="openCreate">Опубликовать своё чудо</AppButton>
-            <AppButton v-else-if="bootstrapped" to="/login">Опубликовать своё чудо</AppButton>
+            <AppButton v-else-if="bootstrapped" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы поделиться свидетельством.', action: 'miracle-create' })">Опубликовать своё чудо</AppButton>
             <small>{{ hasApprovedReligiousAccount ? 'Для вас публикация появится сразу' : 'Истории обычных пользователей проходят бережную модерацию' }}</small>
           </div>
         </div>

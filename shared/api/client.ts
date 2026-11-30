@@ -7,12 +7,18 @@ const apiBase = () => {
 }
 
 type AuthRecovery = () => Promise<string | null>
+type AuthRequiredHandler = () => void
 
 let authRecovery: AuthRecovery | null = null
 let authRecoveryPromise: Promise<string | null> | null = null
+let authRequiredHandler: AuthRequiredHandler | null = null
 
 export const configureAuthRecovery = (recovery: AuthRecovery) => {
   authRecovery = recovery
+}
+
+export const configureAuthRequired = (handler: AuthRequiredHandler) => {
+  authRequiredHandler = handler
 }
 
 const recoverAccessToken = async () => {
@@ -71,22 +77,32 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
     const normalized = normalizeApiError(error)
     const pendingAccountToken = normalized.code === 'AUTH_INVALID'
       && /аккаунт находится на модерации/i.test(normalized.message)
+    const isAuthRefresh = path === '/api/v1/auth/refresh'
+    if (normalized.status === 401 && !headers.has('authorization') && !isAuthRefresh) {
+      authRequiredHandler?.()
+      throw normalized
+    }
     const mayRecover = normalized.status === 401
       && headers.has('authorization')
-      && path !== '/api/v1/auth/refresh'
+      && !isAuthRefresh
       && !pendingAccountToken
 
     if (!mayRecover) throw normalized
 
     const token = await recoverAccessToken()
-    if (!token) throw normalized
+    if (!token) {
+      authRequiredHandler?.()
+      throw normalized
+    }
     headers.set('authorization', `Bearer ${token}`)
 
     try {
       return await request()
     }
     catch (retryError) {
-      throw normalizeApiError(retryError)
+      const retryNormalized = normalizeApiError(retryError)
+      if (retryNormalized.status === 401) authRequiredHandler?.()
+      throw retryNormalized
     }
   }
 }

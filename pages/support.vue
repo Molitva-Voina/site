@@ -176,7 +176,12 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
   <AppShell :title="canUseSupportWorkspace ? 'Поддержка' : 'Помощь'" breadcrumb="Поддержка пользователей" active="support">
     <section class="product-page">
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
-      <div v-else-if="!authenticated" class="product-empty-state"><span aria-hidden="true">?</span><h2>Войдите, чтобы обратиться в поддержку</h2><p>История обращений доступна только в вашем аккаунте.</p><AppButton to="/login">Войти</AppButton></div>
+      <AuthRequiredState
+        v-else-if="!authenticated"
+        title="Войдите, чтобы обратиться в поддержку"
+        description="История обращений и отправка сообщений доступны только после входа в аккаунт."
+        action="support"
+      />
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="authenticated && !canUseSupportWorkspace" class="legacy-support-chat">
         <div class="legacy-support-chat__messages">

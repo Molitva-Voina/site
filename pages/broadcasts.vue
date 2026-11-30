@@ -2,8 +2,9 @@
 import { getMyPrayerSessions, getPrayerSessions, setPrayerSessionInterest } from '~/shared/api/prayer'
 import type { PrayerSessionDto } from '~/shared/api/types'
 
-const { accessToken, authenticated } = useAuth()
+const { accessToken, authenticated, bootstrapped } = useAuth()
 const { openPrayerRequest } = usePrayerRequestDialog()
+const { requireAuth } = useAuthRequired()
 const route = useRoute()
 const router = useRouter()
 const catalogPrayerFilterId = computed(() => typeof route.query.prayer === 'string' ? route.query.prayer : '')
@@ -164,7 +165,7 @@ const updateSessionInterest = (id: string, interested: boolean, interestCount: n
 
 const toggleInterest = async (session: PrayerSessionDto) => {
   if (!accessToken.value) {
-    await navigateTo('/login')
+    requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы отметить участие в трансляции.', action: 'session-interest' })
     return
   }
   if (interestPendingIds.value.has(session.id)) return
@@ -198,7 +199,13 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
         <button type="button" @click="clearPrayerFilter">Показать все эфиры</button>
       </div>
 
-      <div v-if="sessions.pending.value" class="product-state" aria-live="polite"><span class="product-spinner" /> Загружаем эфиры…</div>
+      <AuthRequiredState
+        v-if="mineOnly && bootstrapped && !authenticated"
+        title="Войдите, чтобы увидеть свои трансляции"
+        description="После входа здесь появятся созданные вами, запланированные и завершённые трансляции."
+        action="my-sessions"
+      />
+      <div v-else-if="sessions.pending.value" class="product-state" aria-live="polite"><span class="product-spinner" /> Загружаем эфиры…</div>
       <div v-else-if="sessions.error.value" class="product-state product-state--error">
         <strong>Не удалось загрузить эфиры</strong>
         <span>{{ sessions.error.value.message }}</span>

@@ -44,6 +44,7 @@ const supervisorName = ref('')
 const supervisorPhone = ref('')
 const registrationAccepted = ref(false)
 let revealObserver: IntersectionObserver | null = null
+let modalReturnFocus: HTMLElement | null = null
 
 const safeRedirect = computed(() => {
   const value = route.query.redirect
@@ -283,18 +284,49 @@ const normalizeError = (error: unknown) => error instanceof ApiError
   ? error.message
   : error instanceof Error ? error.message : 'Не удалось выполнить действие. Попробуйте ещё раз.'
 
+const focusActiveModal = async () => {
+  if (!import.meta.client || !activeModal.value) return
+  await nextTick()
+  const overlay = document.querySelector<HTMLElement>('.legacy-landing .modal-overlay.active')
+  const target = overlay?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]')
+  target?.focus()
+}
+const restoreModalFocus = async () => {
+  if (!modalReturnFocus) return
+  const target = modalReturnFocus
+  modalReturnFocus = null
+  await nextTick()
+  target.focus()
+}
 const openModal = (modal: Exclude<ModalName, null>) => {
+  if (!activeModal.value && import.meta.client && document.activeElement instanceof HTMLElement) modalReturnFocus = document.activeElement
   activeModal.value = modal
   menuOpen.value = false
 }
-const closeModal = () => {
+const closeModal = async () => {
   if ((activeModal.value === 'privacy' || activeModal.value === 'terms') && previousAuthModal.value) {
     activeModal.value = previousAuthModal.value
     previousAuthModal.value = null
     return
   }
+  const closingAuthFlow = ['login', 'register', 'recover'].includes(activeModal.value || '')
+  const returnToSource = closingAuthFlow && safeRedirect.value !== '/'
   activeModal.value = null
   previousAuthModal.value = null
+  if (returnToSource) {
+    modalReturnFocus = null
+    await navigateTo(safeRedirect.value, { replace: true })
+    return
+  }
+  if (closingAuthFlow && ('login' in route.query || 'register' in route.query || 'recover' in route.query)) {
+    const query = { ...route.query }
+    delete query.login
+    delete query.register
+    delete query.recover
+    delete query.redirect
+    await navigateTo({ path: route.path, query }, { replace: true })
+  }
+  await restoreModalFocus()
 }
 const openLegal = (type: 'privacy' | 'terms') => {
   if (activeModal.value === 'login' || activeModal.value === 'register' || activeModal.value === 'recover') {
@@ -396,12 +428,41 @@ const startOAuth = (provider: OAuthProvider) => {
 const closeMenu = () => { menuOpen.value = false }
 const onScroll = () => { scrolled.value = window.scrollY > 40 }
 
-watch(activeModal, (modal) => { if (import.meta.client) document.body.style.overflow = modal ? 'hidden' : '' })
+const handleModalKeydown = (event: KeyboardEvent) => {
+  if (!activeModal.value || !import.meta.client) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    void closeModal()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const overlay = document.querySelector<HTMLElement>('.legacy-landing .modal-overlay.active')
+  const focusable = [...(overlay?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])]
+    .filter(element => !element.hasAttribute('hidden') && element.getClientRects().length > 0)
+  if (!focusable.length) return
+  const first = focusable[0]!
+  const last = focusable.at(-1)!
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  }
+  else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+watch(activeModal, (modal) => {
+  if (!import.meta.client) return
+  document.body.style.overflow = modal ? 'hidden' : ''
+  if (modal) void focusActiveModal()
+})
 onMounted(() => {
   clientMounted.value = true
   if (landingEditor.enabled.value) void landingEditor.bootstrap(true)
   else void landingEditor.bootstrap()
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', handleModalKeydown)
   onScroll()
   revealObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
@@ -429,6 +490,7 @@ onMounted(() => {
 watch(landingEditor.enabled, () => { if (clientMounted.value) void landingEditor.bootstrap(true) })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', handleModalKeydown)
   revealObserver?.disconnect()
   document.body.style.overflow = ''
 })

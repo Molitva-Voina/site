@@ -23,6 +23,7 @@ const props = withDefaults(defineProps<{
   description: 'Управляйте пользователями, контентом и очередями проверки в одном рабочем пространстве.',
 })
 const navigation = ref<HTMLElement | null>(null)
+const { authenticated, bootstrapped } = useAuth()
 
 const {
   hasPermission,
@@ -107,7 +108,13 @@ watch(() => props.activeSection, revealActiveSection)
 </script>
 
 <template>
-  <section class="moderation-page" aria-labelledby="moderation-workspace-title">
+  <AuthRequiredState
+    v-if="bootstrapped && !authenticated"
+    title="Войдите, чтобы открыть служебный раздел"
+    description="Модерация доступна только авторизованным пользователям с соответствующими правами."
+    action="moderation"
+  />
+  <section v-else class="moderation-page" aria-labelledby="moderation-workspace-title">
     <header class="moderation-hero">
       <div>
         <p>{{ eyebrow }}</p>

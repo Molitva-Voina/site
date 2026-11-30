@@ -39,9 +39,12 @@ useSeoMeta({ title: 'Профиль — Молитва Воина' })
       {{ bootstrapError || 'Загрузка…' }}
       <button v-if="bootstrapError" class="legacy-btn legacy-btn--secondary" type="button" @click="bootstrap">Повторить</button>
     </section>
-    <section v-else-if="!authenticated" class="legacy-card legacy-empty">
-      <NuxtLink class="legacy-btn legacy-btn--primary" to="/?login=1">Войти</NuxtLink>
-    </section>
+    <AuthRequiredState
+      v-else-if="!authenticated"
+      title="Войдите, чтобы открыть профиль"
+      description="Профиль и настройки доступны только после входа в аккаунт."
+      action="profile"
+    />
     <div v-else-if="user" class="legacy-profile-layout">
       <aside class="legacy-profile-card">
         <div class="legacy-profile-avatar">

@@ -26,6 +26,7 @@ const emit = defineEmits<{
   memberBanned: [userId: string]
   chatSettingsChanged: [settings: { enabled: boolean, slowModeSeconds: number }]
 }>()
+const { requireAuth } = useAuthRequired()
 
 const MESSAGE_MAX_LENGTH = 500
 const COMMON_PRAYER_NAMES = [
@@ -287,7 +288,7 @@ onBeforeUnmount(() => {
     </form>
     <p v-else-if="authenticated && canSend && chatEnabled === false" class="legacy-translation-chat__notice">Ведущий временно закрыл приём имён.</p>
     <p v-else-if="authenticated" class="legacy-translation-chat__notice">Подключитесь к трансляции, чтобы написать сообщение.</p>
-    <p v-else class="legacy-translation-chat__notice"><NuxtLink to="/login">Войдите</NuxtLink>, чтобы написать сообщение.</p>
+    <p v-else class="legacy-translation-chat__notice"><button type="button" class="translation-auth-link" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы написать сообщение в эфире.', action: 'live-message' })">Войдите</button>, чтобы написать сообщение.</p>
     <p v-if="validationMessage || errorMessage" class="legacy-translation-chat__error" role="alert">{{ validationMessage || errorMessage }}</p>
   </section>
 
@@ -332,13 +333,14 @@ onBeforeUnmount(() => {
       <small v-if="validationMessage" id="prayer-name-error" class="prayer-name-chat__error" role="alert">{{ validationMessage }}</small>
     </form>
     <p v-else-if="authenticated" class="prayer-name-chat__notice">Подключитесь к трансляции, чтобы передать имя.</p>
-    <p v-else class="prayer-name-chat__notice"><NuxtLink to="/login">Войдите</NuxtLink>, чтобы передать имя.</p>
+    <p v-else class="prayer-name-chat__notice"><button type="button" class="translation-auth-link" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы передать имя для молитвы.', action: 'live-message' })">Войдите</button>, чтобы передать имя.</p>
 
     <p v-if="errorMessage" class="prayer-name-chat__error" role="alert">{{ errorMessage }}</p>
   </section>
 </template>
 
 <style scoped>
+.translation-auth-link { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: #405189; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .legacy-translation-chat__moderation { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .legacy-translation-chat__moderation button { padding: 3px 6px; border: 0; border-radius: 3px; background: #fde8e4; color: #f06548; font-size: 9px; cursor: pointer; }
 .legacy-translation-chat__moderation button:first-child { background: #e2e5f1; color: #405189; }

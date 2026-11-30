@@ -16,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, isAdministrator } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
+const { requireAuth } = useAuthRequired()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const isMobileViewport = ref(false)
@@ -212,7 +213,7 @@ watch(isMobileViewport, (mobile) => {
             <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
             <button type="button" @click="logout">↪ Выход</button>
           </template>
-          <NuxtLink v-else to="/login">↪ Войти</NuxtLink>
+          <button v-else type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })">↪ Войти</button>
         </div>
       </div>
     </header>
@@ -285,7 +286,8 @@ watch(isMobileViewport, (mobile) => {
         <small>Разделы</small>
       </button>
       <NuxtLink
-        :to="authenticated ? '/profile' : '/login'"
+        v-if="authenticated"
+        to="/profile"
         class="app-bottom-nav__item"
         :class="{ 'app-bottom-nav__item--active': isActive('profile') }"
         :aria-current="isActive('profile') ? 'page' : undefined"
@@ -293,6 +295,16 @@ watch(isMobileViewport, (mobile) => {
         <AppNavIcon name="profile" />
         <small>{{ authenticated ? 'Профиль' : 'Войти' }}</small>
       </NuxtLink>
+      <button
+        v-else
+        type="button"
+        class="app-bottom-nav__item"
+        aria-label="Войти или зарегистрироваться"
+        @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })"
+      >
+        <AppNavIcon name="profile" />
+        <small>Войти</small>
+      </button>
     </nav>
 
     <Transition name="mobile-hub">
@@ -324,5 +336,6 @@ watch(isMobileViewport, (mobile) => {
       </section>
     </Transition>
     <PrayerRequestDialog />
+    <AuthRequiredDialog />
   </div>
 </template>

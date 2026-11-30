@@ -17,12 +17,13 @@ import {
   type RegisterPayload,
 } from '~/shared/api/auth'
 import { ApiError, type CurrentUserDto, type RegistrationStatusDto, type UserProfileDto } from '~/shared/api/types'
-import { configureAuthRecovery } from '~/shared/api/client'
+import { configureAuthRecovery, configureAuthRequired } from '~/shared/api/client'
 
 const guestStorageKey = 'molitva-guest-mode'
 let bootstrapPromise: Promise<CurrentUserDto | null> | null = null
 
 export const useAuth = () => {
+  const authRequired = useAuthRequired()
   const accessToken = useState<string | null>('auth-access-token', () => null)
   const user = useState<CurrentUserDto | null>('auth-user', () => null)
   const registrationStatus = useState<RegistrationStatusDto | null>('auth-registration-status', () => null)
@@ -71,9 +72,20 @@ export const useAuth = () => {
       return token.accessToken
     }
     catch (error) {
-      if (error instanceof ApiError && error.status === 401) clearAuth()
+      if (error instanceof ApiError && error.status === 401) {
+        clearAuth()
+        setGuest(true)
+        bootstrapped.value = true
+      }
       return null
     }
+  })
+
+  configureAuthRequired(() => {
+    clearAuth()
+    setGuest(true)
+    bootstrapped.value = true
+    authRequired.requireAuth({ reason: 'Сессия истекла. Войдите снова, чтобы продолжить действие.' })
   })
 
   const bootstrap = async () => {
@@ -95,6 +107,7 @@ export const useAuth = () => {
       catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           clearAuth()
+          setGuest(true)
           bootstrapped.value = true
           return null
         }
@@ -193,7 +206,7 @@ export const useAuth = () => {
     }
     finally {
       clearAuth()
-      setGuest(false)
+      setGuest(true)
       bootstrapped.value = true
     }
   }

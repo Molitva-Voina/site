@@ -10,6 +10,7 @@ const emit = defineEmits<{
 
 const { accessToken } = useAuth()
 const { openRequest, requestContext } = usePrayerRequestDialog()
+const { requireAuth } = useAuthRequired()
 const dialog = ref<HTMLDialogElement | null>(null)
 const prayerPicker = ref<HTMLElement | null>(null)
 const pending = ref(false)
@@ -167,7 +168,7 @@ const open = async () => {
 
 watch(openRequest, async () => {
   if (!accessToken.value) {
-    await navigateTo('/login')
+    requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы создать запрос на молитву.', action: 'prayer-session-create' })
     return
   }
   await nextTick()

@@ -220,3 +220,65 @@ test('support workspace shows participant profiles and blocks assignment of clos
   assert.match(service, /result\(await withMemberProfiles\(rows\), pagination\.limit\)/)
   assert.match(service, /return withMemberProfiles\(conversation\)/)
 })
+
+test('guest actions share one auth-required dialog and preserve the source route', async () => {
+  const shell = await source('../components/app/AppShell.vue')
+  const dialog = await source('../components/app/AuthRequiredDialog.vue')
+  const authRequired = await source('../composables/useAuthRequired.ts')
+  const auth = await source('../composables/useAuth.ts')
+  const client = await source('../shared/api/client.ts')
+  const community = await source('../components/app/CommunityView.vue')
+  const engagement = await source('../components/app/PostEngagement.vue')
+  const miracles = await source('../pages/miracles.vue')
+  const broadcasts = await source('../pages/broadcasts.vue')
+
+  assert.match(shell, /<AuthRequiredDialog \/>/)
+  assert.match(dialog, /Требуется авторизация/)
+  assert.match(dialog, /Зарегистрироваться/)
+  assert.match(dialog, /data-auth-primary/)
+  assert.match(authRequired, /redirect: safeRedirect\(options\.redirect \|\| route\.fullPath \|\| '\/'\)/)
+  assert.match(authRequired, /\?login=1&redirect=/)
+  assert.match(authRequired, /\?register=1&redirect=/)
+  assert.match(auth, /configureAuthRequired/)
+  assert.match(auth, /setGuest\(true\)/)
+  assert.match(client, /normalized\.status === 401 && !headers\.has\('authorization'\)/)
+  assert.match(community, /action: 'community-join'/)
+  assert.match(engagement, /action: 'post-like'/)
+  assert.match(engagement, /action: 'post-comment'/)
+  assert.match(miracles, /action: 'miracle-create'/)
+  assert.match(broadcasts, /action: 'session-interest'/)
+})
+
+test('guest private routes distinguish authentication from authorization', async () => {
+  const communities = await source('../pages/communities/index.vue')
+  const broadcasts = await source('../pages/broadcasts.vue')
+  const approvals = await source('../pages/prayer-approvals.vue')
+  const moderation = await source('../pages/admin/moderation.vue')
+
+  assert.match(communities, /scope === 'mine' && bootstrapped && !authenticated/)
+  assert.match(broadcasts, /mineOnly && bootstrapped && !authenticated/)
+  assert.match(approvals, /v-else-if="!authenticated"/)
+  assert.match(moderation, /v-else-if="!authenticated"/)
+  assert.match(moderation, /v-else-if="!canAccessModeration"/)
+})
+
+test('public session cards omit internal owner identifiers and keep guest live entry', async () => {
+  const presenter = await source('../../prayer/src/api/presenters/index.js')
+  const sessionPage = await source('../pages/sessions/[id].vue')
+  const publicCard = presenter.slice(presenter.indexOf('function publicSessionCard'), presenter.indexOf('function publicSessionDetail'))
+
+  assert.doesNotMatch(publicCard, /ownerUserId|owner:/)
+  assert.match(sessionPage, /!authenticated && session\.status === 'scheduled'/)
+  assert.match(sessionPage, /<AppButton :to="`\/live\/\$\{id\}`">Открыть прямой эфир<\/AppButton>/)
+})
+
+test('landing auth modals support keyboard close, focus containment, and focus return', async () => {
+  const landing = await source('../components/LandingPage.vue')
+  const css = await source('../assets/css/legacy-landing.css')
+
+  assert.match(landing, /const handleModalKeydown/)
+  assert.match(landing, /event\.key === 'Escape'/)
+  assert.match(landing, /event\.key !== 'Tab'/)
+  assert.match(landing, /target\?\.focus\(\)/)
+  assert.match(css, /\.modal-close \{[^}]*width: 44px;[^}]*height: 44px;/)
+})

@@ -211,10 +211,22 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .product-tabs button.active { background: var(--bg-interactive); color: var(--accent); font-weight: 600; }
 .product-search { width: min(100%, 320px); min-height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-surface); color: var(--text-secondary); }
 .product-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--text-primary); }
-.product-state, .product-empty-state { min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; border: 1px dashed var(--border-default); border-radius: 12px; color: var(--text-secondary); text-align: center; }
+.product-state, .product-empty-state { min-width: 0; max-width: 100%; min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; overflow-wrap: anywhere; border: 1px dashed var(--border-default); border-radius: 12px; color: var(--text-secondary); text-align: center; }
 .product-state strong { color: var(--text-primary); font-family: 'EB Garamond', Georgia, serif; font-size: 26px; }
 .product-state__actions { display: flex; gap: 10px; }
 .product-state--error { border-color: rgba(226, 92, 92, .45); }
+.auth-required-state { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.auth-required-dialog { width: min(520px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: visible; border: 0; border-radius: 18px; background: transparent; color: var(--text-primary); }
+.auth-required-dialog::backdrop { background: rgba(20, 25, 43, .58); backdrop-filter: blur(4px); }
+.auth-required-dialog > section { position: relative; display: grid; justify-items: center; gap: 14px; padding: clamp(28px, 6vw, 44px); border: 1px solid var(--border-default); border-radius: 18px; background: var(--bg-surface); box-shadow: 0 24px 70px rgba(20, 25, 43, .24); text-align: center; }
+.auth-required-dialog__close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: 50%; background: var(--bg-raised); color: var(--text-secondary); font: inherit; font-size: 24px; cursor: pointer; }
+.auth-required-dialog__mark { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 50%; color: var(--accent); font-size: 30px; }
+.auth-required-dialog p { max-width: 400px; margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.auth-required-dialog > section > p:first-of-type { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.auth-required-dialog h2 { margin: 0; font-size: clamp(28px, 5vw, 38px); }
+.auth-required-dialog__actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
+.auth-required-dialog__actions .app-button { min-height: 44px; justify-content: center; text-align: center; }
+.auth-required-dialog__actions .app-button:last-child { grid-column: 1 / -1; }
 .product-spinner { width: 24px; height: 24px; border: 2px solid var(--border-default); border-top-color: var(--accent); border-radius: 50%; animation: product-spin .8s linear infinite; }
 @keyframes product-spin { to { transform: rotate(360deg); } }
 .product-empty-state > span:first-child { width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid var(--border-accent); border-radius: 50%; color: var(--accent); }
@@ -844,6 +856,10 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 }
 
 @media (max-width: 700px) {
+  .auth-required-dialog { width: min(100% - 24px, 520px); }
+  .auth-required-dialog > section { padding: 34px 18px 22px; }
+  .auth-required-dialog__actions { grid-template-columns: 1fr; }
+  .auth-required-dialog__actions .app-button:last-child { grid-column: auto; }
   .app-shell { display: block; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .app-sidebar { display: none; }
   .app-topbar { position: sticky; z-index: 20; top: 0; min-height: 60px; padding: 8px 16px; border-bottom: 1px solid var(--border-default); }

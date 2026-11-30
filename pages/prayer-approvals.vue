@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { decidePrayerApproval, listPrayerApprovals, type PrayerApprovalDto } from '~/shared/api/workspace'
 
-const { accessToken, bootstrapped, bootstrapError, bootstrap } = useAuth()
+const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
 const { canReviewPrayerSessions, isAdministrator } = useProductAccess()
 const route = useRoute()
 const router = useRouter()
@@ -71,16 +71,22 @@ useSeoMeta({ title: 'Благословения молитв — Молитва 
   <AppShell title="Запросы на молитву" breadcrumb="Список запросов" active="prayer-approvals">
     <section class="product-page" aria-labelledby="approvals-title">
       <h2 id="approvals-title" class="visually-hidden">Список запросов</h2>
-      <div class="legacy-request-tabs">
+      <div v-if="authenticated" class="legacy-request-tabs">
         <button type="button" :class="{ active: selectedType === 'pending' }" @click="selectType('1')">Новые</button>
         <button type="button" class="success" :class="{ active: selectedType === 'approved' }" @click="selectType('2')">Благословленные</button>
         <button type="button" class="danger" :class="{ active: selectedType === 'rejected' }" @click="selectType('3')">Отклоненные</button>
       </div>
-      <div class="legacy-request-tabs">
+      <div v-if="authenticated" class="legacy-request-tabs">
         <button type="button" :class="{ active: selectedScope === 'community' }" @click="selectScope('community')">Мои сообщества</button>
         <button type="button" :class="{ active: selectedScope === 'global' }" @click="selectScope('global')">Общая очередь</button>
       </div>
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
+      <AuthRequiredState
+        v-else-if="!authenticated"
+        title="Войдите, чтобы открыть очередь запросов"
+        description="Рассмотрение заявок доступно только авторизованным пользователям с соответствующим правом."
+        action="prayer-approvals"
+      />
       <div v-else-if="!canReviewPrayerSessions" class="product-empty-state"><span aria-hidden="true">✓</span><h2>Недостаточно прав</h2><p>Нужно право на рассмотрение заявок Prayer.</p></div>
       <p v-else-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем очередь…</div>

@@ -162,13 +162,12 @@ useSeoMeta({
         <p>{{ bootstrapError || 'Проверяем сохранённый вход…' }}</p>
         <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton>
       </div>
-      <div v-else-if="!authenticated" class="product-empty-state">
-        <span aria-hidden="true">☦</span>
-        <p>молитвенное прошение</p>
-        <h2>Войдите в аккаунт</h2>
-        <p>Чтобы оставить прошение и отслеживать его статус, нужна авторизация.</p>
-        <AppButton to="/login">Войти</AppButton>
-      </div>
+      <AuthRequiredState
+        v-else-if="!authenticated"
+        title="Войдите, чтобы попросить о молитве"
+        description="Чтобы оставить прошение и отслеживать его статус, войдите или зарегистрируйтесь."
+        action="prayer-request-create"
+      />
       <template v-else>
         <aside v-if="requestedPrayer" class="linked-prayer-note">
           <span aria-hidden="true">☦</span>
