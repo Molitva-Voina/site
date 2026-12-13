@@ -236,6 +236,16 @@ test('support workspace shows participant profiles and blocks assignment of clos
   assert.match(service, /return withMemberProfiles\(conversation\)/)
 })
 
+test('religious support staff can open their own help chat and the staff queue', async () => {
+  const shell = await source('../components/app/AppShell.vue')
+  const page = await source('../pages/support.vue')
+
+  assert.match(shell, /id: 'support', icon: 'support', label: 'Поддержка', to: '\/support'/)
+  assert.match(shell, /!canUseSupportWorkspace\.value \|\| isReligiousAccount\.value\s*\? \[\{ id: 'help'[\s\S]*?'\/support\?mine=1'/)
+  assert.match(page, /canUseSupportWorkspace\.value\s*&& !\(isReligiousAccount\.value && route\.query\.mine === '1'\)/)
+  assert.match(page, /inSupportWorkspace\.value\s*\? await listSupportQueue[\s\S]*?: await listMySupportConversations/)
+})
+
 test('guest actions share one auth-required dialog and preserve the source route', async () => {
   const shell = await source('../components/app/AppShell.vue')
   const dialog = await source('../components/app/AuthRequiredDialog.vue')

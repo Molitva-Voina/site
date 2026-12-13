@@ -2,7 +2,7 @@
 const props = withDefaults(defineProps<{
   title?: string
   breadcrumb?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'more'
+  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'help' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -14,7 +14,10 @@ const props = withDefaults(defineProps<{
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
-const { accountKindLabel, canAccessModeration, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace, isAdministrator } = useProductAccess()
+const {
+  accountKindLabel, canCreateBroadcasts, canManageLanding, canReviewPrayerSessions, canUseSupportWorkspace,
+  hasModerationPermissions, isAdministrator, isLaypersonAdministrator, isReligiousAccount,
+} = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const { requireAuth } = useAuthRequired()
 const sidebarOpen = ref(false)
@@ -33,31 +36,32 @@ const profileName = computed(() => auth.user.value?.profile.churchName
   || auth.user.value?.profile.displayName
   || (auth.authenticated.value ? 'Профиль' : 'Войти'))
 const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
-const isReligiousAccount = computed(() => ['CLERGY', 'CHURCH'].includes(auth.user.value?.accountKind || ''))
 const navItems = computed(() => [
   { id: 'home', icon: 'home', label: 'Главная', to: '/' },
   { id: 'communities', icon: 'communities', label: 'Сообщества', to: '/communities' },
-  ...(!isAdministrator.value
-    ? [{ id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' }]
-    : []),
-  ...(!isAdministrator.value
-    ? [{ id: 'broadcasts', icon: 'broadcasts', label: 'Трансляции', to: '/broadcasts?active=1', children: [
-        { label: 'Активные', to: '/broadcasts?active=1' },
-        { label: 'Предстоящие', to: '/broadcasts?future=1' },
-      ] }]
-    : [{ id: 'prayer-approvals', icon: 'broadcasts', label: 'Трансляции', to: '/prayer-approvals?type=1&scope=global', children: [
-        { label: 'На модерации', to: '/prayer-approvals?type=1&scope=global' },
-        { label: 'Благословленные', to: '/prayer-approvals?type=2&scope=global' },
-        { label: 'Отклоненные', to: '/prayer-approvals?type=3&scope=global' },
-      ] }]),
-  ...(!isAdministrator.value && canReviewPrayerSessions.value
-    ? [{ id: 'prayer-approvals', icon: 'prayer-request', label: 'Запросы на молитву', to: '/prayer-approvals?type=1' }]
-    : []),
+  ...(!isLaypersonAdministrator.value ? [
+    { id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' },
+    { id: 'broadcasts', icon: 'broadcasts', label: 'Трансляции', to: '/broadcasts?active=1', children: [
+      { label: 'Активные', to: '/broadcasts?active=1' },
+      { label: 'Предстоящие', to: '/broadcasts?future=1' },
+    ] },
+  ] : []),
+  ...(canReviewPrayerSessions.value ? [{
+    id: 'prayer-approvals',
+    icon: isLaypersonAdministrator.value ? 'broadcasts' : 'prayer-request',
+    label: isLaypersonAdministrator.value ? 'Трансляции' : 'Запросы на молитву',
+    to: isLaypersonAdministrator.value ? '/prayer-approvals?type=1&scope=global' : '/prayer-approvals?type=1&scope=community',
+    children: isAdministrator.value ? [
+      { label: 'На модерации', to: '/prayer-approvals?type=1&scope=global' },
+      { label: 'Благословленные', to: '/prayer-approvals?type=2&scope=global' },
+      { label: 'Отклоненные', to: '/prayer-approvals?type=3&scope=global' },
+    ] : [],
+  }] : []),
   { id: 'miracles', icon: 'miracles', label: 'Чудеса', to: '/miracles' },
   { id: 'prayerbook', icon: 'prayerbook', label: 'Молитвослов', to: '/prayer-book' },
   { id: 'library', icon: 'library', label: 'Библиотека', to: '/library' },
   ...(canManageLanding.value ? [{ id: 'landing-editor', icon: 'landing', label: 'Редактор лендинга', to: '/landing?edit=1' }] : []),
-  ...(canAccessModeration.value && !isReligiousAccount.value
+  ...(hasModerationPermissions.value
     ? [{ id: 'moderation', icon: 'moderation', label: 'Модерация', to: '/admin/moderation' }]
     : []),
   ...(isAdministrator.value || canUseSupportWorkspace.value
@@ -66,7 +70,7 @@ const navItems = computed(() => [
 ] as const)
 
 const secondaryItems = computed(() => [
-  ...(authenticated.value && !isAdministrator.value ? [
+  ...(authenticated.value && !isLaypersonAdministrator.value ? [
     { id: 'my-communities', icon: 'my-communities', label: 'Мои сообщества', to: '/communities?mine=1' },
     { id: 'my-broadcasts', icon: 'broadcasts', label: 'Мои трансляции', to: '/broadcasts?mine=1&active=1', children: [
     { label: 'Активные', to: '/broadcasts?mine=1&active=1' },
@@ -74,7 +78,9 @@ const secondaryItems = computed(() => [
     { label: 'Завершенные', to: '/broadcasts?mine=1&completed=1' },
     { label: 'Отклоненные', to: '/broadcasts?mine=1&declined=1' },
     ] },
-    ...(!canUseSupportWorkspace.value ? [{ id: 'support', icon: 'support', label: 'Помощь', to: '/support' }] : []),
+    ...(!canUseSupportWorkspace.value || isReligiousAccount.value
+      ? [{ id: 'help', icon: 'support', label: 'Помощь', to: canUseSupportWorkspace.value ? '/support?mine=1' : '/support' }]
+      : []),
   ] : []),
   { id: 'more', icon: 'contacts', label: 'Контакты', to: '/contacts' },
 ] as const)
@@ -85,7 +91,7 @@ const mobileHubItems = computed(() => [
 
 const isActive = (id: string) => props.active === id
 const menuExpanded = computed(() => isMobileViewport.value ? sidebarOpen.value : !sidebarCollapsed.value)
-const navigationQueryKeys = ['mine', 'active', 'future', 'completed', 'declined', 'type'] as const
+const navigationQueryKeys = ['mine', 'active', 'future', 'completed', 'declined', 'type', 'scope'] as const
 const isChildActive = (to: string) => {
   const target = router.resolve(to)
   if (route.path !== target.path) return false

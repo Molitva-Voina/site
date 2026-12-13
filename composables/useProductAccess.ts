@@ -3,12 +3,14 @@ export const useProductAccess = () => {
   const hasPermission = (permission: string) => Boolean(
     user.value?.permissions?.includes('*') || user.value?.permissions?.includes(permission),
   )
+  const isReligiousAccount = computed(() => user.value?.accountKind === 'CLERGY' || user.value?.accountKind === 'CHURCH')
   const hasApprovedReligiousAccount = computed(() => Boolean(
     user.value?.status === 'ACTIVE'
-    && (user.value.accountKind === 'CLERGY' || user.value.accountKind === 'CHURCH')
+    && isReligiousAccount.value
     && user.value.accountReview?.status === 'APPROVED',
   ))
   const isAdministrator = computed(() => Boolean(user.value?.roles?.includes('admin')))
+  const isLaypersonAdministrator = computed(() => isAdministrator.value && user.value?.accountKind === 'LAYPERSON')
   const canCreateCommunities = computed(() => Boolean(
     authenticated.value
     && (hasApprovedReligiousAccount.value || hasPermission('community.groups.create')),
@@ -16,7 +18,7 @@ export const useProductAccess = () => {
   const canCreateBroadcasts = computed(() => Boolean(
     authenticated.value
     && user.value?.status === 'ACTIVE'
-    && !isAdministrator.value
+    && !isLaypersonAdministrator.value
     && ['LAYPERSON', 'CLERGY', 'CHURCH'].includes(user.value.accountKind),
   ))
   const canModerateUsers = computed(() => Boolean(
@@ -56,18 +58,18 @@ export const useProductAccess = () => {
   const canModerateMiracles = computed(() => Boolean(
     authenticated.value && hasPermission('community.content.moderate'),
   ))
-  const canReviewPrayerSessions = computed(() => Boolean(
+  const hasPrayerReviewPermission = computed(() => Boolean(
     authenticated.value && (
-      hasApprovedReligiousAccount.value
-      ||
       hasPermission('prayer.requests.review')
       || hasPermission('prayer.requests.manage')
     ),
   ))
+  const canReviewPrayerSessions = computed(() => hasPrayerReviewPermission.value
+    || (authenticated.value && hasApprovedReligiousAccount.value))
   const canUseSupportWorkspace = computed(() => Boolean(
     authenticated.value && hasPermission('support.read'),
   ))
-  const canAccessModeration = computed(() => Boolean(
+  const hasModerationPermissions = computed(() => Boolean(
     canModerateUsers.value
     || canManagePrayerCatalog.value
     || canManageLibrary.value
@@ -76,9 +78,10 @@ export const useProductAccess = () => {
     || canManagePrayerRequestTopics.value
     || canModeratePrayerRequests.value
     || canModerateMiracles.value
-    || canReviewPrayerSessions.value
+    || hasPrayerReviewPermission.value
     || canUseSupportWorkspace.value,
   ))
+  const canAccessModeration = computed(() => hasModerationPermissions.value || canReviewPrayerSessions.value)
   const accountKindLabel = computed(() => {
     if (user.value?.accountKind === 'CLERGY') return 'Священнослужитель'
     if (user.value?.accountKind === 'CHURCH') return 'Храм'
@@ -93,6 +96,8 @@ export const useProductAccess = () => {
   return {
     hasPermission,
     isAdministrator,
+    isLaypersonAdministrator,
+    isReligiousAccount,
     canCreateCommunities,
     canCreateBroadcasts,
     hasApprovedReligiousAccount,
@@ -108,6 +113,7 @@ export const useProductAccess = () => {
     canReviewPrayerSessions,
     canUseSupportWorkspace,
     canAccessModeration,
+    hasModerationPermissions,
     accountKindLabel,
   }
 }

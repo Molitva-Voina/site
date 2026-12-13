@@ -14,7 +14,11 @@ import {
 } from '~/shared/api/workspace'
 
 const { accessToken, authenticated, bootstrapped, bootstrapError, bootstrap, user } = useAuth()
-const { canUseSupportWorkspace } = useProductAccess()
+definePageMeta({ key: route => route.query.mine === '1' ? 'personal-support' : 'support' })
+const route = useRoute()
+const { canUseSupportWorkspace, isReligiousAccount } = useProductAccess()
+const inSupportWorkspace = computed(() => canUseSupportWorkspace.value
+  && !(isReligiousAccount.value && route.query.mine === '1'))
 const conversations = ref<SupportConversationDto[]>([])
 const selected = ref<SupportConversationDto | null>(null)
 const pending = ref(false)
@@ -51,15 +55,15 @@ const load = async () => {
   pending.value = true
   errorMessage.value = ''
   try {
-    conversations.value = canUseSupportWorkspace.value
+    conversations.value = inSupportWorkspace.value
       ? await listSupportQueue(accessToken.value)
       : await listMySupportConversations(accessToken.value)
     if (selected.value) {
-      selected.value = canUseSupportWorkspace.value
+      selected.value = inSupportWorkspace.value
         ? await getSupportConversation(accessToken.value, selected.value.id)
         : await getMySupportConversation(accessToken.value, selected.value.id)
     }
-    else if (!canUseSupportWorkspace.value && conversations.value[0]) {
+    else if (!inSupportWorkspace.value && conversations.value[0]) {
       selected.value = await getMySupportConversation(accessToken.value, conversations.value[0].id)
     }
   }
@@ -76,7 +80,7 @@ const openConversation = async (conversation: SupportConversationDto) => {
   actionPending.value = true
   errorMessage.value = ''
   try {
-    selected.value = canUseSupportWorkspace.value
+    selected.value = inSupportWorkspace.value
       ? await getSupportConversation(accessToken.value, conversation.id)
       : await getMySupportConversation(accessToken.value, conversation.id)
   }
@@ -97,7 +101,7 @@ const sendReply = async () => {
   if (!accessToken.value || !selected.value || !body) return
   actionPending.value = true
   try {
-    if (canUseSupportWorkspace.value) await replySupportConversation(accessToken.value, selected.value.id, body)
+    if (inSupportWorkspace.value) await replySupportConversation(accessToken.value, selected.value.id, body)
     else await replyMySupportConversation(accessToken.value, selected.value.id, body)
     reply.value = ''
     await load()
@@ -109,7 +113,7 @@ const sendReply = async () => {
 const createConversation = async () => {
   const title = createForm.title.trim()
   const body = createForm.body.trim()
-  if (!accessToken.value || canUseSupportWorkspace.value || createPending.value || !title || !body) return
+  if (!accessToken.value || inSupportWorkspace.value || createPending.value || !title || !body) return
   createPending.value = true
   errorMessage.value = ''
   try {
@@ -125,7 +129,7 @@ const createConversation = async () => {
 
 const sendLegacySupport = async () => {
   const body = reply.value.trim()
-  if (!accessToken.value || canUseSupportWorkspace.value || actionPending.value || !body) return
+  if (!accessToken.value || inSupportWorkspace.value || actionPending.value || !body) return
   actionPending.value = true
   errorMessage.value = ''
   try {
@@ -149,7 +153,7 @@ const sendLegacySupport = async () => {
 }
 
 const setMyStatus = async (reopen: boolean) => {
-  if (!accessToken.value || !selected.value || canUseSupportWorkspace.value) return
+  if (!accessToken.value || !selected.value || inSupportWorkspace.value) return
   actionPending.value = true
   errorMessage.value = ''
   try {
@@ -168,12 +172,12 @@ const setStatus = async (status: string) => {
   finally { actionPending.value = false }
 }
 
-watch([accessToken, canUseSupportWorkspace], load, { immediate: true })
+watch([accessToken, inSupportWorkspace], load, { immediate: true })
 useSeoMeta({ title: 'Поддержка — Молитва Воина' })
 </script>
 
 <template>
-  <AppShell :title="canUseSupportWorkspace ? 'Поддержка' : 'Помощь'" breadcrumb="Поддержка пользователей" active="support">
+  <AppShell :title="inSupportWorkspace ? 'Поддержка' : 'Помощь'" breadcrumb="Поддержка пользователей" :active="inSupportWorkspace ? 'support' : 'help'">
     <section class="product-page">
       <div v-if="!bootstrapped" class="product-state"><span class="product-spinner" /> {{ bootstrapError || 'Восстанавливаем сессию…' }} <AppButton v-if="bootstrapError" variant="secondary" @click="bootstrap">Повторить</AppButton></div>
       <AuthRequiredState
@@ -183,7 +187,7 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
         action="support"
       />
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <div v-if="authenticated && !canUseSupportWorkspace" class="legacy-support-chat">
+      <div v-if="authenticated && !inSupportWorkspace" class="legacy-support-chat">
         <div class="legacy-support-chat__messages">
           <div v-if="pending" class="legacy-loading">Загрузка…</div>
           <ul v-else>
@@ -197,12 +201,12 @@ useSeoMeta({ title: 'Поддержка — Молитва Воина' })
       <div v-else-if="authenticated" class="support-workspace">
         <aside><div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем…</div><button v-for="item in conversations" v-else :key="item.id" type="button" :class="{ active: selected?.id === item.id }" @click="openConversation(item)"><strong>{{ item.title }}</strong><span>{{ memberName(item, item.createdByUserId) }} · {{ statusLabel(item.status) }}</span></button><p v-if="!pending && !conversations.length">Обращений пока нет.</p></aside>
         <article v-if="selected" class="support-detail">
-          <header><div><p>обращение #{{ selected.id }}</p><h3>{{ selected.title }}</h3><span>{{ statusLabel(selected.status) }} · Автор: {{ memberName(selected, selected.createdByUserId) }} · Исполнитель: {{ memberName(selected, selected.assignedToUserId) }}</span></div><AppButton v-if="canUseSupportWorkspace && selected.status !== 'CLOSED' && !selected.assignedToUserId" variant="secondary" :disabled="actionPending" @click="assignToMe">Назначить мне</AppButton></header>
+          <header><div><p>обращение #{{ selected.id }}</p><h3>{{ selected.title }}</h3><span>{{ statusLabel(selected.status) }} · Автор: {{ memberName(selected, selected.createdByUserId) }} · Исполнитель: {{ memberName(selected, selected.assignedToUserId) }}</span></div><AppButton v-if="inSupportWorkspace && selected.status !== 'CLOSED' && !selected.assignedToUserId" variant="secondary" :disabled="actionPending" @click="assignToMe">Назначить мне</AppButton></header>
           <div class="support-messages"><div v-for="message in selected.messages || []" :key="message.id"><strong>{{ senderLabel(selected, message.senderUserId) }}</strong><p>{{ message.body }}</p><small>{{ dateTimeLabel(message.createdAt) }}</small></div></div>
           <form v-if="selected.status !== 'CLOSED'" @submit.prevent="sendReply"><label><span>Ответ</span><textarea v-model="reply" required maxlength="10000" rows="5" /></label><AppButton type="submit" :disabled="actionPending || !reply.trim()">Отправить</AppButton></form>
-          <footer v-if="canUseSupportWorkspace"><span>Изменить статус:</span><AppButton v-for="status in transitions[selected.status] || []" :key="status" variant="secondary" :disabled="actionPending" @click="setStatus(status)">{{ statusLabel(status) }}</AppButton></footer>
+          <footer v-if="inSupportWorkspace"><span>Изменить статус:</span><AppButton v-for="status in transitions[selected.status] || []" :key="status" variant="secondary" :disabled="actionPending" @click="setStatus(status)">{{ statusLabel(status) }}</AppButton></footer>
           <footer v-else><span>{{ selected.status === 'CLOSED' ? 'Вопрос остался?' : 'Обращение можно закрыть после решения вопроса.' }}</span><AppButton variant="secondary" :disabled="actionPending" @click="setMyStatus(selected.status === 'CLOSED')">{{ selected.status === 'CLOSED' ? 'Переоткрыть' : 'Закрыть обращение' }}</AppButton></footer>
-          <details v-if="canUseSupportWorkspace && selected.statusEvents?.length" class="support-history"><summary>История статусов</summary><ol><li v-for="event in selected.statusEvents" :key="event.id"><strong>{{ statusLabel(event.newStatus) }}</strong><span>{{ dateTimeLabel(event.createdAt) }} · {{ memberName(selected, event.actorUserId) }}</span></li></ol></details>
+          <details v-if="inSupportWorkspace && selected.statusEvents?.length" class="support-history"><summary>История статусов</summary><ol><li v-for="event in selected.statusEvents" :key="event.id"><strong>{{ statusLabel(event.newStatus) }}</strong><span>{{ dateTimeLabel(event.createdAt) }} · {{ memberName(selected, event.actorUserId) }}</span></li></ol></details>
         </article>
         <div v-else class="product-empty-state"><span aria-hidden="true">?</span><h2>Выберите обращение</h2></div>
       </div>
