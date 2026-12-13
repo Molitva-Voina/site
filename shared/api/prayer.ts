@@ -62,6 +62,7 @@ const withPrayerCovers = (sessions: PrayerSessionDto[], accessToken?: string | n
 export const getPrayerSessions = async (query: {
   limit?: number
   status?: 'live' | 'scheduled' | 'live,scheduled'
+  visibility?: 'public' | 'invite_only'
   communityId?: string
   prayerTextId?: string
   q?: string

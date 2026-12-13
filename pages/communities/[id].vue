@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
-import type { CommunityMemberDto } from '~/shared/api/types'
+import type { CommunityDto, CommunityMemberDto, WeeklySchedulePayload } from '~/shared/api/types'
 import {
   createCommunityPost,
   deleteCommunity,
@@ -17,6 +17,7 @@ import {
   setCommunityMemberPrayerPermission,
   setCommunityMemberPublishing,
   setCommunityMemberSettingsPermission,
+  setCommunityMemberSchedulePermission,
   setCommunityPostCommentsHidden,
   updateCommunity,
   updateCommunityPost,
@@ -27,11 +28,6 @@ import {
   getPrayerSessions,
 } from '~/shared/api/prayer'
 import { uploadCommunityCover, uploadCommunityPostImage } from '~/shared/api/media'
-
-interface WeeklySchedulePayload {
-  timezone: string
-  windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
-}
 
 const route = useRoute()
 const { accessToken, authenticated, user } = useAuth()
@@ -48,6 +44,7 @@ const communityMembers = ref<CommunityMemberDto[]>([])
 const membersPending = ref(false)
 const publishingMemberPendingId = ref('')
 const prayerMemberPendingId = ref('')
+const scheduleMemberPendingId = ref('')
 const settingsMemberPendingId = ref('')
 const communityPending = ref(false)
 const communityDeletePending = ref(false)
@@ -59,6 +56,17 @@ const postDeleteVersion = ref(0)
 const commentVisibilityPendingId = ref('')
 const communityModerationPending = ref(false)
 
+const getCommunityLiveSessions = async (community: CommunityDto, token: string | null) => {
+  const query = { communityId: community.id, status: 'live' as const, limit: 20 }
+  const publicSessions = getPrayerSessions(query, token)
+  if (!token || community.groupType !== 'INVITE_ONLY' || community.membership?.status !== 'ACTIVE') return publicSessions
+  const [invited, visible] = await Promise.all([
+    getPrayerSessions({ ...query, visibility: 'invite_only' }, token),
+    publicSessions,
+  ])
+  return [...invited, ...visible]
+}
+
 const details = await useAsyncData(
   () => `community-${id.value}-${accessToken.value ? 'member' : 'public'}`,
   async () => {
@@ -68,9 +76,11 @@ const details = await useAsyncData(
         schedule: { groupId: id.value, timezone: 'Europe/Moscow', windows: [] },
         scheduleError: error instanceof Error ? error.message : 'Не удалось загрузить недельное расписание',
       }))
+    const token = accessToken.value
+    const group = getCommunity(id.value, token)
     const [community, liveSessions, posts, scheduleState] = await Promise.all([
-      getCommunity(id.value, accessToken.value),
-      getPrayerSessions({ communityId: id.value, status: 'live', limit: 20 }, accessToken.value),
+      group,
+      group.then(community => getCommunityLiveSessions(community, token)),
       getCommunityPosts(id.value, accessToken.value),
       scheduleRequest,
     ])
@@ -78,6 +88,22 @@ const details = await useAsyncData(
   },
   { server: false, watch: [id, accessToken] },
 )
+
+let pollingLive = false
+let liveTimer: ReturnType<typeof setInterval>
+const refreshScheduledLive = async () => {
+  const page = details.data.value
+  if (!page?.community.autoPrayerSchedule || document.hidden || pollingLive) return
+  pollingLive = true
+  try {
+    const sessions = await getCommunityLiveSessions(page.community, accessToken.value)
+    if (details.data.value === page) details.data.value = { ...page, sessions }
+  }
+  catch { /* Keep the last known broadcast until the next refresh. */ }
+  finally { pollingLive = false }
+}
+onMounted(() => { liveTimer = setInterval(refreshScheduledLive, 15_000) })
+onBeforeUnmount(() => clearInterval(liveTimer))
 
 const viewModel = computed<CommunityDetail | null>(() => {
   if (!details.data.value) return null
@@ -133,6 +159,11 @@ const canManageSettings = computed(() => {
   const membership = details.data.value?.community.membership
   return membership?.status === 'ACTIVE'
     && (membership.role === 'OWNER' || membership.canManageSettings === true)
+})
+const canEditSchedule = computed(() => {
+  const membership = details.data.value?.community.membership
+  return membership?.status === 'ACTIVE'
+    && (membership.role === 'OWNER' || membership.canEditSchedule === true)
 })
 const canModeratePrayerRequests = computed(() => canManageSettings.value
   || hasPermission('community.content.moderate')
@@ -225,6 +256,23 @@ const changeSettingsPermission = async (payload: { userId: string, canManageSett
   }
   finally {
     settingsMemberPendingId.value = ''
+  }
+}
+
+const changeSchedulePermission = async (payload: { userId: string, canEditSchedule: boolean }) => {
+  if (!accessToken.value || !isOwner.value) return
+  scheduleMemberPendingId.value = payload.userId
+  actionError.value = ''
+  try {
+    await setCommunityMemberSchedulePermission(accessToken.value, id.value, payload.userId, payload.canEditSchedule)
+    const member = communityMembers.value.find(item => item.user.id === payload.userId)
+    if (member) member.canEditSchedule = payload.canEditSchedule
+  }
+  catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Не удалось изменить право редактирования расписания'
+  }
+  finally {
+    scheduleMemberPendingId.value = ''
   }
 }
 
@@ -389,7 +437,7 @@ const removeCommunity = async () => {
   }
 }
 
-const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedule: boolean }) => {
+const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedule?: boolean }) => {
   if (!accessToken.value || !canManageSettings.value) return
   settingsPending.value = true
   actionError.value = ''
@@ -423,7 +471,7 @@ const moderateGroup = async (payload: { action: 'suspend' | 'archive', reason: s
 }
 
 const saveSchedule = async (payload: WeeklySchedulePayload) => {
-  if (!accessToken.value || !canManageSettings.value) return
+  if (!accessToken.value || !canEditSchedule.value) return
   schedulePending.value = true
   actionError.value = ''
   try {
@@ -452,6 +500,7 @@ useSeoMeta({
     :is-owner="isOwner"
     :can-post="canPost"
     :can-create-prayer="canCreatePrayer"
+    :can-edit-schedule="canEditSchedule"
     :can-manage-settings="canManageSettings"
     :can-moderate-prayer-requests="canModeratePrayerRequests"
     :is-member="isMember"
@@ -462,6 +511,7 @@ useSeoMeta({
     :members-pending="membersPending"
     :publishing-member-pending-id="publishingMemberPendingId"
     :prayer-member-pending-id="prayerMemberPendingId"
+    :schedule-member-pending-id="scheduleMemberPendingId"
     :settings-member-pending-id="settingsMemberPendingId"
     :action-pending="actionPending"
     :post-pending="postPending"
@@ -503,6 +553,7 @@ useSeoMeta({
     @save-schedule="saveSchedule"
     @change-publishing-permission="changePublishingPermission"
     @change-prayer-permission="changePrayerPermission"
+    @change-schedule-permission="changeSchedulePermission"
     @change-settings-permission="changeSettingsPermission"
   />
   <AppShell v-else title="Сообщество" :active="route.query.from === 'mine' ? 'my-communities' : 'communities'" :mobile-back-to="route.query.from === 'mine' ? '/communities?mine=1' : '/communities'">

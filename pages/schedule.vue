@@ -171,7 +171,7 @@ useSeoMeta({
                 <div class="weekly-schedule-entry__ranges">
                   <div v-for="window in entry.windows" :key="window.id">
                     <time>{{ timeLabel(window.startMinute) }}–{{ timeLabel(window.endMinute) }}</time>
-                    <span>{{ window.label || 'Общая молитва' }}</span>
+                    <span>{{ window.label || window.prayerName || 'Общая молитва' }}</span>
                   </div>
                 </div>
                 <small>{{ entry.schedule.timezone }}</small>

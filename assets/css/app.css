@@ -126,6 +126,11 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .weekly-day-editor > header > button:hover { border-color: var(--accent) !important; }
 .weekly-day-editor__windows { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
 .weekly-window-editor { position: relative; display: grid; grid-template-columns: minmax(320px, .9fr) minmax(240px, 1.1fr) 36px; align-items: end; gap: 14px; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-raised); }
+.community-weekly-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.community-weekly-schedule > :is(h2, p, .community-schedule-days) { flex-basis: 100%; }
+.community-schedule-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.weekly-window-editor__details, .weekly-window-editor__details > div { min-width: 0; display: grid; gap: 8px; }
+.weekly-window-editor__details select { max-width: 100%; }
 .weekly-window-editor__time { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 7px; }
 .weekly-window-editor__time i { align-self: center; margin-top: 20px; color: var(--text-secondary); font-style: normal; }
 .weekly-window-editor label { gap: 5px; font-size: 10px; }

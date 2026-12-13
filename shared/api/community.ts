@@ -6,6 +6,7 @@ import type {
   CommunityMemberDto,
   CommunityPostDto,
   CommunityScheduleDto,
+  WeeklySchedulePayload,
   MiracleDto,
   PrayerRequestDto,
   PrayerRequestTopicAdminDto,
@@ -326,10 +327,7 @@ export const reviewMiracle = async (
 export const replaceCommunitySchedule = async (
   accessToken: string,
   id: string,
-  payload: {
-    timezone: string
-    windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
-  },
+  payload: WeeklySchedulePayload,
 ) => {
   const response = await apiRequest<CommunityScheduleDto>(`/v1/groups/${id}/schedule`, {
     method: 'PUT',
@@ -364,7 +362,7 @@ export const updateCommunity = async (
 export const updateCommunitySettings = async (
   accessToken: string,
   id: string,
-  payload: { allowComments: boolean, autoPrayerSchedule: boolean },
+  payload: { allowComments: boolean, autoPrayerSchedule?: boolean },
 ) => {
   const response = await apiRequest<CommunityDto>(`/v1/groups/${id}/settings`, {
     method: 'PATCH',
@@ -492,6 +490,23 @@ export const setCommunityMemberSettingsPermission = async (
       method: 'PATCH',
       headers: authHeaders(accessToken),
       body: { canManageSettings },
+    },
+  )
+  return response.data
+}
+
+export const setCommunityMemberSchedulePermission = async (
+  accessToken: string,
+  groupId: string,
+  userId: string,
+  canEditSchedule: boolean,
+) => {
+  const response = await apiRequest<{ canEditSchedule: boolean }>(
+    `/v1/groups/${groupId}/members/${userId}/schedule-permission`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: { canEditSchedule },
     },
   )
   return response.data

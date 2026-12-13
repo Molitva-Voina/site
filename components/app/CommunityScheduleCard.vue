@@ -18,7 +18,8 @@ const timeLabel = (minutes: number) => {
     <div v-if="day.windows.length" class="community-event-card__windows">
       <div v-for="window in day.windows" :key="window.id">
         <strong>{{ timeLabel(window.startMinute) }}–{{ timeLabel(window.endMinute) }}</strong>
-        <span>{{ window.label || 'Общая молитва' }}</span>
+        <span>{{ window.label || window.prayerName || 'Общая молитва' }}</span>
+        <small v-if="window.label && window.prayerName && window.label !== window.prayerName">{{ window.prayerName }}</small>
       </div>
     </div>
     <p v-else>Молитва не запланирована</p>

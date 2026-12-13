@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
-import type { CommunityMemberDto, CommunityPostDto } from '~/shared/api/types'
+import type { CommunityMemberDto, CommunityPostDto, WeeklySchedulePayload } from '~/shared/api/types'
 import { createCommunityInvitation } from '~/shared/api/community'
-
-interface WeeklySchedulePayload {
-  timezone: string
-  windows: Array<{ weekday: number, startMinute: number, endMinute: number, label?: string | null }>
-}
 
 const props = withDefaults(defineProps<{
   community: CommunityDetail
   isOwner?: boolean
   canPost?: boolean
   canCreatePrayer?: boolean
+  canEditSchedule?: boolean
   canManageSettings?: boolean
   canModeratePrayerRequests?: boolean
   isMember?: boolean
@@ -23,6 +19,7 @@ const props = withDefaults(defineProps<{
   membersPending?: boolean
   publishingMemberPendingId?: string
   prayerMemberPendingId?: string
+  scheduleMemberPendingId?: string
   settingsMemberPendingId?: string
   actionPending?: boolean
   postPending?: boolean
@@ -52,6 +49,7 @@ const props = withDefaults(defineProps<{
   isOwner: false,
   canPost: false,
   canCreatePrayer: false,
+  canEditSchedule: false,
   canManageSettings: false,
   canModeratePrayerRequests: false,
   isMember: false,
@@ -62,6 +60,7 @@ const props = withDefaults(defineProps<{
   membersPending: false,
   publishingMemberPendingId: '',
   prayerMemberPendingId: '',
+  scheduleMemberPendingId: '',
   settingsMemberPendingId: '',
   actionPending: false,
   postPending: false,
@@ -102,10 +101,11 @@ const emit = defineEmits<{
   uploadCover: [file: File]
   saveCommunity: [payload: { name: string, description: string }]
   deleteCommunity: []
-  saveSettings: [payload: { allowComments: boolean, autoPrayerSchedule: boolean }]
+  saveSettings: [payload: { allowComments: boolean, autoPrayerSchedule?: boolean }]
   saveSchedule: [payload: WeeklySchedulePayload]
   changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
   changePrayerPermission: [payload: { userId: string, canCreatePrayer: boolean }]
+  changeSchedulePermission: [payload: { userId: string, canEditSchedule: boolean }]
   changeSettingsPermission: [payload: { userId: string, canManageSettings: boolean }]
 }>()
 const { requireAuth } = useAuthRequired()
@@ -122,15 +122,16 @@ const deletePostDialog = ref<HTMLDialogElement | null>(null)
 const scheduleFormError = ref('')
 const scheduleForm = reactive<{
   timezone: string
-  windows: Array<{ key: string, weekday: number, start: string, end: string, label: string }>
-}>({ timezone: 'Europe/Moscow', windows: [] })
+  autoPrayerSchedule: boolean
+  windows: Array<{ key: string, weekday: number, start: string, end: string, label: string, prayer: { id: string, name: string } | null }>
+}>({ timezone: 'Europe/Moscow', autoPrayerSchedule: false, windows: [] })
 const postForm = reactive({ title: '', body: '' })
 const editingPostId = ref('')
 const communityForm = reactive({ name: '', description: '' })
-const settingsForm = reactive({ allowComments: true, autoPrayerSchedule: false })
+const settingsForm = reactive({ allowComments: true })
 const memberSearch = ref('')
 const memberPermissionPending = computed(() => Boolean(
-  props.publishingMemberPendingId || props.prayerMemberPendingId || props.settingsMemberPendingId,
+  props.publishingMemberPendingId || props.prayerMemberPendingId || props.settingsMemberPendingId || props.scheduleMemberPendingId,
 ))
 const permissionMembers = computed(() => {
   const query = memberSearch.value.trim().toLocaleLowerCase('ru')
@@ -220,18 +221,21 @@ const addScheduleWindow = (weekday = 1) => {
     start: minuteToTime(nextStart),
     end: minuteToTime(nextStart + 60),
     label: '',
+    prayer: null,
   })
 }
 
 const openScheduleEditor = () => {
-  if (!props.canManageSettings) return
+  if (!props.canEditSchedule || props.scheduleLoadError) return
+  scheduleForm.autoPrayerSchedule = props.community.autoPrayerSchedule
   scheduleForm.timezone = props.community.scheduleTimezone || 'Europe/Moscow'
   scheduleForm.windows = props.community.scheduleWindows.map(window => ({
     key: window.id,
     weekday: window.weekday,
     start: minuteToTime(window.startMinute),
-    end: minuteToTime(window.endMinute),
+    end: minuteToTime(window.endMinute % 1440),
     label: window.label || '',
+    prayer: window.prayerTextId ? { id: window.prayerTextId, name: window.prayerName || window.label || 'Молитва' } : null,
   }))
   scheduleFormError.value = ''
   scheduleDialog.value?.showModal()
@@ -247,7 +251,6 @@ const openCommunityEditor = () => {
 const openSettingsEditor = () => {
   if (!props.canManageSettings) return
   settingsForm.allowComments = props.community.allowComments
-  settingsForm.autoPrayerSchedule = props.community.autoPrayerSchedule
   settingsDialog.value?.showModal()
 }
 
@@ -259,7 +262,6 @@ const submitSettings = () => {
   if (!props.canManageSettings || props.settingsPending) return
   emit('saveSettings', {
     allowComments: settingsForm.allowComments,
-    autoPrayerSchedule: settingsForm.autoPrayerSchedule,
   })
 }
 
@@ -300,12 +302,13 @@ const closeScheduleDialog = () => {
 }
 
 const submitSchedule = () => {
-  if (!props.canManageSettings || props.schedulePending) return
+  if (!props.canEditSchedule || props.schedulePending) return
   scheduleFormError.value = ''
   const windows = scheduleForm.windows.map(window => ({
     weekday: window.weekday,
     startMinute: timeToMinute(window.start),
-    endMinute: timeToMinute(window.end),
+    endMinute: timeToMinute(window.end) || 1440,
+    prayerTextId: window.prayer?.id ?? null,
     label: window.label.trim() || null,
   })).sort((left, right) => left.weekday - right.weekday || left.startMinute - right.startMinute)
   for (let index = 0; index < windows.length; index += 1) {
@@ -320,7 +323,7 @@ const submitSchedule = () => {
       return
     }
   }
-  emit('saveSchedule', { timezone: scheduleForm.timezone, windows })
+  emit('saveSchedule', { timezone: scheduleForm.timezone, autoPrayerSchedule: scheduleForm.autoPrayerSchedule && windows.length > 0, windows })
 }
 
 watch(() => props.scheduleSaveVersion, () => {
@@ -451,7 +454,6 @@ const setCoverImage = (event: Event) => {
 const toggleLegacyComments = (event: Event) => {
   emit('saveSettings', {
     allowComments: (event.target as HTMLInputElement).checked,
-    autoPrayerSchedule: props.community.autoPrayerSchedule,
   })
 }
 
@@ -534,6 +536,21 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
       </header>
 
+      <section class="community-weekly-schedule" aria-labelledby="weekly-schedule-title">
+        <h2 id="weekly-schedule-title">Расписание молитв</h2>
+        <p v-if="props.scheduleLoadError" role="alert">{{ props.scheduleLoadError }}</p>
+        <template v-else>
+          <AppButton v-if="props.community.live" :to="`/live/${props.community.live.id}`">В эфире · {{ props.community.live.title }}</AppButton>
+          <p>{{ timezoneLabel(props.community.scheduleTimezone) }} · {{ props.community.autoPrayerSchedule ? 'Автозапуск включён' : 'Автозапуск выключен' }}</p>
+          <div v-if="props.community.scheduleWindows.length" class="community-schedule-days">
+            <CommunityScheduleCard v-for="day in scheduleDays" :key="day.weekday" :day="day" />
+          </div>
+          <p v-else>В расписании пока нет молитв.</p>
+          <AppButton v-if="props.canEditSchedule" variant="secondary" @click="openScheduleEditor">Редактировать расписание</AppButton>
+        </template>
+        <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права участников</AppButton>
+      </section>
+
       <dialog v-if="props.isOwner" ref="communityDialog" class="product-dialog" aria-labelledby="community-dialog-title">
         <form class="product-form" @submit.prevent="submitCommunity">
           <header>
@@ -585,15 +602,11 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <input v-model="settingsForm.allowComments" type="checkbox">
             <span><strong>Разрешить комментарии</strong><small>Участники смогут оставлять новые комментарии под публикациями сообщества.</small></span>
           </label>
-          <label class="community-setting-option">
-            <input v-model="settingsForm.autoPrayerSchedule" type="checkbox">
-            <span><strong>Следовать расписанию</strong><small>Трансляции будут создаваться и запускаться автоматически по недельному расписанию.</small></span>
-          </label>
-          <p v-if="settingsForm.autoPrayerSchedule && !props.community.scheduleWindows.length" class="product-message product-message--error">Сначала добавьте хотя бы один интервал в недельное расписание.</p>
+
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <footer>
             <AppButton variant="secondary" :disabled="props.settingsPending" @click="closeSettingsEditor">Отмена</AppButton>
-            <AppButton type="submit" :disabled="props.settingsPending || (settingsForm.autoPrayerSchedule && !props.community.scheduleWindows.length)">{{ props.settingsPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+            <AppButton type="submit" :disabled="props.settingsPending">{{ props.settingsPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
           </footer>
         </form>
       </dialog>
@@ -608,7 +621,6 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <header>
           <h2 id="feed-title">Последние новости</h2>
           <div class="community-feed__actions">
-            <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права участников</AppButton>
             <AppButton v-if="props.canPost" @click="openPostEditor">Создать публикацию</AppButton>
           </div>
         </header>
@@ -704,7 +716,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             </div>
             <button type="button" aria-label="Закрыть" :disabled="memberPermissionPending" @click="closePublishingEditor">×</button>
           </header>
-          <p class="publishing-permissions__intro">Владелец отдельно назначает авторов ленты, ведущих молитв и доверенных управляющих настройками.</p>
+          <p class="publishing-permissions__intro">Владелец отдельно назначает авторов ленты, ведущих молитв, редакторов расписания и управляющих настройками.</p>
           <label class="product-search publishing-permissions__search">
             <span aria-hidden="true">⌕</span>
             <input v-model="memberSearch" type="search" placeholder="Найти участника по имени" aria-label="Поиск участника по имени">
@@ -714,7 +726,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <article v-for="member in permissionMembers" :key="member.user.id">
               <div>
                 <strong>{{ member.user.displayName }}</strong>
-                <span>{{ member.canPublish ? 'Публикации' : 'Без публикаций' }} · {{ member.canCreatePrayer ? 'Молитвы' : 'Без молитв' }} · {{ member.canManageSettings ? 'Настройки' : 'Без настроек' }}</span>
+                <span>{{ member.canPublish ? 'Публикации' : 'Без публикаций' }} · {{ member.canCreatePrayer ? 'Молитвы' : 'Без молитв' }} · {{ member.canEditSchedule ? 'Может редактировать расписание' : 'Без права редактировать расписание' }} · {{ member.canManageSettings ? 'Настройки' : 'Без настроек' }}</span>
               </div>
               <div class="publishing-permissions__actions">
                 <AppButton
@@ -727,6 +739,11 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                   :disabled="memberPermissionPending"
                   @click="emit('changePrayerPermission', { userId: member.user.id, canCreatePrayer: !member.canCreatePrayer })"
                 >{{ props.prayerMemberPendingId === member.user.id ? 'Сохраняем…' : member.canCreatePrayer ? 'Отозвать молитвы' : 'Разрешить молитвы' }}</AppButton>
+                <AppButton
+                  :variant="member.canEditSchedule ? 'secondary' : 'primary'"
+                  :disabled="memberPermissionPending"
+                  @click="emit('changeSchedulePermission', { userId: member.user.id, canEditSchedule: !member.canEditSchedule })"
+                >{{ member.canEditSchedule ? 'Отозвать право на расписание' : 'Доверить расписание' }}</AppButton>
                 <AppButton
                   :variant="member.canManageSettings ? 'secondary' : 'primary'"
                   :disabled="memberPermissionPending"
@@ -775,7 +792,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </form>
       </dialog>
 
-      <dialog v-if="props.canManageSettings" ref="scheduleDialog" class="product-dialog schedule-dialog" aria-labelledby="schedule-dialog-title">
+      <dialog v-if="props.canEditSchedule" ref="scheduleDialog" class="product-dialog schedule-dialog" aria-labelledby="schedule-dialog-title">
         <form class="product-form schedule-form" @submit.prevent="submitSchedule">
           <header class="schedule-form__header">
             <div>
@@ -789,11 +806,16 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <label class="schedule-timezone">
               <span>Часовой пояс сообщества</span>
               <select v-model="scheduleForm.timezone" required>
+                <option v-if="!timezoneOptions.some(zone => zone.value === scheduleForm.timezone)" :value="scheduleForm.timezone">{{ scheduleForm.timezone }}</option>
                 <option v-for="timezone in timezoneOptions" :key="timezone.value" :value="timezone.value">{{ timezone.label }}</option>
               </select>
               <small>Все интервалы будут показаны посетителям в этом часовом поясе.</small>
             </label>
 
+            <label class="community-setting-row">
+              <input :checked="scheduleForm.autoPrayerSchedule && !!scheduleForm.windows.length" @change="scheduleForm.autoPrayerSchedule = ($event.target as HTMLInputElement).checked" type="checkbox" role="switch" :disabled="!scheduleForm.windows.length">
+              <span><strong>Следовать расписанию</strong><small>Автоматически начинать эфиры каждую неделю по указанному времени.</small></span>
+            </label>
             <div class="weekly-schedule-editor">
               <section
                 v-for="day in scheduleEditorDays"
@@ -816,10 +838,13 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
                       <i aria-hidden="true">—</i>
                       <label><span>Окончание</span><input v-model="window.end" type="time" required></label>
                     </div>
-                    <label class="weekly-window-editor__label">
-                      <span>Название молитвы <small>необязательно</small></span>
-                      <input v-model="window.label" maxlength="100" placeholder="Например, утренняя">
-                    </label>
+                    <div class="weekly-window-editor__details">
+                      <SchedulePrayerPicker v-model="window.prayer" />
+                      <label class="weekly-window-editor__label">
+                        <span>Название эфира <small>необязательно</small></span>
+                        <input v-model="window.label" maxlength="100" placeholder="Например, утренняя">
+                      </label>
+                    </div>
                     <button
                       class="weekly-window-editor__remove"
                       type="button"

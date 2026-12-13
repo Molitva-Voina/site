@@ -70,6 +70,7 @@ export interface CommunityDto {
     canPublish: boolean
     canCreatePrayer: boolean
     canManageSettings: boolean
+    canEditSchedule: boolean
   } | null
 }
 
@@ -79,6 +80,7 @@ export interface CommunityMemberDto {
   canPublish: boolean
   canCreatePrayer: boolean
   canManageSettings: boolean
+  canEditSchedule: boolean
 }
 
 export interface PrayerSessionMemberDto {
@@ -142,7 +144,15 @@ export interface CommunityCommentDto {
   editedAt?: string | null
 }
 
+export interface WeeklySchedulePayload {
+  timezone: string
+  autoPrayerSchedule: boolean
+  windows: Array<{ weekday: number, startMinute: number, endMinute: number, label: string | null, prayerTextId: string | null }>
+}
+
 export interface CommunityScheduleWindowDto {
+  prayerTextId: string | null
+  prayerName: string | null
   id: string
   weekday: number
   startMinute: number
