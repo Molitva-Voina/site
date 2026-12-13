@@ -413,7 +413,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
                     @change="toggleRole(role)"
                   >
                   <span><strong>{{ role.name }}</strong><small>{{ role.description || role.code }}</small></span>
-                  <em>{{ role.permissions?.length ?? role._count?.permissions ?? 0 }} прав</em>
+                  <em>Права ({{ role.permissions?.length ?? role._count?.permissions ?? 0 }})</em>
                 </label>
               </section>
 
