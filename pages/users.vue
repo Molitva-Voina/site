@@ -3,7 +3,8 @@ import { changeAdminUserStatus, createAdminUser, listAdminUsers, updateAdminUser
 import { diocesesRequest } from '~/shared/api/auth'
 import type { AccountKind } from '~/shared/api/types'
 
-const { accessToken } = useAuth()
+const { accessToken, user: currentUser } = useAuth()
+const isOwnAccount = (id: string) => !currentUser.value || currentUser.value.id === id
 const users = ref<AdminUserDto[]>([])
 const pending = ref(false)
 const errorMessage = ref('')
@@ -31,6 +32,7 @@ const openCreate = () => {
   createDialog.value?.showModal()
 }
 const openEdit = (person: AdminUserDto) => {
+  if (isOwnAccount(person.id)) return
   editingUser.value = person
   Object.assign(createForm, {
     email: person.email,
@@ -78,7 +80,7 @@ const load = async (page = pagination.page) => {
 }
 
 const submitCreate = async () => {
-  if (!accessToken.value || actionPending.value) return
+  if (!accessToken.value || actionPending.value || (editingUser.value && isOwnAccount(editingUser.value.id))) return
   actionPending.value = true
   errorMessage.value = ''
   try {
@@ -107,6 +109,7 @@ const submitCreate = async () => {
 }
 
 const openStatus = (person: AdminUserDto, status: UserStatus) => {
+  if (isOwnAccount(person.id)) return
   selected.value = person
   nextStatus.value = status
   statusDialog.value?.showModal()
@@ -118,7 +121,7 @@ const closeStatusDialog = () => {
 }
 
 const changeStatus = async () => {
-  if (!accessToken.value || !selected.value || actionPending.value) return
+  if (!accessToken.value || !selected.value || isOwnAccount(selected.value.id) || actionPending.value) return
   actionPending.value = true
   errorMessage.value = ''
   try {
@@ -148,7 +151,7 @@ useSeoMeta({ title: 'Пользователи — Молитва Воина' })
       <p v-if="errorMessage" class="product-message product-message--error">{{ errorMessage }}</p>
       <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем пользователей…</div>
       <div v-else-if="users.length" class="legacy-table-wrap"><table class="legacy-data-table"><thead><tr><th>ID</th><th>E-mail</th><th>Имя</th><th>Статус</th><th>Тип аккаунта</th><th>Действие</th></tr></thead><tbody>
-        <tr v-for="person in users" :key="person.id"><td>{{ person.id }}</td><td><span class="legacy-table-avatar">{{ person.profile.displayName.slice(0, 1).toUpperCase() }}</span>{{ person.email }}</td><td>{{ person.profile.displayName }}</td><td><span class="legacy-status" :class="`legacy-status--${person.status.toLowerCase()}`">{{ statusLabel(person.status) }}</span></td><td>{{ kindLabel(person.accountKind) }}</td><td><details class="legacy-row-menu"><summary>•••</summary><div><button type="button" @click="openEdit(person)">Редактировать</button><button type="button" @click="openStatus(person, 'ACTIVE')">Активировать</button><button type="button" @click="openStatus(person, 'BLOCKED')">Заблокировать</button><button type="button" @click="openStatus(person, 'DELETED')">Удалить</button></div></details></td></tr>
+        <tr v-for="person in users" :key="person.id"><td>{{ person.id }}</td><td><span class="legacy-table-avatar">{{ person.profile.displayName.slice(0, 1).toUpperCase() }}</span>{{ person.email }}</td><td>{{ person.profile.displayName }}</td><td><span class="legacy-status" :class="`legacy-status--${person.status.toLowerCase()}`">{{ statusLabel(person.status) }}</span></td><td>{{ kindLabel(person.accountKind) }}</td><td><span v-if="isOwnAccount(person.id)">Ваш аккаунт</span><details v-else class="legacy-row-menu"><summary>•••</summary><div><button type="button" @click="openEdit(person)">Редактировать</button><button type="button" @click="openStatus(person, 'ACTIVE')">Активировать</button><button type="button" @click="openStatus(person, 'BLOCKED')">Заблокировать</button><button type="button" @click="openStatus(person, 'DELETED')">Удалить</button></div></details></td></tr>
       </tbody></table></div>
       <div v-else class="legacy-empty-row">Пользователей не найдено</div>
       <nav v-if="pagination.total" class="legacy-pagination" aria-label="Страницы пользователей">

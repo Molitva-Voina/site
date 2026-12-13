@@ -29,7 +29,7 @@ test('cabinet navigation and logout follow the PHP structure', async () => {
   assert.match(shell, /hasModerationPermissions\.value\s*\? \[\{ id: 'moderation'/)
   assert.match(shell, /label: 'Редактор лендинга', to: '\/landing\?edit=1'/)
   assert.match(shell, /v-if="canManageLanding" to="\/landing\?edit=1">✎ Редактировать лендинг/)
-  assert.match(access, /hasPermission\('content\.cms\.manage'\)/)
+  assert.match(access, /permissions\.includes\('content\.landing\.manage'\)/)
   assert.match(moderation, /label: 'Лендинг'/)
   assert.match(moderation, /path: '\/landing', query: \{ edit: '1' \}/)
   const moderationCss = appCss.slice(appCss.indexOf('.moderation-page'), appCss.indexOf('.prayer-admin'))

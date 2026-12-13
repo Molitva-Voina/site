@@ -36,7 +36,7 @@ export const useProductAccess = () => {
     authenticated.value && hasPermission('content.catalog.manage'),
   ))
   const canManageLanding = computed(() => Boolean(
-    authenticated.value && hasPermission('content.cms.manage'),
+    authenticated.value && user.value?.status === 'ACTIVE' && user.value.permissions.includes('content.landing.manage'),
   ))
   const canModerateContent = computed(() => Boolean(
     authenticated.value && (

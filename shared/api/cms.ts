@@ -3,8 +3,6 @@ import type {
   CmsAssetDto,
   CmsAssetPublicUrlDto,
   CmsPageDto,
-  CmsPageTypeDto,
-  CmsSeoDomainDto,
   LandingEditorDto,
   LandingContentDocument,
   LandingPageRevisionDto,
@@ -24,72 +22,11 @@ const currentLandingDomain = (requestedDomain?: string) => {
   return ['localhost', '127.0.0.1'].includes(hostname) ? landingCmsDomain : hostname
 }
 
-const listPageTypes = async (accessToken: string) => {
-  const response = await apiRequest<CmsPageTypeDto[]>('/api/v1/admin/page-types', {
-    headers: authHeaders(accessToken),
-  })
-  return response.data
-}
-
-const createPageType = async (accessToken: string) => {
-  const response = await apiRequest<CmsPageTypeDto>('/api/v1/admin/page-types', {
-    method: 'POST',
-    headers: authHeaders(accessToken),
-    body: { code: 'landing', name: 'Лендинг', isActive: true },
-  })
-  return response.data
-}
-
-const listDomains = async (accessToken: string) => {
-  const response = await apiRequest<CmsSeoDomainDto[]>('/api/v1/admin/seo-domains', {
-    headers: authHeaders(accessToken),
-  })
-  return response.data
-}
-
-const createDomain = async (accessToken: string, domainName = landingCmsDomain) => {
-  const response = await apiRequest<CmsSeoDomainDto>('/api/v1/admin/seo-domains', {
-    method: 'POST',
-    headers: authHeaders(accessToken),
-    body: { domainName, robotsTxtAllow: true },
-  })
-  return response.data
-}
-
-const listPages = async (accessToken: string) => {
-  const response = await apiRequest<CmsPageDto[]>('/api/v1/admin/pages', {
-    headers: authHeaders(accessToken),
-    query: { limit: 100, sort: 'updatedAt', order: 'desc' },
-  })
-  return response.data
-}
-
-export const getAdminLandingPage = async (accessToken: string) => {
-  const pages = await listPages(accessToken)
-  const domain = currentLandingDomain()
-  return pages.find(page => page.slug === landingCmsSlug && page.domain?.domainName === domain)
-    ?? pages.find(page => page.slug === landingCmsSlug && page.domain?.domainName === landingCmsDomain)
-    ?? null
-}
-
 export const getPublishedLandingPage = async (requestedDomain?: string) => {
   const response = await apiRequest<PublishedCmsPageDto>('/api/v1/pages/resolve', {
     query: { domain: currentLandingDomain(requestedDomain), slug: landingCmsSlug },
   })
   return response.data
-}
-
-const ensurePageType = async (accessToken: string) => {
-  const types = await listPageTypes(accessToken)
-  return types.find(type => type.code === 'landing') ?? await createPageType(accessToken)
-}
-
-const ensureDomain = async (accessToken: string) => {
-  const domains = await listDomains(accessToken)
-  const requested = currentLandingDomain()
-  return domains.find(domain => domain.domainName.toLowerCase() === requested)
-    ?? domains.find(domain => domain.domainName.toLowerCase() === landingCmsDomain)
-    ?? await createDomain(accessToken, requested)
 }
 
 export interface PublicContactChannelDto {
@@ -106,29 +43,13 @@ export const getPublicContactChannels = async () => {
   return response.data
 }
 
-const createLandingPage = async (accessToken: string) => {
-  const [pageType, domain] = await Promise.all([
-    ensurePageType(accessToken),
-    ensureDomain(accessToken),
-  ])
-  const response = await apiRequest<CmsPageDto>('/api/v1/admin/pages', {
+export const ensureAdminLandingPage = async (accessToken: string) => {
+  const response = await apiRequest<CmsPageDto>('/api/v1/admin/pages/landing/ensure', {
     method: 'POST',
     headers: authHeaders(accessToken),
-    body: {
-      domainId: domain.id,
-      pageTypeId: pageType.id,
-      slug: landingCmsSlug,
-      name: 'Главный лендинг',
-      title: 'Молитва Воина — соборная молитва онлайн',
-      description: 'Управляемый контент главной страницы',
-      body: JSON.stringify({ schemaVersion: 1, entries: {}, rolePoints: [] }),
-    },
+    body: { domain: currentLandingDomain() },
   })
   return response.data
-}
-
-export const ensureAdminLandingPage = async (accessToken: string) => {
-  return await getAdminLandingPage(accessToken) ?? await createLandingPage(accessToken)
 }
 
 export const getLandingEditor = async (accessToken: string, pageId: string) => {

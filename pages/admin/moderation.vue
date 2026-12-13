@@ -18,7 +18,7 @@ import {
 } from '~/shared/api/admin'
 import type { AccountKind } from '~/shared/api/types'
 
-const { accessToken, authenticated, bootstrapped } = useAuth()
+const { accessToken, authenticated, bootstrapped, user: currentUser } = useAuth()
 const route = useRoute()
 const {
   hasPermission,
@@ -57,6 +57,7 @@ const reviewReasons = reactive<Record<string, string>>({})
 
 const canReadUsers = computed(() => hasPermission('identity.users.read'))
 const canReviewAccounts = computed(() => hasPermission('identity.users.review'))
+const isOwnAccount = (userId?: string) => !currentUser.value || userId === currentUser.value.id
 const canManageRoles = computed(() => hasPermission('identity.roles.manage'))
 const pendingReviewCount = computed(() => reviews.value.filter(review => review.status === 'PENDING').length)
 
@@ -204,7 +205,7 @@ const selectUser = async (user: AdminUserDto) => {
 }
 
 const toggleRole = async (role: AdminRoleDto) => {
-  if (!accessToken.value || !selectedUser.value || rolePendingIds.value.includes(role.id)) return
+  if (!accessToken.value || !selectedUser.value || isOwnAccount(selectedUser.value.id) || rolePendingIds.value.includes(role.id)) return
   rolePendingIds.value = [...rolePendingIds.value, role.id]
   errorMessage.value = ''
   notice.value = ''
@@ -233,7 +234,7 @@ const toggleRole = async (role: AdminRoleDto) => {
 }
 
 const decideReview = async (review: AccountReviewDto, decision: 'APPROVE' | 'REJECT') => {
-  if (!accessToken.value || reviewPendingId.value) return
+  if (!accessToken.value || isOwnAccount(review.userId) || reviewPendingId.value) return
   const reason = reviewReasons[review.id]?.trim()
   if (!reason || reason.length < 3) {
     errorMessage.value = 'Укажите причину решения — минимум три символа.'
@@ -401,13 +402,14 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
 
               <section v-if="canManageRoles" class="moderation-roles">
                 <header><div><p>роли пользователя</p><h4>Управление правами</h4></div><span>{{ activeAssignments.length }} назначено</span></header>
-                <p>Permissions выдаются через роли. Изменение применяется ко всему сайту после обновления сессии пользователя.</p>
+                <p v-if="isOwnAccount(selectedUser.id)">Ваши права может изменить только другой сотрудник с доступом к управлению ролями.</p>
+                <p v-else>Permissions выдаются через роли. Изменение применяется ко всему сайту после обновления сессии пользователя.</p>
                 <div v-if="rolesPending" class="product-state"><span class="product-spinner" /> Загружаем роли…</div>
                 <label v-for="role in roles" v-else :key="role.id" class="moderation-role" :class="{ active: assignedRoleIds.has(role.id) }">
                   <input
                     type="checkbox"
                     :checked="assignedRoleIds.has(role.id)"
-                    :disabled="rolePendingIds.includes(role.id)"
+                    :disabled="isOwnAccount(selectedUser.id) || rolePendingIds.includes(role.id)"
                     @change="toggleRole(role)"
                   >
                   <span><strong>{{ role.name }}</strong><small>{{ role.description || role.code }}</small></span>
@@ -449,11 +451,11 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
           </dl>
           <label>
             <span>Комментарий к решению</span>
-            <textarea v-model="reviewReasons[review.id]" rows="2" maxlength="2000" />
+            <textarea v-model="reviewReasons[review.id]" :disabled="isOwnAccount(review.userId)" rows="2" maxlength="2000" />
           </label>
           <footer>
-            <AppButton variant="secondary" :disabled="Boolean(reviewPendingId)" @click="decideReview(review, 'REJECT')">Отклонить</AppButton>
-            <AppButton :disabled="Boolean(reviewPendingId)" @click="decideReview(review, 'APPROVE')">
+            <AppButton variant="secondary" :disabled="isOwnAccount(review.userId) || Boolean(reviewPendingId)" @click="decideReview(review, 'REJECT')">Отклонить</AppButton>
+            <AppButton :disabled="isOwnAccount(review.userId) || Boolean(reviewPendingId)" @click="decideReview(review, 'APPROVE')">
               {{ reviewPendingId === review.id ? 'Сохраняем…' : 'Подтвердить аккаунт' }}
             </AppButton>
           </footer>

@@ -179,15 +179,8 @@ export const useLandingEditor = () => {
   const publishedChecksum = useState<string | null>('landing-cms-published-checksum', () => null)
   const hasDraftChanges = useState('landing-cms-has-draft-changes', () => false)
 
-  const hasPermission = (permission: string) => Boolean(
-    auth.user.value?.permissions.includes('*') || auth.user.value?.permissions.includes(permission),
-  )
-
-  const canManage = computed(() => Boolean(
-    auth.authenticated.value
-    && hasPermission('content.cms.manage'),
-  ))
-  const canPublish = computed(() => hasPermission('content.publish'))
+  const { canManageLanding: canManage } = useProductAccess()
+  const canPublish = canManage
   const canEdit = computed(() => canManage.value)
   const enabled = computed(() => canEdit.value && route.query.edit === '1')
   const pendingChanges = computed(() => dirtyKeys.value.length)

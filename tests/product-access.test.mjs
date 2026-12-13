@@ -24,12 +24,15 @@ test('religious account features and assigned staff permissions are additive', (
     user.value.roles.push('moderator')
     user.value.permissions.push('community.content.moderate', 'content.cms.manage')
     assert.equal(access.canCreateBroadcasts.value, true)
+    assert.equal(access.canManageLanding.value, false)
+    user.value.permissions.push('content.landing.manage')
     assert.equal(access.canManageLanding.value, true)
     assert.equal(access.canManagePrayerCatalog.value, false)
     assert.equal(access.hasModerationPermissions.value, true)
 
     user.value.roles.push('admin')
     user.value.permissions = ['*']
+    assert.equal(access.canManageLanding.value, false)
     assert.equal(access.isAdministrator.value, true)
     assert.equal(access.isLaypersonAdministrator.value, false)
     assert.equal(access.canCreateBroadcasts.value, true)
