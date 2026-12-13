@@ -93,7 +93,8 @@ let pollingLive = false
 let liveTimer: ReturnType<typeof setInterval>
 const refreshScheduledLive = async () => {
   const page = details.data.value
-  if (!page?.community.autoPrayerSchedule || document.hidden || pollingLive) return
+  if (!page || document.hidden || pollingLive) return
+  if (!page.community.autoPrayerSchedule && !page.sessions.length) return
   pollingLive = true
   try {
     const sessions = await getCommunityLiveSessions(page.community, accessToken.value)
