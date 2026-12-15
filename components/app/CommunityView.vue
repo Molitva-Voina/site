@@ -194,6 +194,12 @@ const scheduleEditorDays = computed(() => weekdays.map(day => ({
   windows: scheduleForm.windows.filter(window => window.weekday === day.value),
 })))
 
+const scheduleTimezones = computed(() => {
+  const current = scheduleForm.timezone
+  return timezoneOptions.some(zone => zone.value === current)
+    ? timezoneOptions
+    : [{ value: current, label: current }, ...timezoneOptions]
+})
 const timezoneLabel = (timezone: string) => timezoneOptions.find(option => option.value === timezone)?.label || timezone
 const intervalCountLabel = (count: number) => {
   const mod100 = count % 100
@@ -803,14 +809,10 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <button type="button" aria-label="Закрыть" :disabled="props.schedulePending" @click="closeScheduleDialog">×</button>
           </header>
           <div class="schedule-form__body">
-            <label class="schedule-timezone">
-              <span>Часовой пояс сообщества</span>
-              <select v-model="scheduleForm.timezone" required>
-                <option v-if="!timezoneOptions.some(zone => zone.value === scheduleForm.timezone)" :value="scheduleForm.timezone">{{ scheduleForm.timezone }}</option>
-                <option v-for="timezone in timezoneOptions" :key="timezone.value" :value="timezone.value">{{ timezone.label }}</option>
-              </select>
+            <div class="schedule-timezone">
+              <AppSelect v-model="scheduleForm.timezone" label="Часовой пояс сообщества" :options="scheduleTimezones" required />
               <small>Все интервалы будут показаны посетителям в этом часовом поясе.</small>
-            </label>
+            </div>
 
             <label class="community-setting-row">
               <input :checked="scheduleForm.autoPrayerSchedule && !!scheduleForm.windows.length" @change="scheduleForm.autoPrayerSchedule = ($event.target as HTMLInputElement).checked" type="checkbox" role="switch" :disabled="!scheduleForm.windows.length">

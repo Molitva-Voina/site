@@ -511,6 +511,37 @@ const chooseImportFile = async (event: Event) => {
 
 const changeDocxSettings = async () => { await parseDocxImport() }
 
+const topLevel = { value: '', label: 'Верхний уровень' }
+const treeOption = ({ category, depth }: Pick<TreeRow, 'category' | 'depth'>) => ({
+  value: category.id, label: `${'— '.repeat(depth)}${category.name}`,
+})
+const parentOptions = computed(() => [topLevel, ...availableParents.value.map(treeOption)])
+const categoryOptions = computed(() => allTreeRows.value.map(treeOption))
+const moveOptions = computed(() => bulkMoveDestinations.value.map(treeOption))
+const importLocations = computed(() => [topLevel, ...categoryOptions.value])
+const importGroups = computed(() => importJsonGroupRows.value.map(row => ({
+  ...row,
+  locations: row.depth
+    ? [{ value: '__inherit__', label: `Внутри группы «${row.parentName}»` }, ...importLocations.value]
+    : importLocations.value,
+})))
+
+const docxModeOptions = [
+  { value: 'prayerbook', label: 'Молитвослов — группы и отдельные молитвы' },
+  { value: 'akathist', label: 'Акафист — один цельный текст' },
+] as const
+const headingOption = (level: number, disabled: boolean) => ({
+  value: level,
+  label: `Заголовок ${level}${importDocxResult.value?.availableHeadingLevels.includes(level) ? '' : ' — отсутствует'}`,
+  disabled,
+})
+const groupLevelOptions = computed(() => [
+  { value: '' as const, label: 'Не создавать группы' },
+  ...[1, 2, 3, 4, 5].map(level => headingOption(level, level >= importDocxPrayerLevel.value)),
+])
+const prayerLevelOptions = computed(() => [1, 2, 3, 4, 5, 6].map(level =>
+  headingOption(level, importDocxGroupLevel.value !== '' && level <= importDocxGroupLevel.value)))
+
 const toggleAllSelectablePrayers = () => {
   selectedPrayerIds.value = allSelectablePrayersSelected.value ? [] : [...selectablePrayerIds.value]
 }
@@ -979,7 +1010,7 @@ const reject = async (
     <dialog ref="categoryDialog" class="product-dialog" aria-labelledby="category-dialog-title">
       <form class="product-form" @submit.prevent="saveCategory">
         <header><div><p>группа молитв</p><h2 id="category-dialog-title">{{ categoryMode === 'create' ? 'Новая группа' : 'Переименование и перемещение группы' }}</h2></div><button type="button" aria-label="Закрыть" @click="categoryDialog?.close()">×</button></header>
-        <label><span>Расположение группы</span><select v-model="categoryForm.parentId"><option value="">Верхний уровень</option><option v-for="row in availableParents" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
+        <AppSelect v-model="categoryForm.parentId" label="Расположение группы" :options="parentOptions" />
         <label><span>Название группы</span><input v-model="categoryForm.name" required maxlength="150" placeholder="Например, Акафист Архангелу Михаилу"></label>
         <label><span>Адрес в ссылке</span><input v-model="categoryForm.slug" required maxlength="160" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="utrennie-molitvy" @input="slugEdited = true"></label>
         <label><span>Описание</span><textarea v-model="categoryForm.description" rows="3" maxlength="5000" /></label>
@@ -990,7 +1021,10 @@ const reject = async (
     <dialog ref="prayerDialog" class="product-dialog prayer-editor-dialog" aria-labelledby="prayer-dialog-title">
       <form class="product-form" @submit.prevent="savePrayer">
         <header><div><p>текст молитвы</p><h2 id="prayer-dialog-title">{{ prayerMode === 'create' ? 'Новая молитва' : 'Редактирование' }}</h2></div><button type="button" aria-label="Закрыть" @click="prayerDialog?.close()">×</button></header>
-        <label><span>Категория</span><select v-model="prayerForm.categoryId" required><option v-for="row in allTreeRows" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option></select></label>
+        <AppSelect
+          v-model="prayerForm.categoryId" label="Категория"
+          :options="categoryOptions" required placeholder="Выберите категорию"
+        />
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
         <div class="product-form__field"><span>Текст молитвы</span><RichTextEditor v-model="prayerForm.bodyHtml" :disabled="saving" /></div>
         <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
@@ -1004,13 +1038,10 @@ const reject = async (
           <button type="button" aria-label="Закрыть" :disabled="bulkPending" @click="bulkMoveDialog?.close()">×</button>
         </header>
         <p>Будут перемещены молитвы и акафисты: {{ selectedPrayers.length }}.</p>
-        <label>
-          <span>Новая группа или подгруппа</span>
-          <select v-model="bulkMoveDestinationId" required :disabled="bulkPending">
-            <option value="">Выберите место назначения</option>
-            <option v-for="row in bulkMoveDestinations" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option>
-          </select>
-        </label>
+        <AppSelect
+          v-model="bulkMoveDestinationId" label="Новая группа или подгруппа"
+          :options="moveOptions" required :disabled="bulkPending" placeholder="Выберите место назначения"
+        />
         <p v-if="bulkMoveError" class="product-message product-message--error" role="alert">{{ bulkMoveError }}</p>
         <footer>
           <AppButton type="button" variant="secondary" :disabled="bulkPending" @click="bulkMoveDialog?.close()">Отмена</AppButton>
@@ -1036,13 +1067,10 @@ const reject = async (
         </div>
 
         <div class="prayer-import__settings">
-          <label>
-            <span>Как разобрать DOCX</span>
-            <select v-model="importDocxMode" :disabled="importPending" @change="changeDocxSettings">
-              <option value="prayerbook">Молитвослов — группы и отдельные молитвы</option>
-              <option value="akathist">Акафист — один цельный текст</option>
-            </select>
-          </label>
+          <AppSelect
+            v-model="importDocxMode" label="Как разобрать DOCX"
+            :options="docxModeOptions" :disabled="importPending" @change="changeDocxSettings"
+          />
           <div>
             <span>{{ importDocxMode === 'akathist' ? 'Цельный акафист' : 'Структурированный молитвослов' }}</span>
             <small v-if="importDocxMode === 'akathist'">Первый заголовок станет названием, остальной документ — единым форматированным текстом.</small>
@@ -1060,23 +1088,14 @@ const reject = async (
         <div v-if="importPending" class="product-state"><span class="product-spinner" /> Обрабатываем документ…</div>
 
         <div v-if="importSource && importDocxMode === 'prayerbook'" class="prayer-import__settings">
-          <label>
-            <span>Заголовок — группа</span>
-            <select v-model.number="importDocxGroupLevel" :disabled="importPending" @change="changeDocxSettings">
-              <option value="">Не создавать группы</option>
-              <option v-for="level in [1, 2, 3, 4, 5]" :key="level" :value="level" :disabled="level >= importDocxPrayerLevel">
-                Заголовок {{ level }}{{ importDocxResult?.availableHeadingLevels.includes(level) ? '' : ' — отсутствует' }}
-              </option>
-            </select>
-          </label>
-          <label>
-            <span>Заголовок — отдельная молитва</span>
-            <select v-model.number="importDocxPrayerLevel" :disabled="importPending" @change="changeDocxSettings">
-              <option v-for="level in [1, 2, 3, 4, 5, 6]" :key="level" :value="level" :disabled="importDocxGroupLevel !== '' && level <= Number(importDocxGroupLevel)">
-                Заголовок {{ level }}{{ importDocxResult?.availableHeadingLevels.includes(level) ? '' : ' — отсутствует' }}
-              </option>
-            </select>
-          </label>
+          <AppSelect
+            v-model="importDocxGroupLevel" label="Заголовок — группа"
+            :options="groupLevelOptions" :disabled="importPending" @change="changeDocxSettings"
+          />
+          <AppSelect
+            v-model="importDocxPrayerLevel" label="Заголовок — отдельная молитва"
+            :options="prayerLevelOptions" :disabled="importPending" @change="changeDocxSettings"
+          />
           <div>
             <span>Внутренние подзаголовки</span>
             <small>Все остальные уровни остаются внутри молитвы и сохраняются как форматированные заголовки текста.</small>
@@ -1098,13 +1117,10 @@ const reject = async (
           </div>
 
           <section v-if="importJson.prayers.length" class="prayer-import-root-items">
-            <label>
-              <span>Категория для молитв верхнего уровня</span>
-              <select v-model="importRootPrayerDestinationId" required>
-                <option value="">Выберите категорию</option>
-                <option v-for="row in allTreeRows" :key="row.category.id" :value="row.category.id">{{ `${'— '.repeat(row.depth)}${row.category.name}` }}</option>
-              </select>
-            </label>
+            <AppSelect
+              v-model="importRootPrayerDestinationId" label="Категория для молитв верхнего уровня"
+              :options="categoryOptions" required placeholder="Выберите категорию"
+            />
             <div class="prayer-import-name-list">
               <label v-for="(prayer, index) in importJson.prayers" :key="index">
                 <span>Название молитвы {{ index + 1 }}</span>
@@ -1115,7 +1131,7 @@ const reject = async (
 
           <div class="prayer-import-groups">
             <article
-              v-for="row in importJsonGroupRows"
+              v-for="row in importGroups"
               :key="row.key"
               class="prayer-import-group"
               :style="{ '--import-depth': row.depth }"
@@ -1125,14 +1141,12 @@ const reject = async (
                   <span>Название группы</span>
                   <input v-model="row.category.name" required maxlength="150">
                 </label>
-                <label>
-                  <span>Расположение всей группы</span>
-                  <select v-model="importCategoryDestinations[row.key]">
-                    <option v-if="row.depth" value="__inherit__">Внутри группы «{{ row.parentName }}»</option>
-                    <option value="">Верхний уровень</option>
-                    <option v-for="categoryRow in allTreeRows" :key="categoryRow.category.id" :value="categoryRow.category.id">{{ `${'— '.repeat(categoryRow.depth)}${categoryRow.category.name}` }}</option>
-                  </select>
-                </label>
+                <AppSelect
+                  label="Расположение всей группы"
+                  :model-value="importCategoryDestinations[row.key] ?? ''"
+                  :options="row.locations"
+                  @update:model-value="importCategoryDestinations[row.key] = $event"
+                />
               </header>
               <details v-if="row.category.prayers.length">
                 <summary>Молитвы внутри группы: {{ row.category.prayers.length }}</summary>

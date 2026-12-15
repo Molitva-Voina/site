@@ -194,7 +194,8 @@
 }
 .legacy-users-actions { display: flex; justify-content: flex-end; margin: -64px 0 32px; }
 .legacy-users-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-.legacy-users-filters input, .legacy-users-filters select { min-height: 36px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 4px; }
+.legacy-users-filters .catalog-select { width: 190px; max-width: 100%; }
+.legacy-users-filters input, .legacy-users-filters .catalog-select__trigger { min-height: 36px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 4px; }
 .legacy-cabinet-shell .app-button { min-height: 38px; padding-inline: 16px; border-radius: 4px; }
 .legacy-cabinet-shell .auth-required-dialog__actions .app-button { min-height: 44px; }
 .legacy-cabinet-shell .app-button--primary { border-color: #405189; background: #405189; color: #fff; }
@@ -366,7 +367,7 @@
 .legacy-cabinet-shell .product-dialog header > button { width: 34px; height: 34px; border-color: #e9ebec; border-radius: 4px; background: #f3f6f9; color: #878a99; font-size: 20px; }
 .legacy-cabinet-shell .product-form input:not([type='checkbox']),
 .legacy-cabinet-shell .product-form textarea,
-.legacy-cabinet-shell .product-form select { min-height: 40px; padding: 8px 11px; border-color: #ced4da; border-radius: 4px; background: #fff; color: #495057; }
+.legacy-cabinet-shell .product-form .catalog-select__trigger { min-height: 40px; padding: 8px 11px; border-color: #ced4da; border-radius: 4px; background: #fff; color: #495057; }
 .legacy-cabinet-shell .product-form label,
 .legacy-cabinet-shell .product-form__field { color: #495057; }
 .legacy-cabinet-shell .moderation-hero { border-radius: 4px; background: #fff; }

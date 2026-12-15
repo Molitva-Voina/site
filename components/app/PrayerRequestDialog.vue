@@ -2,7 +2,7 @@
 import { prayerCategoryOptions } from '~/shared/prayer-categories'
 import { createPrayerSession } from '~/shared/api/prayer'
 import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
-import { getMyCommunities } from '~/shared/api/community'
+import { getAllMyCommunities } from '~/shared/api/community'
 import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
 
 const emit = defineEmits<{
@@ -24,7 +24,8 @@ const prayersError = ref('')
 const communities = ref<CommunityDto[]>([])
 const communitiesPending = ref(false)
 const communitiesError = ref('')
-let categoryRequest = 0
+let communityRequest: AbortController | undefined
+let categoryRequest: AbortController | undefined
 let successTimer: ReturnType<typeof setTimeout> | undefined
 
 const form = reactive({
@@ -43,6 +44,10 @@ const categories = await useAsyncData('prayer-request-dialog-categories', getPra
   default: () => [],
 })
 
+const communityOptions = computed(() => communitiesPending.value ? [] : [
+  { value: '', label: 'Без сообщества — общая очередь' },
+  ...communities.value.map(item => ({ value: item.id, label: item.name })),
+])
 const categoryOptions = computed(() => prayerCategoryOptions(categories.data.value))
 const prayerOptions = computed(() => prayers.value.map(item => ({ value: item.id, label: item.name })))
 const selectedCategory = computed(() => categories.data.value.find(item => item.slug === form.categorySlug) || null)
@@ -55,47 +60,56 @@ const minimumPlannedAt = computed(() => {
 })
 
 const loadPrayers = async (slug: string) => {
-  const request = ++categoryRequest
+  categoryRequest?.abort()
   form.prayerTextId = ''
   prayers.value = []
   prayersError.value = ''
   prayersPending.value = Boolean(slug)
   if (!slug) return
+  categoryRequest = new AbortController()
+  const { signal } = categoryRequest
   try {
-    const result = await getPrayersByCategory(slug)
-    if (request === categoryRequest) prayers.value = result
+    const result = await getPrayersByCategory(slug, signal)
+    if (!signal.aborted) prayers.value = result
   }
   catch (error) {
-    if (request === categoryRequest) {
+    if (!signal.aborted) {
       prayersError.value = error instanceof Error ? error.message : 'Не удалось загрузить молитвы'
     }
   }
   finally {
-    if (request === categoryRequest) prayersPending.value = false
+    if (!signal.aborted) prayersPending.value = false
   }
 }
 
 watch(() => form.categorySlug, loadPrayers)
 
 const close = () => {
-  if (!pending.value) dialog.value?.close()
+  if (pending.value) return
+  communityRequest?.abort()
+  dialog.value?.close()
 }
 
-const open = async () => {
-  errorMessage.value = ''
-  form.communityId = requestContext.value.communityId || ''
+const loadCommunities = async () => {
+  if (!accessToken.value) return
+  communityRequest?.abort()
+  communityRequest = new AbortController()
+  const { signal } = communityRequest
+  communities.value = []
   communitiesError.value = ''
   communitiesPending.value = true
   try {
-    communities.value = await getMyCommunities(accessToken.value!, 100)
+    const items = await getAllMyCommunities(accessToken.value, signal)
+    if (!signal.aborted) communities.value = items
   }
   catch (error) {
-    communitiesError.value = error instanceof Error ? error.message : 'Не удалось загрузить сообщества'
+    if (!signal.aborted) {
+      communitiesError.value = error instanceof Error ? error.message : 'Не удалось загрузить сообщества'
+    }
   }
   finally {
-    communitiesPending.value = false
+    if (!signal.aborted) communitiesPending.value = false
   }
-  dialog.value?.showModal()
 }
 
 watch(openRequest, async () => {
@@ -103,8 +117,11 @@ watch(openRequest, async () => {
     requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы создать запрос на молитву.', action: 'prayer-session-create' })
     return
   }
+  errorMessage.value = ''
+  form.communityId = requestContext.value.communityId || ''
+  void loadCommunities()
   await nextTick()
-  await open()
+  dialog.value?.showModal()
 })
 
 const onBackdropClick = (event: MouseEvent) => {
@@ -169,6 +186,7 @@ const submit = async () => {
       : 'Заявка создана и благословлена.'
     if (successTimer) clearTimeout(successTimer)
     successTimer = setTimeout(() => { successMessage.value = '' }, 6000)
+    communityRequest?.abort()
     reset()
     dialog.value?.close()
   }
@@ -181,6 +199,8 @@ const submit = async () => {
 }
 
 onBeforeUnmount(() => {
+  communityRequest?.abort()
+  categoryRequest?.abort()
   if (successTimer) clearTimeout(successTimer)
 })
 </script>
@@ -211,20 +231,23 @@ onBeforeUnmount(() => {
           <textarea v-model="form.description" required maxlength="100" rows="4" />
         </label>
 
-        <label>
-          <span>Сообщество <small>(необязательно)</small></span>
-          <select v-model="form.communityId" :disabled="communitiesPending || requestContext.lockCommunity">
-            <option value="">Без сообщества — общая очередь</option>
-            <option v-for="community in communities" :key="community.id" :value="community.id">
-              {{ community.name }}
-            </option>
-          </select>
+        <div class="prayer-request-dialog__field">
+          <AppSelect
+            v-model="form.communityId"
+            label="Сообщество (необязательно)"
+            :options="communityOptions"
+            :disabled="communitiesPending || requestContext.lockCommunity"
+            :placeholder="communitiesPending ? 'Загружаем сообщества…' : 'Выбранное сообщество'"
+          />
           <small v-if="requestContext.lockCommunity">Сообщество выбрано автоматически.</small>
-          <small v-else-if="communitiesError" class="prayer-request-dialog__error">{{ communitiesError }}</small>
-        </label>
+          <template v-if="communitiesError">
+            <small class="prayer-request-dialog__error" role="alert">{{ communitiesError }}</small>
+            <button type="button" @click="loadCommunities">Попробовать снова</button>
+          </template>
+        </div>
 
         <div class="prayer-request-dialog__field">
-          <PrayerCatalogSelect
+          <AppSelect
             ref="categoryPicker"
             v-model="form.categorySlug"
             label="Категория"
@@ -237,7 +260,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="prayer-request-dialog__field">
-          <PrayerCatalogSelect
+          <AppSelect
             ref="prayerPicker"
             v-model="form.prayerTextId"
             label="Молитва"
@@ -290,9 +313,9 @@ onBeforeUnmount(() => {
 .prayer-request-dialog__body { display: grid; min-height: 0; gap: 16px; padding: 20px 21px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .prayer-request-dialog__body > label { display: grid; gap: 8px; color: #212529; font-size: 13px; font-weight: 500; }
 .prayer-request-dialog label small { color: #878a99; font-size: 10px; font-weight: 400; }
-.prayer-request-dialog input:not([type='radio']), .prayer-request-dialog select, .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }
-.prayer-request-dialog input:focus, .prayer-request-dialog select:focus, .prayer-request-dialog textarea:focus { border-color: #8c97bd; box-shadow: 0 0 0 2px rgb(64 81 137 / 10%); }
-.prayer-request-dialog__field { --bg-surface: #fff; --border-default: #ced4da; --accent: #405189; --bg-interactive: #f3f6f9; display: grid; min-width: 0; gap: 6px; }
+.prayer-request-dialog input:not([type='radio']), .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }
+.prayer-request-dialog input:focus, .prayer-request-dialog textarea:focus { border-color: #8c97bd; box-shadow: 0 0 0 2px rgb(64 81 137 / 10%); }
+.prayer-request-dialog__field { --bg-surface: #fff; --text-primary: #495057; --border-default: #ced4da; --accent: #405189; --bg-interactive: #f3f6f9; display: grid; min-width: 0; gap: 6px; }
 .prayer-request-dialog__field > button { justify-self: start; color: var(--accent); cursor: pointer; }
 .prayer-request-dialog textarea { resize: none; line-height: 1.55; }
 .prayer-request-dialog textarea[readonly] { background: #f8f9fa; }
@@ -301,7 +324,7 @@ onBeforeUnmount(() => {
 .prayer-request-dialog__error { margin: 0; color: #d94141; font-size: 13px; }
 .prayer-request-dialog footer { z-index: 2; display: flex; justify-content: flex-end; padding: 15px 21px 20px; border-top: 1px solid #e9ebec; background: #fff; }
 .prayer-request-dialog footer button { padding: 10px 16px; border: 0; border-radius: 4px; background: #405189; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
-.prayer-request-dialog button:disabled, .prayer-request-dialog select:disabled { cursor: wait; opacity: .62; }
+.prayer-request-dialog button:disabled { cursor: wait; opacity: .62; }
 .prayer-request-toast { position: fixed; z-index: 1200; right: 24px; bottom: 24px; max-width: min(420px, calc(100vw - 32px)); margin: 0; padding: 14px 18px; border-radius: 4px; background: #0ab39c; color: #fff; box-shadow: 0 10px 28px rgb(0 0 0 / 18%); }
 @media (max-width: 540px) {
   .prayer-request-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }

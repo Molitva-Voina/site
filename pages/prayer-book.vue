@@ -18,7 +18,7 @@ const requestedPrayer = ref<(PrayerCatalogItemDto & { category?: PrayerCategoryD
 const adminEditorOpen = ref(false)
 const pageTitle = computed(() => requestedPrayer.value?.name || 'Молитвослов')
 const pageBreadcrumb = computed(() => requestedPrayer.value ? requestedPrayer.value.name : 'Список молитв')
-let prayerRequest = 0
+let prayerRequest: AbortController | undefined
 
 const byParent = computed(() => {
   const map = new Map<string, PrayerCategoryDto[]>()
@@ -79,6 +79,8 @@ const toggleCategory = (categoryId: string) => {
 
 const openCategory = async (category: PrayerCategoryDto) => {
   if (selectedCategoryId.value === category.id) {
+    prayerRequest?.abort()
+    prayersPending.value = false
     selectedCategoryId.value = ''
     prayers.value = []
     closePrayer()
@@ -100,7 +102,7 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
 }
 
 const loadPrayers = async (category: PrayerCategoryDto) => {
-  const request = ++prayerRequest
+  prayerRequest?.abort()
   if (selectedCategoryId.value !== category.id) {
     search.value = ''
     closePrayer()
@@ -108,18 +110,20 @@ const loadPrayers = async (category: PrayerCategoryDto) => {
   selectedCategoryId.value = category.id
   prayersPending.value = true
   errorMessage.value = ''
+  prayerRequest = new AbortController()
+  const { signal } = prayerRequest
   try {
-    const result = await getPrayersByCategory(category.slug)
-    if (request === prayerRequest) prayers.value = result
+    const result = await getPrayersByCategory(category.slug, signal)
+    if (!signal.aborted) prayers.value = result
   }
   catch (error) {
-    if (request === prayerRequest) {
+    if (!signal.aborted) {
       prayers.value = []
       errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить молитвы'
     }
   }
   finally {
-    if (request === prayerRequest) prayersPending.value = false
+    if (!signal.aborted) prayersPending.value = false
   }
 }
 
@@ -162,6 +166,7 @@ onMounted(() => {
   void loadCatalog()
 })
 onBeforeUnmount(() => {
+  prayerRequest?.abort()
   window.removeEventListener('keydown', handleWindowKeydown)
   document.documentElement.classList.remove('prayer-reader-open')
 })

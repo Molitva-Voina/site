@@ -42,6 +42,10 @@ const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
 const books = ref<AdminLibraryBookDto[]>([])
 const categories = ref<AdminLibraryCategoryDto[]>([])
+const categoryOptions = computed(() => [
+  { value: '', label: 'Без категории' },
+  ...categories.value.map(category => ({ value: category.id, label: category.name })),
+])
 const search = ref('')
 const pending = ref(false)
 const saving = ref(false)
@@ -622,7 +626,7 @@ const remove = async (book: AdminLibraryBookDto) => {
       <form class="product-form" @submit.prevent="save">
         <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" @click="dialog?.close()">×</button></header>
         <label><span>Название</span><input v-model="form.name" required maxlength="250" placeholder="Название книги"></label>
-        <label><span>Категория</span><select v-model="form.categoryId"><option value="">Без категории</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
+        <AppSelect v-model="form.categoryId" label="Категория" :options="categoryOptions" />
         <label><span>Краткое описание</span><textarea v-model="form.description" rows="4" maxlength="1000" placeholder="О чём эта книга и кому она будет полезна" /><small>{{ form.description.length }}/1000</small></label>
         <label class="library-file-field">
           <span>PDF-файл <em>обязательно</em></span>

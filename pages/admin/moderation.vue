@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountFilterOptions, statusFilterOptions } from '~/shared/user-options'
 import {
   decideAccountReview,
   getAdminRole,
@@ -336,19 +337,8 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
             <span aria-hidden="true">⌕</span>
             <input v-model="search" type="search" placeholder="Имя, email или ID пользователя" aria-label="Поиск пользователя">
           </label>
-          <select v-model="statusFilter" aria-label="Статус пользователя">
-            <option value="">Все статусы</option>
-            <option value="ACTIVE">Активные</option>
-            <option value="PENDING">Ожидают активации</option>
-            <option value="BLOCKED">Заблокированные</option>
-            <option value="DELETED">Удалённые</option>
-          </select>
-          <select v-model="kindFilter" aria-label="Тип аккаунта">
-            <option value="">Все типы</option>
-            <option value="LAYPERSON">Пользователи</option>
-            <option value="CLERGY">Священнослужители</option>
-            <option value="CHURCH">Храмы</option>
-          </select>
+          <AppSelect v-model="statusFilter" label="Статус пользователя" :options="statusFilterOptions" hide-label />
+          <AppSelect v-model="kindFilter" label="Тип аккаунта" :options="accountFilterOptions" hide-label />
           <AppButton type="submit" :disabled="pending">{{ pending ? 'Ищем…' : 'Найти' }}</AppButton>
         </form>
 

@@ -90,14 +90,16 @@ export const getMyCommunities = async (accessToken: string, limit = 50) => {
   return withCommunityCovers(response.data, accessToken)
 }
 
-export const getAllMyCommunities = async (accessToken: string) => {
+export const getAllMyCommunities = async (accessToken: string, signal?: AbortSignal) => {
   const communities: CommunityDto[] = []
   let cursor: string | undefined
 
   do {
+    signal?.throwIfAborted()
     const response = await apiRequest<CommunityDto[]>('/v1/groups/my', {
       query: { limit: 100, ...(cursor ? { cursor } : {}) },
       headers: authHeaders(accessToken),
+      signal,
     })
     communities.push(...response.data)
     cursor = response.meta?.nextCursor || undefined

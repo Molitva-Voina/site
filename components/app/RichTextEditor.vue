@@ -33,11 +33,13 @@ const captureSelection = () => {
 }
 
 const restoreSelection = () => {
-  editor.value?.focus()
-  if (!savedRange) return
+  // Focusing the editor can synchronously replace the selection with a caret.
+  const range = savedRange?.cloneRange()
+  editor.value?.focus({ preventScroll: true })
+  if (!range || !editor.value?.contains(range.commonAncestorContainer)) return
   const selection = window.getSelection()
   selection?.removeAllRanges()
-  selection?.addRange(savedRange)
+  selection?.addRange(range)
 }
 
 const command = (name: string, value?: string) => {
@@ -48,19 +50,20 @@ const command = (name: string, value?: string) => {
   emitValue()
 }
 
-const setBlock = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value
-  command('formatBlock', value)
-}
+const block = ref('p')
+const font = ref('EB Garamond')
+const fontSize = ref(14)
+const blockOptions = [
+  { value: 'p', label: 'Абзац' },
+  { value: 'h2', label: 'Заголовок' },
+  { value: 'h3', label: 'Подзаголовок' },
+  { value: 'blockquote', label: 'Цитата' },
+]
+const fontOptions = ['EB Garamond', 'Georgia', 'Inter', 'Arial', 'Times New Roman'].map(value => ({ value, label: value }))
+const sizeOptions = [14, 16, 18, 20, 24, 28, 32, 36].map(value => ({ value, label: `${value} px` }))
 
-const setFont = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value
-  command('fontName', value)
-}
-
-const setFontSize = (event: Event) => {
+const setFontSize = (size: number) => {
   if (!editor.value || props.disabled) return
-  const size = (event.target as HTMLSelectElement).value
   restoreSelection()
   document.execCommand('styleWithCSS', false, 'false')
   document.execCommand('fontSize', false, '7')
@@ -97,31 +100,18 @@ const pastePlainText = (event: ClipboardEvent) => insertPlainText(event.clipboar
 <template>
   <div class="rich-text-editor" :class="{ 'rich-text-editor--disabled': disabled }">
     <div class="rich-text-editor__toolbar" role="toolbar" aria-label="Форматирование текста">
-      <label>
-        <span class="visually-hidden">Стиль блока</span>
-        <select :disabled="disabled" aria-label="Стиль блока" @pointerdown="captureSelection" @change="setBlock">
-          <option value="p">Абзац</option>
-          <option value="h2">Заголовок</option>
-          <option value="h3">Подзаголовок</option>
-          <option value="blockquote">Цитата</option>
-        </select>
-      </label>
-      <label>
-        <span class="visually-hidden">Шрифт</span>
-        <select :disabled="disabled" aria-label="Шрифт" @pointerdown="captureSelection" @change="setFont">
-          <option value="EB Garamond">EB Garamond</option>
-          <option value="Georgia">Georgia</option>
-          <option value="Inter">Inter</option>
-          <option value="Arial">Arial</option>
-          <option value="Times New Roman">Times New Roman</option>
-        </select>
-      </label>
-      <label>
-        <span class="visually-hidden">Размер текста</span>
-        <select :disabled="disabled" aria-label="Размер текста" @pointerdown="captureSelection" @change="setFontSize">
-          <option v-for="size in [14, 16, 18, 20, 24, 28, 32, 36]" :key="size" :value="size">{{ size }} px</option>
-        </select>
-      </label>
+      <AppSelect
+        v-model="block" label="Стиль блока" hide-label :options="blockOptions" :disabled="disabled"
+        @update:model-value="command('formatBlock', $event)"
+      />
+      <AppSelect
+        v-model="font" label="Шрифт" hide-label :options="fontOptions" :disabled="disabled"
+        @update:model-value="command('fontName', $event)"
+      />
+      <AppSelect
+        v-model="fontSize" label="Размер текста" hide-label :options="sizeOptions" :disabled="disabled"
+        @update:model-value="setFontSize"
+      />
       <span class="rich-text-editor__separator" aria-hidden="true" />
       <button type="button" title="Полужирный" aria-label="Полужирный" :disabled="disabled" @mousedown.prevent @click="command('bold')"><strong>Ж</strong></button>
       <button type="button" title="Курсив" aria-label="Курсив" :disabled="disabled" @mousedown.prevent @click="command('italic')"><em>К</em></button>
@@ -145,6 +135,7 @@ const pastePlainText = (event: ClipboardEvent) => insertPlainText(event.clipboar
       spellcheck="true"
       @input="emitValue"
       @focus="captureSelection"
+      @blur="captureSelection"
       @keyup="captureSelection"
       @mouseup="captureSelection"
       @paste.prevent="pastePlainText"

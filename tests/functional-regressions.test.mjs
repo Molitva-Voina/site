@@ -54,24 +54,28 @@ test('prayer request modal supports general and community review queues', async 
   assert.match(dialog, /showModal\(\)/)
   assert.doesNotMatch(dialog, />SOS</)
   assert.doesNotMatch(dialog, /format: 'family'/)
-  assert.match(dialog, /getMyCommunities/)
-  assert.match(dialog, /v-model="form\.communityId"/)
-  assert.match(dialog, /requestContext\.lockCommunity/)
+  assert.match(dialog, /getAllMyCommunities\(accessToken/)
+  assert.match(dialog, /value: '', label: 'Без сообщества — общая очередь'/)
   assert.match(dialog, /prayerCategoryId: selectedCategory\.value\.id/)
   const schedule = await source('../components/app/SchedulePrayerPicker.vue')
-  const picker = await source('../components/app/PrayerCatalogSelect.vue')
-  for (const form of [dialog, schedule]) {
-    const controls = form.match(/<PrayerCatalogSelect\b[^>]*\/>/g) ?? []
-    assert.equal(controls.length, 2)
-    assert.match(controls[0], /:options="categoryOptions"/)
-    assert.match(controls[1], /:options="prayerOptions"/)
+  const picker = await source('../components/app/AppSelect.vue')
+  for (const [form, fields] of [
+    [dialog, ['communityOptions', 'categoryOptions', 'prayerOptions']],
+    [schedule, ['categoryOptions', 'prayerOptions']],
+  ]) {
+    const controls = form.match(/<AppSelect\b[^>]*\/>/g) ?? []
+    assert.deepEqual(controls.map(control => control.match(/:options="(\w+)"/)?.[1]), fields)
+    if (form === dialog) {
+      assert.match(controls[0], /v-model="form\.communityId"/)
+      assert.match(controls[0], /:disabled="communitiesPending \|\| requestContext\.lockCommunity"/)
+    }
+    assert.doesNotMatch(form, /<select\b|<CommunitySelect\b/)
     for (const control of controls) assert.doesNotMatch(control, /\s:?category(?:\s|=)/)
     assert.match(form, /prayerCategoryOptions\(/)
   }
   assert.match(dialog, /v-model="form\.categorySlug"/)
   assert.match(dialog, /v-model="form\.prayerTextId"/)
   assert.doesNotMatch(dialog, /prayerPickerOpen|scrollIntoView/)
-  assert.doesNotMatch(schedule, /<select\b/)
   assert.match(picker, /role="listbox"/)
   assert.match(picker, /role="option"/)
   assert.doesNotMatch(picker, /treeitem|props\.category/)
@@ -81,8 +85,6 @@ test('prayer request modal supports general and community review queues', async 
   assert.match(dialog, /Загружаем молитвы…/)
   assert.match(dialog, /В этой категории пока нет молитв\./)
   assert.match(dialog, /label="Молитва"/)
-  assert.doesNotMatch(dialog, /<select v-model="form\.categorySlug"/)
-  assert.doesNotMatch(dialog, /<select v-model="form\.prayerTextId"/)
   assert.match(dialog, /communityId: form\.communityId/)
   assert.match(api.slice(0, api.indexOf('export interface PrayerReviewerDto')), /communityId/)
   assert.match(broadcasts, /@click="openPrayerRequest"/)
