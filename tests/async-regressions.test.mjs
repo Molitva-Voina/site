@@ -593,3 +593,64 @@ test('bulk move stops after unmount even if a pending update resolves successful
   assert.deepEqual(moved, [['one', 'destination']])
   assert.deepEqual(selectedPrayerIds.value, ['one', 'two'])
 })
+
+test('opening, navigating and dismissing a prayer list never commit an option', async () => {
+  const options = [{ value: 'a', label: 'Первая' }, { value: 'b', label: 'Вторая' }]
+  const props = reactive({ options, modelValue: '', disabled: false })
+  const updates = []
+  const picker = load('components/app/PrayerCatalogSelect.vue', {
+    watch, useId: () => 'picker', defineExpose() {}, defineProps: () => props,
+    defineEmits: () => (event, value) => updates.push([event, value]),
+  }, {}, 'open, show, close, choose, onKeydown')
+  const press = (key, repeat = false) => picker.onKeydown({ key, repeat, preventDefault() {}, stopPropagation() {} })
+
+  picker.show()
+  await nextTick()
+  assert.equal(picker.open.value, true)
+  picker.close()
+  props.modelValue = 'a'
+  picker.show()
+  press('ArrowDown')
+  press('Escape')
+  assert.equal(picker.open.value, false)
+  picker.choose(1)
+  assert.deepEqual(updates, [])
+
+  press('Enter')
+  press('Enter', true)
+  press('ArrowDown')
+  assert.deepEqual(updates, [])
+  press('Enter')
+  assert.deepEqual(updates, [['update:modelValue', 'b']])
+  picker.show()
+  picker.choose(0)
+  assert.deepEqual(updates.at(-1), ['update:modelValue', 'a'])
+  assert.equal(picker.open.value, false)
+})
+
+test('browsing another schedule category keeps the existing prayer until explicit selection', async () => {
+  const original = { id: 'existing', name: 'Сохранённая' }
+  const prayer = ref(original)
+  const slow = Promise.withResolvers()
+  const page = id => ({ data: { prayers: [{ id, name: id }] } })
+  const picker = load('components/app/SchedulePrayerPicker.vue', {
+    defineModel: () => prayer,
+  }, {
+    '~/shared/api/prayer-catalog': {
+      getPrayerCategories: async () => ['slow', 'fast'].map(slug => ({ slug, prayersCount: 1 })),
+      getPrayerCategoryPage: async slug => slug === 'slow' ? slow.promise : page('new'),
+    },
+  }, 'open, choosing, loadCategory, select, choices')
+  await picker.open()
+  const first = picker.loadCategory('slow')
+  await picker.loadCategory('fast')
+  slow.resolve(page('stale'))
+  await first
+  assert.deepEqual(picker.choices.value.map(item => item.id), ['new'])
+  picker.select('stale')
+  assert.deepEqual(prayer.value, original)
+  assert.equal(picker.choosing.value, true)
+  picker.select('new')
+  assert.equal(prayer.value.id, 'new')
+  assert.equal(picker.choosing.value, false)
+})
