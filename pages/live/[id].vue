@@ -5,6 +5,7 @@ import {
   getMyPrayerSpeakerRequests,
   getPrayerSession,
   getPrayerSessionMembers,
+  liveParticipantCount,
   requestPrayerSpeakerAccess,
   setPrayerMemberVoiceRole,
 } from '~/shared/api/prayer'
@@ -81,7 +82,7 @@ const dateLabel = computed(() => {
   }).format(new Date(value))
 })
 const onlineMembers = computed(() => members.value.filter(member => member.online))
-const participantCount = computed(() => onlineMembers.value.length || session.value?.guestOnlineCount || 0)
+const participantCount = computed(() => liveParticipantCount(session.value, onlineMembers.value.length))
 const guestCapacity = computed(() => session.value?.guestCapacity ?? {
   limit: 30,
   used: session.value?.guestOnlineCount || 0,
@@ -265,7 +266,7 @@ useSeoMeta({
     <section v-else class="legacy-live-room">
       <header class="legacy-live-topbar">
         <div class="legacy-live-avatar"><img v-if="session.coverUrl" :src="session.coverUrl" alt=""><span v-else>☦</span></div>
-        <div class="legacy-live-title"><h2>{{ session.name }}</h2><p>Участников: {{ participantCount }}</p></div>
+        <div class="legacy-live-title"><h2>{{ session.name }}</h2><p>Участников: {{ participantCount }} · Гостевых мест занято: {{ guestCapacity.used }} из {{ guestCapacity.limit }}</p></div>
         <div v-if="isLive" class="legacy-live-controls">
           <button
             v-if="canSpeak"

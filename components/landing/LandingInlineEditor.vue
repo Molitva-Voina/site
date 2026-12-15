@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { createImageControls, emojiOptions, type ImageBinding } from '~/shared/landing/image-controls'
+
 interface StoredEntry {
   kind: 'text' | 'image'
   value?: string
@@ -9,17 +11,6 @@ interface TextBinding {
   element: HTMLElement
   key: string
   savedValue: string
-}
-
-interface ImageBinding {
-  element: HTMLElement
-  host: HTMLElement
-  key: string
-  savedValue: string
-  saveButton: HTMLButtonElement
-  controls: HTMLElement
-  pendingAssetId: string | null
-  pendingEmoji: string | null
 }
 
 const props = defineProps<{
@@ -53,15 +44,6 @@ let hideTextControlsTimer: number | undefined
 const activeTextDeletable = computed(() => activeText.value?.element.dataset.editorDeletable === 'role-point')
 const isEmojiTextKey = (key: string) => /^text:content\.(features|community|spiritual)\.items\.[a-z][a-z0-9-]{1,79}\.icon$/.test(key)
 const activeTextIsEmoji = computed(() => isEmojiTextKey(activeText.value?.key || ''))
-const emojiOptions = [
-  '☦️', '✝️', '🕊️', '🙏', '🕯️', '⛪', '📖', '🤲',
-  '❤️', '💙', '🤍', '💛', '🌿', '🌸', '🌹', '🌻',
-  '✨', '🌟', '⭐', '☀️', '🌙', '🔥', '💧', '🌈',
-  '🛡️', '⚓', '🔔', '📅', '🏠', '🌍', '🎗️', '🕊',
-  '👥', '👤', '🤝', '🙌', '💬', '✍️', '💒', '📜',
-  '🌾', '🍇', '🍞', '🐟', '🪔', '🫶', '💐', '🎶',
-]
-
 const directTextNodes = (element: HTMLElement) => Array.from(element.childNodes)
   .filter((node): node is Text => node.nodeType === Node.TEXT_NODE && Boolean(node.nodeValue?.trim()))
 
@@ -188,6 +170,7 @@ const toggleTextMenu = async () => {
 const chooseTextEmoji = (emoji: string) => {
   const binding = activeText.value
   if (!binding || !activeTextIsEmoji.value) return
+  if (editor.saving.value || editor.publishing.value) editor.markChanged(binding.key)
   writeText(binding.element, emoji)
   activateText(binding)
   textDirty.value = true
@@ -207,6 +190,7 @@ const saveActiveText = async () => {
   if (!await persistEntries(entries)) return
 
   binding.savedValue = value
+  if (readText(binding.element) !== value || activeText.value !== binding) return
   textDirty.value = false
   textMenuOpen.value = false
   binding.element.classList.remove('inline-editable--dirty')
@@ -261,6 +245,7 @@ const decorateText = (element: HTMLElement) => {
 
   const onActivate = () => activateText(binding)
   const onInput = () => {
+    if (editor.saving.value || editor.publishing.value) editor.markChanged(key)
     activateText(binding)
     element.classList.toggle('inline-editable--dirty', textDirty.value)
   }
@@ -333,6 +318,7 @@ const applyImageEntry = async (element: HTMLElement, entry: StoredEntry | undefi
 
 const saveImage = async (binding: ImageBinding) => {
   if (binding.pendingEmoji) {
+    const emoji = binding.pendingEmoji
     const entries = currentEntries()
     delete entries[binding.key]
     editor.setEntries(entries)
@@ -340,7 +326,8 @@ const saveImage = async (binding: ImageBinding) => {
     editor.markChanged(binding.key)
     if (!await persistCurrentContent('Эмодзи сохранён в черновик')) return
 
-    binding.savedValue = binding.pendingEmoji
+    if (binding.pendingEmoji !== emoji) return
+    binding.savedValue = emoji
     binding.pendingEmoji = null
     binding.pendingAssetId = null
     binding.saveButton.disabled = true
@@ -350,6 +337,7 @@ const saveImage = async (binding: ImageBinding) => {
     return
   }
   if (binding.pendingAssetId) {
+    const asset = binding.pendingAssetId
     const entries = currentEntries()
     delete entries[binding.key]
     editor.setEntries(entries)
@@ -357,6 +345,7 @@ const saveImage = async (binding: ImageBinding) => {
     editor.markChanged(binding.key)
     if (!await persistCurrentContent('Изображение сохранено в черновик')) return
 
+    if (binding.pendingAssetId !== asset) return
     binding.savedValue = readImage(binding.element)
     binding.pendingAssetId = null
     binding.pendingEmoji = null
@@ -393,67 +382,6 @@ const requestTextIconImage = (binding: TextBinding) => {
   }
 }
 
-const makeIconButton = (label: string, icon: string) => {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'inline-icon-button'
-  button.setAttribute('aria-label', label)
-  button.title = label
-  const image = document.createElement('img')
-  image.src = icon
-  image.alt = ''
-  image.width = 20
-  image.height = 20
-  button.append(image)
-  return button
-}
-
-const makeGlyphButton = (label: string, glyph: string) => {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'inline-icon-button inline-icon-button--glyph'
-  button.setAttribute('aria-label', label)
-  button.title = label
-  button.textContent = glyph
-  return button
-}
-
-const makeEmojiPicker = (onSelect: (emoji: string) => void) => {
-  const picker = document.createElement('div')
-  picker.className = 'inline-emoji-picker'
-  picker.hidden = true
-  picker.setAttribute('role', 'dialog')
-  picker.setAttribute('aria-label', 'Выбор эмодзи')
-  const title = document.createElement('strong')
-  title.textContent = 'Выберите эмодзи'
-  const grid = document.createElement('div')
-  grid.className = 'inline-emoji-picker__grid'
-  emojiOptions.forEach((emoji) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = emoji
-    button.setAttribute('aria-label', `Поставить ${emoji}`)
-    button.addEventListener('click', () => onSelect(emoji))
-    grid.append(button)
-  })
-  picker.append(title, grid)
-  return picker
-}
-
-const makeMoreButton = (label: string) => {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'inline-icon-button inline-more-button'
-  button.setAttribute('aria-label', label)
-  button.setAttribute('aria-expanded', 'false')
-  button.title = label
-  const icon = document.createElement('span')
-  icon.className = 'inline-more-icon'
-  icon.setAttribute('aria-hidden', 'true')
-  button.append(icon)
-  return button
-}
-
 const decorateImage = (element: HTMLElement) => {
   if (decorated.has(element) || element.closest('[data-editor-ui], [data-editor-dynamic]')) return
   decorated.add(element)
@@ -468,85 +396,13 @@ const decorateImage = (element: HTMLElement) => {
   host.classList.add('inline-image-host')
   element.classList.add('inline-image')
 
-  const controls = document.createElement('div')
-  controls.className = 'inline-image-actions'
-  controls.dataset.editorUi = 'true'
-  const imageLabel = element.dataset.editorImageLabel?.trim()
-  if (imageLabel) {
-    controls.classList.add('inline-image-actions--prominent', 'inline-actions--open')
-    const caption = document.createElement('span')
-    caption.className = 'inline-image-actions__label'
-    caption.textContent = imageLabel
-    controls.append(caption)
-  }
-
-  const actionMenu = document.createElement('div')
-  actionMenu.className = 'inline-action-menu'
-  const moreButton = makeMoreButton('Действия с изображением')
-  const replaceButton = makeIconButton('Заменить изображение', '/icons/image-edit.svg')
-  const saveButton = makeIconButton('Сохранить изображение', '/icons/save.svg')
-  const closeButton = makeGlyphButton('Закрыть панель', '×')
-  saveButton.disabled = true
-  const supportsEmoji = /^image:content\.(features|community|spiritual)\.items\.[a-z][a-z0-9-]{1,79}\.iconAssetId$/.test(key)
-  const emojiButton = supportsEmoji ? makeGlyphButton('Поставить эмодзи', '😊') : null
-  actionMenu.append(replaceButton)
-  if (emojiButton) actionMenu.append(emojiButton)
-  actionMenu.append(saveButton, closeButton)
-  controls.append(actionMenu, moreButton)
-  moreButton.hidden = true
-  document.body.append(controls)
-
-  const binding: ImageBinding = {
-    element,
-    host,
-    key,
+  const binding = createImageControls({
+    element, host, key, requestImage, saveImage, showMessage,
     savedValue: stored?.kind === 'image' && typeof stored.value === 'string' ? stored.value : readImage(element),
-    saveButton,
-    controls,
-    pendingAssetId: null,
-    pendingEmoji: null,
-  }
-  const emojiPicker = supportsEmoji
-    ? makeEmojiPicker((emoji) => {
-        binding.pendingEmoji = emoji
-        binding.pendingAssetId = null
-        host.dataset.inlineEmojiPreview = emoji
-        host.classList.add('inline-image-host--emoji-preview')
-        element.classList.add('inline-image--dirty')
-        saveButton.disabled = false
-        const picker = controls.querySelector<HTMLElement>('.inline-emoji-picker')
-        if (picker) picker.hidden = true
-        showMessage('Эмодзи выбран. Сохраните изменение.')
-      })
-    : null
-  if (emojiPicker) controls.append(emojiPicker)
+    activate: () => imageBindings.forEach(candidate => candidate.controls.classList.remove('inline-actions--open')),
+    changed: () => { if (editor.saving.value || editor.publishing.value) editor.markChanged(key) },
+  })
   imageBindings.set(element, binding)
-  element.addEventListener('click', (event) => {
-    event.preventDefault()
-    event.stopPropagation()
-    imageBindings.forEach(candidate => candidate.controls.classList.remove('inline-actions--open'))
-    controls.classList.add('inline-actions--open')
-    moreButton.setAttribute('aria-expanded', 'true')
-  })
-  closeButton.addEventListener('click', () => {
-    if (emojiPicker) emojiPicker.hidden = true
-    controls.classList.remove('inline-actions--open')
-    moreButton.setAttribute('aria-expanded', 'false')
-  })
-  replaceButton.addEventListener('click', () => requestImage(binding))
-  emojiButton?.addEventListener('click', () => {
-    if (!emojiPicker) return
-    emojiPicker.hidden = !emojiPicker.hidden
-    controls.classList.add('inline-actions--open')
-    moreButton.setAttribute('aria-expanded', 'true')
-  })
-  saveButton.addEventListener('click', async () => {
-    await saveImage(binding)
-    if (!imageLabel) {
-      controls.classList.remove('inline-actions--open')
-      moreButton.setAttribute('aria-expanded', 'false')
-    }
-  })
 }
 
 const clearDynamicDecorations = () => {
@@ -572,7 +428,7 @@ const clearDynamicDecorations = () => {
   imageBindings.forEach((binding, element) => {
     if (!element.closest('[data-editor-dynamic]')) return
     if (pendingImage.value?.element === element) pendingImage.value = null
-    binding.controls.remove()
+    binding.dispose()
     element.classList.remove('inline-image', 'inline-image--dirty')
     binding.host.classList.remove('inline-image-host--emoji-preview')
     delete binding.host.dataset.inlineEmojiPreview
@@ -591,7 +447,7 @@ const clearDetachedDecorations = () => {
   imageBindings.forEach((binding, element) => {
     if (element.isConnected) return
     if (pendingImage.value?.element === element) pendingImage.value = null
-    binding.controls.remove()
+    binding.dispose()
     binding.host.classList.remove('inline-image-host--emoji-preview')
     delete binding.host.dataset.inlineEmojiPreview
     imageBindings.delete(element)
@@ -670,6 +526,7 @@ const onImageSelected = async (event: Event) => {
       return
     }
     if (!binding) return
+    if (editor.saving.value || editor.publishing.value) editor.markChanged(binding.key)
     binding.pendingAssetId = asset.id
     binding.pendingEmoji = null
     binding.host.classList.remove('inline-image-host--emoji-preview')
@@ -823,7 +680,7 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   textCleanups.forEach(cleanup => cleanup())
   imageBindings.forEach((binding) => {
-    binding.controls.remove()
+    binding.dispose()
     binding.element.classList.remove('inline-image', 'inline-image--dirty')
     binding.host.classList.remove('inline-image-host--emoji-preview')
     delete binding.host.dataset.inlineEmojiPreview
@@ -838,104 +695,16 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div
+    <LandingTextActions
       v-if="activeText && textControlsVisible"
-      class="inline-text-actions"
-      :class="{ 'inline-actions--open': textMenuOpen, 'inline-text-actions--icon': activeTextIsEmoji }"
-      data-editor-ui="true"
-      :style="controlsStyle"
-      aria-label="Действия с текстовым полем"
-      @mouseenter="cancelTextControlsHide"
-      @mouseleave="scheduleTextControlsHide"
-    >
-      <div class="inline-action-menu">
-        <button
-          class="inline-icon-button"
-          type="button"
-          aria-label="Редактировать текст"
-          title="Редактировать текст"
-          @mousedown.prevent="activeText.element.focus()"
-        >
-          <img src="/icons/edit.svg" alt="" width="20" height="20">
-        </button>
-        <button
-          class="inline-icon-button"
-          type="button"
-          aria-label="Сохранить текст"
-          title="Сохранить текст"
-          :disabled="!textDirty"
-          @mousedown.prevent
-          @click="saveActiveText"
-        >
-          <img src="/icons/save.svg" alt="" width="20" height="20">
-        </button>
-        <button
-          v-if="activeTextDeletable"
-          class="inline-icon-button inline-icon-button--danger"
-          type="button"
-          aria-label="Удалить пункт"
-          title="Удалить пункт"
-          @mousedown.prevent
-          @click="deleteActiveText"
-        >
-          <img src="/icons/delete.svg" alt="" width="20" height="20">
-        </button>
-        <button
-          v-if="activeTextIsEmoji"
-          class="inline-icon-button"
-          type="button"
-          aria-label="Загрузить изображение"
-          title="Загрузить изображение"
-          @mousedown.prevent
-          @click="requestTextIconImage(activeText)"
-        >
-          <img src="/icons/image-edit.svg" alt="" width="20" height="20">
-        </button>
-        <button
-          v-if="activeTextIsEmoji"
-          class="inline-icon-button inline-icon-button--glyph"
-          type="button"
-          aria-label="Поставить эмодзи"
-          title="Поставить эмодзи"
-          :aria-expanded="textEmojiPickerOpen"
-          @mousedown.prevent
-          @click="textEmojiPickerOpen = !textEmojiPickerOpen"
-        >😊</button>
-        <button
-          v-if="activeTextIsEmoji"
-          class="inline-icon-button inline-icon-button--glyph"
-          type="button"
-          aria-label="Закрыть панель"
-          title="Закрыть панель"
-          @mousedown.prevent
-          @click="closeTextControls"
-        >×</button>
-      </div>
-      <button
-        class="inline-icon-button inline-more-button"
-        type="button"
-        aria-label="Действия с текстом"
-        title="Действия с текстом"
-        :aria-expanded="textMenuOpen"
-        @mousedown.prevent
-        @click="toggleTextMenu"
-      >
-        <span class="inline-more-icon" aria-hidden="true" />
-      </button>
-      <div v-if="activeTextIsEmoji && textEmojiPickerOpen" class="inline-emoji-picker" role="dialog" aria-label="Выбор эмодзи">
-        <strong>Выберите эмодзи</strong>
-        <div class="inline-emoji-picker__grid">
-          <button
-            v-for="emoji in emojiOptions"
-            :key="emoji"
-            type="button"
-            :aria-label="`Поставить ${emoji}`"
-            @mousedown.prevent
-            @click="chooseTextEmoji(emoji)"
-          >{{ emoji }}</button>
-        </div>
-      </div>
-    </div>
+      :active-text-is-emoji="activeTextIsEmoji" :active-text-deletable="activeTextDeletable"
+      :text-dirty="textDirty" :text-menu-open="textMenuOpen" :text-emoji-picker-open="textEmojiPickerOpen"
+      :controls-style="controlsStyle" :emoji-options="emojiOptions"
+      @enter="cancelTextControlsHide" @leave="scheduleTextControlsHide" @focus="activeText?.element.focus()"
+      @save="saveActiveText" @remove="deleteActiveText" @upload="activeText && requestTextIconImage(activeText)"
+      @toggle-emoji="textEmojiPickerOpen = !textEmojiPickerOpen" @close="closeTextControls"
+      @toggle-menu="toggleTextMenu" @choose-emoji="chooseTextEmoji"
+    />
 
     <input
       ref="fileInput"

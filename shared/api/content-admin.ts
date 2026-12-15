@@ -73,13 +73,14 @@ const queryString = (params: Record<string, string | number | undefined>) => {
   return suffix ? `?${suffix}` : ''
 }
 
-const listAll = async <T>(accessToken: string, path: string, params: Record<string, string | number | undefined> = {}) => {
+const listAll = async <T>(accessToken: string, path: string, params: Record<string, string | number | undefined> = {}, signal?: AbortSignal) => {
   const items: T[] = []
   let page = 1
   let totalPages = 1
   do {
     const response = await apiRequest<T[]>(`${path}${queryString({ ...params, page, limit: 100 })}`, {
       headers: authHeaders(accessToken),
+      signal,
     })
     items.push(...response.data)
     totalPages = Number(response.meta?.totalPages || 1)
@@ -123,12 +124,12 @@ export const deleteAdminPrayerCategory = async (accessToken: string, categoryId:
   })
 }
 
-export const listAdminPrayers = (accessToken: string, categoryId: string) =>
+export const listAdminPrayers = (accessToken: string, categoryId: string, signal?: AbortSignal) =>
   listAll<AdminPrayerTextDto>(accessToken, '/api/v1/admin/prayers', {
     categoryId,
     sort: 'sortOrder',
     order: 'asc',
-  })
+  }, signal)
 
 export const getAdminPrayer = async (accessToken: string, prayerId: string) => {
   const response = await apiRequest<AdminPrayerTextDto>(`/api/v1/admin/prayers/${prayerId}`, {
@@ -149,18 +150,45 @@ export const createAdminPrayer = async (
   return response.data
 }
 
+export interface PrayerImportResult {
+  importRunId: string
+  created: number
+  updated: number
+  skipped: number
+  rejected: number
+  total: number
+  replay: boolean
+  categoriesCreated?: number
+  partial?: boolean
+  processed?: number
+  bindings?: Record<string, string>
+  report: Array<{ index: number, action: string, reason?: string }>
+}
+
+export const importSummary = (result: PrayerImportResult) => [
+  result.replay ? 'Ранее выполненный импорт.' : result.partial ? `Сохранено строк ${result.processed} из ${result.total}. Повторите импорт этого файла для продолжения.` : 'Импорт завершён.',
+  `Создано молитв ${result.created}, обновлено ${result.updated}, пропущено ${result.skipped}, отклонено ${result.rejected}.`,
+  `Создано категорий ${result.categoriesCreated ?? 0}.`,
+].join(' ')
+
+type ImportRow = { name: string, body: string, bodyHtml: string, sortOrder: number }
 export const importAdminPrayers = async (
   accessToken: string,
-  payload: {
-    categoryId: string
-    sourceFilename?: string
-    items: Array<{ name: string, body: string, bodyHtml: string, sortOrder: number }>
+  payload: { categoryId: string, sourceFilename?: string, items: ImportRow[] } | {
+    planVersion: 1
+    sourceFilename: string
+    rootCategoryId: string | null
+    prayers: ImportRow[]
+    groups: Array<{ key: string, parentKey?: string, parentId?: string | null, name: string, description: string, sortOrder: number, prayers: ImportRow[] }>
   },
+  signal?: AbortSignal,
 ) => {
-  const response = await apiRequest<{ imported: number }>('/api/v1/admin/prayers/import', {
+  const response = await apiRequest<PrayerImportResult>('/api/v1/admin/prayers/import', {
     method: 'POST',
     headers: authHeaders(accessToken),
     body: payload,
+    signal,
+    timeout: 120_000,
   })
   return response.data
 }
@@ -181,9 +209,11 @@ export const updateAdminPrayer = async (
   accessToken: string,
   prayerId: string,
   payload: { categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number, expectedUpdatedAt: string },
+  signal?: AbortSignal,
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>(`/api/v1/admin/prayers/${prayerId}`, {
     method: 'PATCH',
+    signal,
     headers: authHeaders(accessToken),
     body: payload,
   })

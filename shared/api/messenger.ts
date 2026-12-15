@@ -31,36 +31,40 @@ export interface DirectMessageDto {
   editedAt?: string | null
 }
 
-export const listDirectConversations = async (accessToken: string) => {
+export const listDirectConversations = async (accessToken: string, signal?: AbortSignal, cursor?: string) => {
   const response = await apiRequest<DirectConversationDto[]>('/v1/conversations', {
-    query: { limit: 100 },
+    query: { limit: 100, type: 'DIRECT', cursor },
     headers: authHeaders(accessToken),
+    signal,
   })
-  return response.data.filter(conversation => conversation.conversationType === 'DIRECT')
+  return { items: response.data.filter(conversation => conversation.conversationType === 'DIRECT'), nextCursor: response.meta?.nextCursor ?? null }
 }
 
-export const openDirectConversation = async (accessToken: string, userId: string) => {
+export const openDirectConversation = async (accessToken: string, userId: string, signal?: AbortSignal) => {
   const response = await apiRequest<DirectConversationDto>('/v1/conversations/direct', {
     method: 'POST',
     headers: authHeaders(accessToken),
+    signal,
     body: { userId },
   })
-  return getDirectConversation(accessToken, response.data.id)
+  return getDirectConversation(accessToken, response.data.id, signal)
 }
 
-export const getDirectConversation = async (accessToken: string, conversationId: string) => {
+export const getDirectConversation = async (accessToken: string, conversationId: string, signal?: AbortSignal) => {
   const response = await apiRequest<DirectConversationDto>(`/v1/conversations/${conversationId}`, {
     headers: authHeaders(accessToken),
+    signal,
   })
   return response.data
 }
 
-export const listDirectMessages = async (accessToken: string, conversationId: string, after?: string) => {
+export const listDirectMessages = async (accessToken: string, conversationId: string, after?: string, signal?: AbortSignal, cursor?: string) => {
   const response = await apiRequest<DirectMessageDto[]>(`/v1/conversations/${conversationId}/messages`, {
-    query: { limit: 100, ...(after ? { after } : {}) },
+    query: { limit: 100, ...(after ? { after } : { cursor }) },
     headers: authHeaders(accessToken),
+    signal,
   })
-  return after ? response.data : [...response.data].reverse()
+  return { items: after ? response.data : [...response.data].reverse(), nextCursor: response.meta?.nextCursor ?? null }
 }
 
 export const sendDirectMessage = async (accessToken: string, conversationId: string, body: string) => {
@@ -72,9 +76,10 @@ export const sendDirectMessage = async (accessToken: string, conversationId: str
   return response.data
 }
 
-export const markDirectConversationRead = async (accessToken: string, conversationId: string) => {
+export const markDirectConversationRead = async (accessToken: string, conversationId: string, signal?: AbortSignal) => {
   await apiRequest(`/v1/conversations/${conversationId}/read`, {
     method: 'POST',
     headers: authHeaders(accessToken),
+    signal,
   })
 }

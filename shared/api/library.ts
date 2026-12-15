@@ -45,6 +45,7 @@ export const uploadLibraryAsset = async (
   accessToken: string,
   file: File,
   kind: 'BOOK_DOCUMENT' | 'BOOK_COVER',
+  signal?: AbortSignal,
 ) => {
   const body = new FormData()
   body.append('kind', kind)
@@ -53,6 +54,7 @@ export const uploadLibraryAsset = async (
     method: 'POST',
     headers: authHeaders(accessToken),
     body,
+    signal,
     timeout: 360_000,
   })
 }

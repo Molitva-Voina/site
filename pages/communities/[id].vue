@@ -29,10 +29,12 @@ import {
 } from '~/shared/api/prayer'
 import { uploadCommunityCover, uploadCommunityPostImage } from '~/shared/api/media'
 
+// Each group owns its requests, pending flags and dialogs, including during navigation.
+definePageMeta({ key: route => `community-${String(route.params.id)}` })
 const route = useRoute()
 const { accessToken, authenticated, user } = useAuth()
 const { openPrayerRequest } = usePrayerRequestDialog()
-const id = computed(() => String(route.params.id))
+const id = ref(String(route.params.id))
 const actionPending = ref(false)
 const postPending = ref(false)
 const postSaveVersion = ref(0)
@@ -107,7 +109,7 @@ onMounted(() => { liveTimer = setInterval(refreshScheduledLive, 15_000) })
 onBeforeUnmount(() => clearInterval(liveTimer))
 
 const viewModel = computed<CommunityDetail | null>(() => {
-  if (!details.data.value) return null
+  if (!details.data.value || String(details.data.value.community.id) !== id.value) return null
   const { community, sessions, schedule } = details.data.value
   const live = sessions.find(session => session.status === 'live')
   return {
@@ -439,7 +441,7 @@ const removeCommunity = async () => {
 }
 
 const saveSettings = async (payload: { allowComments: boolean, autoPrayerSchedule?: boolean }) => {
-  if (!accessToken.value || !canManageSettings.value) return
+  if (!accessToken.value || !canManageSettings.value || settingsPending.value) return
   settingsPending.value = true
   actionError.value = ''
   try {
@@ -497,6 +499,7 @@ useSeoMeta({
 <template>
   <CommunityView
     v-if="viewModel"
+    :key="viewModel.id"
     :community="viewModel"
     :is-owner="isOwner"
     :can-post="canPost"

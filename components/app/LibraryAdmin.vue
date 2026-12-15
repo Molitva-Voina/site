@@ -44,18 +44,14 @@ const books = ref<AdminLibraryBookDto[]>([])
 const categories = ref<AdminLibraryCategoryDto[]>([])
 const search = ref('')
 const pending = ref(false)
-const saving = ref(false)
 const actionPendingId = ref('')
 const errorMessage = ref('')
 const notice = ref('')
-const uploadStage = ref('')
 const dialog = ref<HTMLDialogElement | null>(null)
 const importDialog = ref<HTMLDialogElement | null>(null)
 const importDirectoryInput = ref<HTMLInputElement | null>(null)
 const importFilesInput = ref<HTMLInputElement | null>(null)
 const mode = ref<'create' | 'edit'>('create')
-const documentFile = ref<File | null>(null)
-const coverFile = ref<File | null>(null)
 const importRows = ref<LibraryImportRow[]>([])
 const importFiles = ref(new Map<string, File>())
 const importJsonName = ref('')
@@ -188,9 +184,11 @@ const loadBooks = async () => {
 
 watch(accessToken, () => { void loadBooks() }, { immediate: true })
 
-const resetFiles = () => {
-  documentFile.value = null
-  coverFile.value = null
+const { documentFile, coverFile, saving, submitting, resetFiles, uploadStage, saveWithFiles, fileVersion } = useLibraryUpload()
+const cancelEditor = () => {
+  if (submitting.value) return
+  resetFiles()
+  dialog.value?.close()
 }
 
 const openCreate = () => {
@@ -460,54 +458,37 @@ const removeCover = () => {
 }
 
 const save = async () => {
-  if (!accessToken.value || !form.name.trim()) return
+  if (!accessToken.value || saving.value || !form.name.trim()) return
   if (!documentFile.value && !form.documentAssetId) {
     showMessage('Выберите PDF-файл книги.', true)
     return
   }
-  saving.value = true
-  uploadStage.value = ''
+  const token = accessToken.value
+  const draft = { ...form }
+  const creating = mode.value === 'create'
   try {
-    let documentAssetId = form.documentAssetId
-    let coverAssetId = form.coverAssetId || null
-    if (documentFile.value) {
-      uploadStage.value = 'Загружаем и проверяем PDF…'
-      documentAssetId = (await uploadLibraryAsset(accessToken.value, documentFile.value, 'BOOK_DOCUMENT')).id
-    }
-    if (coverFile.value) {
-      uploadStage.value = 'Загружаем обложку…'
-      coverAssetId = (await uploadLibraryAsset(accessToken.value, coverFile.value, 'BOOK_COVER')).id
-    }
-    uploadStage.value = 'Сохраняем карточку книги…'
-    if (mode.value === 'create') {
-      await createAdminLibraryBook(accessToken.value, {
-        name: form.name.trim(),
-        description: form.description.trim() || undefined,
-        categoryId: form.categoryId || null,
-        documentAssetId,
-        coverAssetId,
-      })
-    }
-    else {
-      await updateAdminLibraryBook(accessToken.value, form.id, {
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        categoryId: form.categoryId || null,
-        documentAssetId,
-        coverAssetId,
-        expectedUpdatedAt: form.expectedUpdatedAt,
-      })
-    }
+    const saved = await saveWithFiles(token, {
+      documentAssetId: draft.documentAssetId,
+      coverAssetId: draft.coverAssetId || null,
+    }, async (files) => {
+      const data = { ...files, name: draft.name.trim(), categoryId: draft.categoryId || null }
+      if (creating) {
+        await createAdminLibraryBook(token, { ...data, description: draft.description.trim() || undefined })
+      }
+      else {
+        await updateAdminLibraryBook(token, draft.id, {
+          ...data, description: draft.description.trim() || null, expectedUpdatedAt: draft.expectedUpdatedAt,
+        })
+      }
+    })
+    if (!saved) return
+    resetFiles()
     dialog.value?.close()
     showMessage(mode.value === 'create' ? 'Книга добавлена в черновики.' : 'Книга обновлена.')
     await loadBooks()
   }
   catch (error) {
     showMessage(error instanceof Error ? error.message : 'Не удалось сохранить книгу', true)
-  }
-  finally {
-    saving.value = false
-    uploadStage.value = ''
   }
 }
 
@@ -618,25 +599,25 @@ const remove = async (book: AdminLibraryBookDto) => {
       </article>
     </div>
 
-    <dialog ref="dialog" class="product-dialog library-editor-dialog" aria-labelledby="library-dialog-title">
+    <dialog ref="dialog" @cancel.prevent="cancelEditor" class="product-dialog library-editor-dialog" aria-labelledby="library-dialog-title">
       <form class="product-form" @submit.prevent="save">
-        <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" @click="dialog?.close()">×</button></header>
-        <label><span>Название</span><input v-model="form.name" required maxlength="250" placeholder="Название книги"></label>
-        <label><span>Категория</span><select v-model="form.categoryId"><option value="">Без категории</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
-        <label><span>Краткое описание</span><textarea v-model="form.description" rows="4" maxlength="1000" placeholder="О чём эта книга и кому она будет полезна" /><small>{{ form.description.length }}/1000</small></label>
+        <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" :disabled="submitting" @click="cancelEditor">×</button></header>
+        <label><span>Название</span><input :disabled="saving" v-model="form.name" required maxlength="250" placeholder="Название книги"></label>
+        <label><span>Категория</span><select :disabled="saving" v-model="form.categoryId"><option value="">Без категории</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
+        <label><span>Краткое описание</span><textarea :disabled="saving" v-model="form.description" rows="4" maxlength="1000" placeholder="О чём эта книга и кому она будет полезна" /><small>{{ form.description.length }}/1000</small></label>
         <label class="library-file-field">
           <span>PDF-файл <em>обязательно</em></span>
-          <input type="file" accept="application/pdf,.pdf" :required="mode === 'create' && !form.documentAssetId" @change="pickDocument">
+          <input :key="`pdf-${fileVersion}`" :disabled="saving" type="file" accept="application/pdf,.pdf" :required="mode === 'create' && !form.documentAssetId" @change="pickDocument">
           <strong>{{ form.documentName || 'Выберите PDF до 100 МБ' }}</strong>
         </label>
         <label class="library-file-field">
           <span>Обложка <em>необязательно</em></span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" @change="pickCover">
+          <input :key="`cover-${fileVersion}`" :disabled="saving" type="file" accept="image/jpeg,image/png,image/webp" @change="pickCover">
           <strong>{{ form.coverName || 'JPG, PNG или WebP до 5 МБ' }}</strong>
         </label>
-        <button v-if="form.coverName" type="button" class="library-remove-cover" @click="removeCover">Убрать обложку</button>
+        <button v-if="form.coverName" type="button" class="library-remove-cover" :disabled="saving" @click="removeCover">Убрать обложку</button>
         <p v-if="uploadStage" class="library-upload-stage"><span class="product-spinner" /> {{ uploadStage }}</p>
-        <footer><AppButton type="button" variant="secondary" :disabled="saving" @click="dialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !form.name.trim() || (!documentFile && !form.documentAssetId)">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
+        <footer><AppButton type="button" variant="secondary" :disabled="submitting" @click="cancelEditor">Отмена</AppButton><AppButton type="submit" :disabled="saving || !form.name.trim() || (!documentFile && !form.documentAssetId)">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
 

@@ -84,7 +84,11 @@ test('landing editor exposes every narrative block and manages repeatable tiles'
 })
 
 test('landing media editor uses the blue interface and supports emoji icons from a left panel', async () => {
-  const pageEditor = await source('../components/landing/LandingInlineEditor.vue')
+  const pageEditor = [
+    await source('../components/landing/LandingInlineEditor.vue'),
+    await source('../components/landing/LandingTextActions.vue'),
+    await source('../shared/landing/image-controls.ts'),
+  ].join('\n')
   const editor = await source('../composables/useLandingEditor.ts')
   const css = await source('../assets/css/main.css')
   const landingCss = await source('../assets/css/legacy-landing.css')

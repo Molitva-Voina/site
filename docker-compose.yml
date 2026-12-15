@@ -12,6 +12,7 @@ services:
     init: true
     environment:
       NODE_ENV: production
+      LIBRARY_SPOOL_DIR: /var/spool/library
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: 3000
       NUXT_API_BASE: ${NUXT_API_BASE:-https://api.molitvavoina.ru}
@@ -21,6 +22,8 @@ services:
       - "3000"
     networks:
       - molitva
+    volumes:
+      - library-spool:/var/spool/library
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
@@ -45,6 +48,9 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+volumes:
+  library-spool:
 
 networks:
   molitva:

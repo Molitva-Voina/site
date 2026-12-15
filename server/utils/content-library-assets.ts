@@ -1,3 +1,7 @@
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import { setTimeout as wait } from 'node:timers/promises'
+import type { UploadBuffer } from './upload-buffer'
 import { $fetch } from 'ofetch'
 import { createError } from 'h3'
 import type { ApiEnvelope, ApiErrorBody, CmsAssetDto, CmsUploadSessionDto } from '~/shared/api/types'
@@ -10,10 +14,8 @@ interface UploadLibraryAssetInput {
   kind: LibraryAssetKind
   filename: string
   mimeType: string
-  data: Buffer
+  data: UploadBuffer
 }
-
-const wait = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds))
 
 const storageRetryDelay = (response: Response, attempt: number) => {
   const retryAfter = Number(response.headers.get('retry-after') || 0)
@@ -37,6 +39,37 @@ const apiFailure = (error: unknown, fallback: string): never => {
   })
 }
 
+// Only reuse the block once the socket has flushed it, also on a retry.
+function putObject(session: CmsUploadSessionDto, data: UploadBuffer) {
+  const url = new URL(session.uploadUrl)
+  const request = url.protocol === 'https:' ? httpsRequest : httpRequest
+  return new Promise<Response>((resolve, reject) => {
+    let replied = false
+    const req = request(url, {
+      method: 'PUT',
+      headers: { ...session.requiredHeaders, 'content-length': String(data.size) },
+      signal: AbortSignal.any([data.signal, AbortSignal.timeout(240_000)]),
+    }, (response) => {
+      replied = true
+      response.resume()
+      const headers = new Headers()
+      if (response.headers['retry-after']) headers.set('retry-after', response.headers['retry-after'])
+      resolve(new Response(null, { status: response.statusCode || 502, headers }))
+    })
+    req.on('error', reject)
+    const send = async () => {
+      for await (const chunk of data.body()) {
+        if (req.destroyed || replied) break
+        await new Promise<void>((done, fail) => {
+          req.write(chunk, error => error ? fail(error) : done())
+        })
+      }
+      req.end()
+    }
+    send().catch((error) => { req.destroy(); reject(error) })
+  })
+}
+
 export const uploadContentLibraryAsset = async ({
   apiBase,
   authorization,
@@ -45,11 +78,6 @@ export const uploadContentLibraryAsset = async ({
   mimeType,
   data,
 }: UploadLibraryAssetInput): Promise<CmsAssetDto> => {
-  const checksumSha256 = Array.from(
-    new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', Uint8Array.from(data))),
-    byte => byte.toString(16).padStart(2, '0'),
-  ).join('')
-
   let session: CmsUploadSessionDto
   try {
     const response = await $fetch<ApiEnvelope<CmsUploadSessionDto>>(`${apiBase}/api/v1/admin/assets/upload-sessions`, {
@@ -59,11 +87,11 @@ export const uploadContentLibraryAsset = async ({
         kind,
         originalFilename: filename,
         mimeType,
-        sizeBytes: data.length,
-        checksumSha256,
+        sizeBytes: data.size,
+        checksumSha256: data.checksum,
       },
       retry: 0,
-      timeout: 15_000,
+      timeout: 15_000, signal: data.signal,
     })
     session = response.data
   }
@@ -74,21 +102,17 @@ export const uploadContentLibraryAsset = async ({
   let uploadResponse: Response | undefined
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      uploadResponse = await fetch(session.uploadUrl, {
-        method: 'PUT',
-        headers: session.requiredHeaders,
-        body: Uint8Array.from(data),
-        signal: AbortSignal.timeout(240_000),
-      })
+      uploadResponse = await putObject(session, data)
       if (![429, 502, 503, 504].includes(uploadResponse.status) || attempt === 4) break
       await uploadResponse.body?.cancel().catch(() => undefined)
-      await wait(storageRetryDelay(uploadResponse, attempt))
+      await wait(storageRetryDelay(uploadResponse, attempt), undefined, { signal: data.signal })
     }
     catch {
+      data.signal.throwIfAborted()
       if (attempt === 4) {
         throw createError({ statusCode: 502, message: 'Не удалось передать файл в хранилище.' })
       }
-      await wait([2_000, 5_000, 10_000, 20_000][attempt]!)
+      await wait([2_000, 5_000, 10_000, 20_000][attempt]!, undefined, { signal: data.signal })
     }
   }
   if (!uploadResponse) {
@@ -115,7 +139,7 @@ export const uploadContentLibraryAsset = async ({
           'idempotency-key': globalThis.crypto.randomUUID(),
         },
         retry: 0,
-        timeout: 180_000,
+        timeout: 180_000, signal: data.signal,
       },
     )
     return response.data

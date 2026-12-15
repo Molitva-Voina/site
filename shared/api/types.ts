@@ -225,6 +225,7 @@ export interface PrayerSessionDto {
   endedAt: string | null
   interestCount: number
   interested?: boolean
+  onlineCount?: number
   guestOnlineCount: number
   guestCapacity?: { limit: number, used: number, remaining: number }
   createdAt: string

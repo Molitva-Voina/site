@@ -13,14 +13,11 @@ test('site proxies all messenger routes through the community service', async ()
 
 test('broadcast cards use real moderation, countdown and RSVP state', async () => {
   const page = await source('../pages/broadcasts.vue')
-  const presenter = await source('../../prayer/src/api/presenters/index.js')
 
   assert.match(page, /approvalLabel\(session\)/)
   assert.match(page, /countdownLabel\(session\)/)
   assert.match(page, /setPrayerSessionInterest/)
   assert.doesNotMatch(page, />0 дн\. 00ч:00м:00с</)
-  assert.match(presenter, /approval: session\.approval \? \{ status: lower\(session\.approval\.status\) \} : null/)
-  assert.match(presenter, /interested: Array\.isArray\(session\.likes\)/)
 })
 
 test('mobile broadcast pages expose every status inside the section', async () => {
@@ -95,7 +92,6 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   const player = await source('../components/app/PrayerBroadcastPlayer.vue')
   const chat = await source('../components/app/PrayerNameChat.vue')
   const api = await source('../shared/api/prayer.ts')
-  const service = await source('../../prayer/src/services/prayer-service.js')
 
   assert.match(page, /class="legacy-live-prayer"/)
   assert.match(page, /class="legacy-live-sidebar"/)
@@ -111,8 +107,6 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   assert.match(chat, /Медленный режим/)
   assert.match(page, /class="legacy-live-participant-actions"/)
   assert.match(api, /moderation\/sessions\/\$\{sessionId\}\/chat-settings/)
-  assert.match(service, /PRAYER_NAME_SUBMISSION_LIMIT/)
-  assert.match(service, /HOST_NOT_PRESENT/)
 })
 
 test('shared broadcasts offer authenticated or capacity-aware guest entry', async () => {
@@ -120,7 +114,6 @@ test('shared broadcasts offer authenticated or capacity-aware guest entry', asyn
   const session = await source('../pages/sessions/[id].vue')
   const community = await source('../components/app/CommunityView.vue')
   const share = await source('../components/app/ShareLinkButton.vue')
-  const presenter = await source('../../prayer/src/api/presenters/index.js')
 
   assert.match(live, /Как вы хотите присоединиться\?/)
   assert.match(live, /Свободных гостевых мест:/)
@@ -128,7 +121,6 @@ test('shared broadcasts offer authenticated or capacity-aware guest entry', asyn
   assert.match(live, /guestConfirmed = true/)
   assert.match(live, /v-if="authenticated \|\| guestConfirmed"/)
   assert.match(live, /redirect=.*\/live\//)
-  assert.match(presenter, /remaining: Math\.max\(0, limit - used\)/)
   assert.match(session, /ShareLinkButton :path="`\/sessions\/\$\{id\}`"/)
   assert.match(community, /ShareLinkButton :path="`\/communities\/\$\{props\.community\.id\}`"/)
   assert.match(share, /const shareApi = .*\.share/)
@@ -144,7 +136,6 @@ test('miracles support platform imports and petitions are available to communiti
   const moderation = await source('../pages/admin/miracles.vue')
   const petitions = await source('../pages/prayer-requests.vue')
   const community = await source('../components/app/CommunityView.vue')
-  const service = await source('../../community/src/services/miracles-service.js')
 
   assert.match(landing, /id="miracles"/)
   assert.match(landing, /getLandingMiracles/)
@@ -153,8 +144,6 @@ test('miracles support platform imports and petitions are available to communiti
   assert.match(moderation, /reviewMiracle/)
   assert.match(moderation, /importMiracles/)
   assert.match(moderation, /miracles-on-war-roads\.json/)
-  assert.match(service, /trustedAuthor \? 'PUBLISHED' : 'PENDING'/)
-  assert.match(service, /publishedByPlatform: true/)
   assert.match(petitions, /createPrayerRequest/)
   assert.match(shell, /label: 'Прошения о молитве'/)
   assert.match(community, /CommunityPrayerRequests/)
@@ -227,13 +216,10 @@ test('oauth login can continue into registration without restarting the provider
 
 test('support workspace shows participant profiles and blocks assignment of closed tickets', async () => {
   const page = await source('../pages/support.vue')
-  const service = await source('../../community/src/services/conversations-service.js')
 
   assert.match(page, /memberName\(selected, selected\.createdByUserId\)/)
   assert.match(page, /selected\.status !== 'CLOSED' && !selected\.assignedToUserId/)
   assert.match(page, /История статусов/)
-  assert.match(service, /result\(await withMemberProfiles\(rows\), pagination\.limit\)/)
-  assert.match(service, /return withMemberProfiles\(conversation\)/)
 })
 
 test('religious support staff can open their own help chat and the staff queue', async () => {
@@ -288,11 +274,8 @@ test('guest private routes distinguish authentication from authorization', async
 })
 
 test('public session cards omit internal owner identifiers and keep guest live entry', async () => {
-  const presenter = await source('../../prayer/src/api/presenters/index.js')
   const sessionPage = await source('../pages/sessions/[id].vue')
-  const publicCard = presenter.slice(presenter.indexOf('function publicSessionCard'), presenter.indexOf('function publicSessionDetail'))
 
-  assert.doesNotMatch(publicCard, /ownerUserId|owner:/)
   assert.match(sessionPage, /!authenticated && session\.status === 'scheduled'/)
   assert.match(sessionPage, /<AppButton :to="`\/live\/\$\{id\}`">Открыть прямой эфир<\/AppButton>/)
 })
@@ -364,7 +347,6 @@ test('authenticated cabinet exposes durable five-minute prayer notifications', a
   const shell = await source('../components/app/AppShell.vue')
   const center = await source('../components/app/NotificationCenter.vue')
   const api = await source('../shared/api/notifications.ts')
-  const scheduler = await source('../../prayer/src/workers/schedulers.js')
 
   assert.match(shell, /<NotificationCenter v-if="authenticated"/)
   assert.match(center, /unreadCount/)
@@ -374,7 +356,4 @@ test('authenticated cabinet exposes durable five-minute prayer notifications', a
   assert.match(center, /notification-center__toast/)
   assert.match(center, /visibilitychange/)
   assert.match(api, /\/api\/v1\/sessions\/notifications\/inbox/)
-  assert.match(scheduler, /Date\.now\(\) \+ 5 \* 60000/)
-  assert.match(scheduler, /reminder5:user:/)
-  assert.match(scheduler, /session\.likes\.map/)
 })

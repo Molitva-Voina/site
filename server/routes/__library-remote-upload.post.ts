@@ -1,3 +1,4 @@
+import { withUploadBuffer } from '~/server/utils/upload-buffer'
 import { createError, defineEventHandler, getHeader, readBody } from 'h3'
 import { uploadContentLibraryAsset } from '~/server/utils/content-library-assets'
 import { downloadPublicPdf } from '~/server/utils/public-pdf-download'
@@ -14,14 +15,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Укажите корректную ссылку на PDF.' })
   }
 
-  const downloaded = await downloadPublicPdf(url)
-  const apiBase = String(useRuntimeConfig(event).apiBase || '').replace(/\/$/, '')
-  return await uploadContentLibraryAsset({
-    apiBase,
-    authorization,
-    kind: 'BOOK_DOCUMENT',
-    filename: downloaded.filename,
-    mimeType: 'application/pdf',
-    data: downloaded.data,
+  return withUploadBuffer(event, async (data) => {
+    const downloaded = await downloadPublicPdf(url, data)
+    const apiBase = String(useRuntimeConfig(event).apiBase || '').replace(/\/$/, '')
+    return await uploadContentLibraryAsset({
+      apiBase,
+      authorization,
+      kind: 'BOOK_DOCUMENT',
+      filename: downloaded.filename,
+      mimeType: 'application/pdf',
+      data: downloaded.data,
+    })
   })
 })

@@ -5,7 +5,6 @@ import {
   deleteAdminPrayer,
   deleteAdminPrayerCategory,
   getAdminPrayer,
-  importAdminPrayers,
   listAdminPrayerCategories,
   listAdminPrayers,
   transitionAdminContent,
@@ -17,18 +16,6 @@ import {
   type ContentStatus,
   type ContentWorkflowAction,
 } from '~/shared/api/content-admin'
-import {
-  parsePrayerCatalogDocx,
-  type DocxPrayerCatalogMode,
-  type DocxPrayerCatalogResult,
-} from '~/shared/docx/prayer-import'
-import {
-  parsePrayerCatalogJson,
-  type PrayerCatalogJson,
-  type PrayerJsonCategory,
-  type PrayerJsonItem,
-} from '~/shared/import/json-content'
-
 const { accessToken } = useAuth()
 const { hasPermission } = useProductAccess()
 const categories = ref<AdminPrayerCategoryDto[]>([])
@@ -43,29 +30,12 @@ const errorMessage = ref('')
 const notice = ref('')
 const categoryDialog = ref<HTMLDialogElement | null>(null)
 const prayerDialog = ref<HTMLDialogElement | null>(null)
-const importDialog = ref<HTMLDialogElement | null>(null)
 const categoryMode = ref<'create' | 'edit'>('create')
 const prayerMode = ref<'create' | 'edit'>('create')
 const slugEdited = ref(false)
-const importPending = ref(false)
-const importFilename = ref('')
-const importSource = ref<ArrayBuffer | null>(null)
-const importJson = ref<PrayerCatalogJson | null>(null)
-const importAtRoot = ref(false)
-const importRootPrayerDestinationId = ref('')
-const importCategoryDestinations = ref<Record<string, string>>({})
-const importDocxMode = ref<DocxPrayerCatalogMode>('prayerbook')
-const importDocxGroupLevel = ref<number | ''>(1)
-const importDocxPrayerLevel = ref(2)
-const importDocxResult = ref<DocxPrayerCatalogResult | null>(null)
-const importError = ref('')
 const selectedPrayerIds = ref<string[]>([])
 const bulkPending = ref(false)
 const bulkActionsMenu = ref<HTMLDetailsElement | null>(null)
-const bulkMoveDialog = ref<HTMLDialogElement | null>(null)
-const bulkMoveDestinationId = ref('')
-const bulkMoveError = ref('')
-
 const categoryForm = reactive({
   id: '',
   parentId: '' as string,
@@ -101,47 +71,6 @@ const selectedForRestore = computed(() => prayers.value
   .filter(prayer => selectedPrayerIds.value.includes(prayer.id) && ['ARCHIVED', 'REJECTED'].includes(prayer.status)))
 const allSelectablePrayersSelected = computed(() => Boolean(selectablePrayerIds.value.length)
   && selectablePrayerIds.value.every(id => selectedPrayerIds.value.includes(id)))
-const countJsonCategories = (items: PrayerJsonCategory[]): number => items.reduce(
-  (sum, item) => sum + 1 + countJsonCategories(item.categories), 0,
-)
-const countJsonPrayers = (items: PrayerJsonCategory[]): number => items.reduce(
-  (sum, item) => sum + item.prayers.length + countJsonPrayers(item.categories), 0,
-)
-const importJsonCategoryCount = computed(() => countJsonCategories(importJson.value?.categories || []))
-const importJsonPrayerCount = computed(() => (
-  (importJson.value?.prayers.length || 0) + countJsonPrayers(importJson.value?.categories || [])
-))
-interface ImportJsonGroupRow {
-  key: string
-  depth: number
-  category: PrayerJsonCategory
-  parentName: string
-}
-const importJsonGroupRows = computed<ImportJsonGroupRow[]>(() => {
-  const rows: ImportJsonGroupRow[] = []
-  const walk = (items: PrayerJsonCategory[], depth: number, parentKey: string, parentName: string) => {
-    items.forEach((category, index) => {
-      const key = parentKey ? `${parentKey}.${index}` : String(index)
-      rows.push({ key, depth, category, parentName })
-      walk(category.categories, depth + 1, key, category.name)
-    })
-  }
-  walk(importJson.value?.categories || [], 0, '', '')
-  return rows
-})
-const importItemCount = computed(() => importJsonPrayerCount.value)
-const importHasInvalidNames = computed(() => importJson.value
-  ? importJsonGroupRows.value.some(row => !row.category.name.trim() || row.category.prayers.some(prayer => (
-      !prayer.name.trim() || !prayer.body.trim() || prayer.body.length > 200000 || prayer.bodyHtml.length > 500000
-    )))
-    || importJson.value.prayers.some(prayer => (
-      !prayer.name.trim() || !prayer.body.trim() || prayer.body.length > 200000 || prayer.bodyHtml.length > 500000
-    ))
-  : false)
-const importNeedsRootPrayerDestination = computed(() => Boolean(
-  importJson.value?.prayers.length && !importRootPrayerDestinationId.value,
-))
-
 const byParent = computed(() => {
   const map = new Map<string, AdminPrayerCategoryDto[]>()
   for (const category of categories.value) {
@@ -174,9 +103,6 @@ const allTreeRows = computed<TreeRow[]>(() => {
   }
   return rows
 })
-
-const bulkMoveDestinations = computed(() => allTreeRows.value
-  .filter(row => row.category.id !== selectedCategoryId.value))
 
 const visibleTreeRows = computed<TreeRow[]>(() => {
   const hidden = new Set<string>()
@@ -424,92 +350,18 @@ const openCreatePrayer = () => {
   prayerDialog.value?.showModal()
 }
 
-const resetImport = (preserveDocxOptions = false) => {
-  importFilename.value = ''
-  importSource.value = null
-  importJson.value = null
-  importDocxResult.value = null
-  importRootPrayerDestinationId.value = ''
-  importCategoryDestinations.value = {}
-  importError.value = ''
-  if (!preserveDocxOptions) {
-    importDocxMode.value = 'prayerbook'
-    importDocxGroupLevel.value = 1
-    importDocxPrayerLevel.value = 2
-  }
-}
-
-const openImportPrayers = (atRoot = false) => {
-  resetImport()
-  importAtRoot.value = atRoot
-  importRootPrayerDestinationId.value = atRoot ? '' : selectedCategory.value?.id || ''
-  importDialog.value?.showModal()
-}
-
-const initializeImportCategoryDestinations = () => {
-  const defaultDestination = importAtRoot.value ? '' : selectedCategory.value?.id || ''
-  importCategoryDestinations.value = Object.fromEntries(importJsonGroupRows.value.map(row => [
-    row.key,
-    row.depth === 0 ? defaultDestination : '__inherit__',
-  ]))
-}
-
-const parseDocxImport = async () => {
-  if (!importSource.value) return
-  importPending.value = true
-  importError.value = ''
-  try {
-    const result = await parsePrayerCatalogDocx(importSource.value, {
-      mode: importDocxMode.value,
-      groupLevel: importDocxGroupLevel.value === '' ? null : importDocxGroupLevel.value,
-      prayerLevel: importDocxPrayerLevel.value,
-      fallbackTitle: importFilename.value,
-    })
-    importDocxResult.value = result
-    importJson.value = result.catalog
-    initializeImportCategoryDestinations()
-  }
-  catch (error) {
-    importJson.value = null
-    importDocxResult.value = null
-    importError.value = error instanceof Error ? error.message : 'Не удалось разобрать DOCX'
-  }
-  finally {
-    importPending.value = false
-  }
-}
-
-const chooseImportFile = async (event: Event) => {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  resetImport(true)
-  importRootPrayerDestinationId.value = importAtRoot.value ? '' : selectedCategory.value?.id || ''
-  importFilename.value = file.name
-  if (!/\.(docx|json)$/i.test(file.name)) {
-    importError.value = 'Выберите файл в формате .docx или .json'
-    input.value = ''
-    return
-  }
-  if (/\.json$/i.test(file.name)) {
-    importPending.value = true
-    try {
-      if (file.size > 10 * 1024 * 1024) throw new Error('JSON должен быть не больше 10 МБ.')
-      importJson.value = parsePrayerCatalogJson(await file.text())
-      initializeImportCategoryDestinations()
-    }
-    catch (error) {
-      importJson.value = null
-      importError.value = error instanceof Error ? error.message : 'Не удалось разобрать JSON'
-    }
-    finally { importPending.value = false }
-    return
-  }
-  importSource.value = await file.arrayBuffer()
-  await parseDocxImport()
-}
-
-const changeDocxSettings = async () => { await parseDocxImport() }
+const {
+  importDialog, importAtRoot, importDocxMode, importPending, importError, importSource,
+  importFilename, importDocxGroupLevel, importDocxPrayerLevel, importDocxResult,
+  importJson, importJsonPrayerCount, importJsonCategoryCount, importRootPrayerDestinationId,
+  importJsonGroupRows, importCategoryDestinations, importItemCount, importHasInvalidNames,
+  importNeedsRootPrayerDestination, importRejections, openImportPrayers, closeImport,
+  changeDocxSettings, chooseImportFile, importPrayers,
+} = usePrayerImport(selectedCategory, loadCategories, showMessage)
+const { bulkMoveDialog, bulkMoveDestinationId, bulkMoveError, bulkMoveDestinations, openBulkMove, moveSelectedPrayers } = usePrayerBulkMove({
+  allTreeRows, selectedCategoryId, selectedPrayerIds, selectedPrayers, bulkActionsMenu, bulkPending,
+  actionPendingId, plainTextToRichHtml, loadCategories, showMessage,
+})
 
 const toggleAllSelectablePrayers = () => {
   selectedPrayerIds.value = allSelectablePrayersSelected.value ? [] : [...selectablePrayerIds.value]
@@ -550,167 +402,6 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish' | 'archive' | 'r
     bulkPending.value = false
     actionPendingId.value = ''
     bulkActionsMenu.value?.removeAttribute('open')
-  }
-}
-
-const openBulkMove = () => {
-  if (!selectedPrayers.value.length || !bulkMoveDestinations.value.length) return
-  bulkMoveDestinationId.value = ''
-  bulkMoveError.value = ''
-  bulkActionsMenu.value?.removeAttribute('open')
-  bulkMoveDialog.value?.showModal()
-}
-
-const moveSelectedPrayers = async () => {
-  if (!accessToken.value || bulkPending.value || !bulkMoveDestinationId.value || !selectedPrayers.value.length) return
-  const sourceCategoryId = selectedCategoryId.value
-  const selected = [...selectedPrayers.value]
-  let moved = 0
-  bulkPending.value = true
-  bulkMoveError.value = ''
-  actionPendingId.value = 'bulk-move'
-  try {
-    const destinationPrayers = (await listAdminPrayers(accessToken.value, bulkMoveDestinationId.value)).items
-    const destinationNames = new Set(destinationPrayers.map(prayer => prayer.name.trim().toLocaleLowerCase('ru')))
-    const duplicateNames = selected
-      .map(prayer => prayer.name.trim())
-      .filter(name => destinationNames.has(name.toLocaleLowerCase('ru')))
-    if (duplicateNames.length) {
-      const sample = duplicateNames.slice(0, 3).map(name => `«${name}»`).join(', ')
-      const rest = duplicateNames.length > 3 ? ` и ещё ${duplicateNames.length - 3}` : ''
-      throw new Error(`В выбранной группе уже есть: ${sample}${rest}. Переименуйте совпадающие записи и повторите.`)
-    }
-
-    let sortOrder = Math.max(-10, ...destinationPrayers.map(prayer => prayer.sortOrder)) + 10
-    for (const prayer of selected) {
-      await updateAdminPrayer(accessToken.value, prayer.id, {
-        categoryId: bulkMoveDestinationId.value,
-        name: prayer.name,
-        body: prayer.body,
-        bodyHtml: prayer.bodyHtml || plainTextToRichHtml(prayer.body),
-        sortOrder,
-        expectedUpdatedAt: prayer.updatedAt,
-      })
-      sortOrder += 10
-      moved += 1
-    }
-
-    bulkMoveDialog.value?.close()
-    selectedPrayerIds.value = []
-    showMessage(`Перемещено молитв и акафистов: ${moved}.`)
-    await loadCategories(sourceCategoryId)
-  }
-  catch (error) {
-    const message = error instanceof Error ? error.message : 'Не удалось переместить выбранные записи'
-    if (moved) {
-      bulkMoveDialog.value?.close()
-      showMessage(`Перемещено ${moved} из ${selected.length}. ${message}`, true)
-      await loadCategories(sourceCategoryId)
-    }
-    else bulkMoveError.value = message
-  }
-  finally {
-    bulkPending.value = false
-    actionPendingId.value = ''
-  }
-}
-
-const importPrayers = async () => {
-  if (!accessToken.value || !importItemCount.value) return
-  if (importHasInvalidNames.value) {
-    importError.value = 'Проверьте названия и тексты: молитва должна быть непустой и не превышать допустимый объём.'
-    return
-  }
-  if (importNeedsRootPrayerDestination.value) {
-    importError.value = 'Выберите категорию назначения для молитв верхнего уровня.'
-    return
-  }
-  importPending.value = true
-  importError.value = ''
-  try {
-    if (importJson.value) {
-      const knownCategories = [...categories.value]
-      const reservedSlugs = new Set(knownCategories.map(category => category.slug))
-      let imported = 0
-      let createdCategories = 0
-      let lastCategoryId = selectedCategory.value?.id || ''
-
-      const importItems = async (categoryId: string, items: PrayerJsonItem[]) => {
-        if (!items.length) return
-        const existingNames = new Set((await listAdminPrayers(accessToken.value!, categoryId)).items
-          .map(item => item.name.trim().toLocaleLowerCase('ru')))
-        const uniqueItems = items.filter((item) => {
-          const key = item.name.trim().toLocaleLowerCase('ru')
-          if (existingNames.has(key)) return false
-          existingNames.add(key)
-          return true
-        })
-        for (let offset = 0; offset < uniqueItems.length; offset += 200) {
-          const result = await importAdminPrayers(accessToken.value!, {
-            categoryId,
-            sourceFilename: importFilename.value,
-            items: uniqueItems.slice(offset, offset + 200),
-          })
-          imported += result.imported
-        }
-      }
-
-      const nextCategorySlug = (item: PrayerJsonCategory) => {
-        const fallback = item.slug.replace(/^-+|-+$/g, '') || 'group'
-        const base = (slugify(item.name) || fallback).slice(0, 150)
-        let candidate = base
-        let suffix = 2
-        while (reservedSlugs.has(candidate)) {
-          const ending = `-${suffix++}`
-          candidate = `${base.slice(0, 160 - ending.length)}${ending}`
-        }
-        reservedSlugs.add(candidate)
-        return candidate
-      }
-
-      const importCategories = async (items: PrayerJsonCategory[], parentId: string | null, parentKey: string) => {
-        for (const [index, item] of items.entries()) {
-          const key = parentKey ? `${parentKey}.${index}` : String(index)
-          const destination = importCategoryDestinations.value[key] ?? '__inherit__'
-          const categoryParentId = destination === '__inherit__' ? parentId : destination || null
-          let category = knownCategories.find(candidate => (
-            candidate.parentId === categoryParentId
-            && candidate.name.trim().toLocaleLowerCase('ru') === item.name.toLocaleLowerCase('ru')
-          ))
-          if (!category) {
-            category = await createAdminPrayerCategory(accessToken.value!, {
-              parentId: categoryParentId,
-              name: item.name.trim(),
-              slug: nextCategorySlug(item),
-              description: item.description || undefined,
-              sortOrder: item.sortOrder,
-            })
-            knownCategories.push(category)
-            createdCategories += 1
-          }
-          lastCategoryId = category.id
-          await importItems(category.id, item.prayers)
-          await importCategories(item.categories, category.id, key)
-        }
-      }
-
-      if (importJson.value.prayers.length) {
-        await importItems(importRootPrayerDestinationId.value, importJson.value.prayers)
-        lastCategoryId = importRootPrayerDestinationId.value
-      }
-      await importCategories(importJson.value.categories, importAtRoot.value ? null : selectedCategory.value?.id || null, '')
-      importDialog.value?.close()
-      showMessage(`Импортировано молитв: ${imported}. Создано категорий: ${createdCategories}. Все материалы созданы как черновики.`)
-      await loadCategories(lastCategoryId)
-      resetImport()
-      return
-    }
-  }
-  catch (error) {
-    importError.value = error instanceof Error ? error.message : 'Не удалось импортировать молитвы'
-  }
-  finally {
-    importPending.value = false
   }
 }
 
@@ -827,6 +518,9 @@ const reject = async (
     </header>
     <p class="prayer-admin__intro">Создавайте ветви любой глубины. Молитву можно добавить в любую выбранную категорию.</p>
     <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
+    <ul v-if="importRejections.length" class="prayer-import__warnings">
+      <li v-for="row in importRejections" :key="row.index">Строка {{ row.index + 1 }} — {{ row.reason }}</li>
+    </ul>
     <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
 
     <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем молитвослов…</div>
@@ -997,7 +691,7 @@ const reject = async (
       </form>
     </dialog>
 
-    <dialog ref="bulkMoveDialog" class="product-dialog" aria-labelledby="bulk-move-dialog-title">
+    <dialog ref="bulkMoveDialog" @cancel="bulkPending && $event.preventDefault()" class="product-dialog" aria-labelledby="bulk-move-dialog-title">
       <form class="product-form" @submit.prevent="moveSelectedPrayers">
         <header>
           <div><p>массовое перемещение</p><h2 id="bulk-move-dialog-title">Переместить выбранные записи</h2></div>
@@ -1021,11 +715,11 @@ const reject = async (
       </form>
     </dialog>
 
-    <dialog ref="importDialog" class="product-dialog prayer-import-dialog" aria-labelledby="prayer-import-title">
+    <dialog ref="importDialog" @cancel.prevent="closeImport" class="product-dialog prayer-import-dialog" aria-labelledby="prayer-import-title">
       <form class="product-form prayer-import" @submit.prevent="importPrayers">
         <header>
           <div><p>массовое добавление</p><h2 id="prayer-import-title">Импорт молитв</h2></div>
-          <button type="button" aria-label="Закрыть" @click="importDialog?.close()">×</button>
+          <button type="button" aria-label="Закрыть" @click="closeImport">×</button>
         </header>
 
         <div class="prayer-import__target">
@@ -1053,6 +747,7 @@ const reject = async (
         <label class="prayer-import__file">
           <span>JSON или документ Word</span>
           <input type="file" accept=".json,application/json,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseImportFile">
+          <strong v-if="importFilename">{{ importFilename }}</strong>
           <small>Для JSON используется готовая структура файла. Способ разбора DOCX задаётся выше.</small>
         </label>
 
@@ -1148,7 +843,7 @@ const reject = async (
         </template>
 
         <footer>
-          <AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton>
+          <AppButton type="button" variant="secondary" :disabled="importPending" @click="closeImport">Отмена</AppButton>
           <AppButton type="submit" :disabled="importPending || !importItemCount || importHasInvalidNames || importNeedsRootPrayerDestination">
             {{ importPending ? 'Импортируем…' : `Импортировать (${importItemCount})` }}
           </AppButton>

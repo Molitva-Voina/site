@@ -1,3 +1,4 @@
+import type { UploadBuffer } from './upload-buffer'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { request as requestHttp } from 'node:http'
@@ -9,7 +10,7 @@ const MAX_REDIRECTS = 5
 const DOWNLOAD_TIMEOUT_MS = 180_000
 
 interface DownloadedPdf {
-  data: Buffer
+  data: UploadBuffer
   filename: string
 }
 
@@ -88,12 +89,13 @@ const decodedPathFilename = (url: URL) => {
   catch { return value }
 }
 
-const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
+const requestPdf = async (url: URL, data: UploadBuffer, redirects = 0): Promise<DownloadedPdf> => {
   const target = await resolvePublicTarget(url)
   const requester = url.protocol === 'https:' ? requestHttps : requestHttp
 
   return await new Promise<DownloadedPdf>((resolve, reject) => {
     const request = requester({
+      signal: data.signal,
       protocol: url.protocol,
       hostname: target.address,
       family: target.family,
@@ -121,7 +123,7 @@ const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
           reject(createError({ statusCode: 400, message: 'Сайт вернул некорректное перенаправление.' }))
           return
         }
-        void requestPdf(redirected, redirects + 1).then(resolve, reject)
+        void requestPdf(redirected, data, redirects + 1).then(resolve, reject)
         return
       }
       if (status < 200 || status >= 300) {
@@ -137,27 +139,10 @@ const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
         return
       }
 
-      const chunks: Buffer[] = []
-      let received = 0
-      response.on('data', (chunk: Buffer) => {
-        received += chunk.length
-        if (received > MAX_PDF_BYTES) {
-          response.destroy(createError({ statusCode: 413, message: 'PDF по ссылке превышает 100 МБ.' }))
-          return
-        }
-        chunks.push(chunk)
-      })
-      response.on('error', reject)
-      response.on('end', () => {
-        const data = Buffer.concat(chunks)
-        if (data.length < 5 || data.subarray(0, 5).toString('ascii') !== '%PDF-') {
-          reject(createError({ statusCode: 415, message: 'Ссылка не ведёт на корректный PDF-файл.' }))
-          return
-        }
+      void data.write(response, MAX_PDF_BYTES, true).then(() => {
         const headerName = contentDispositionFilename(response.headers['content-disposition'])
-        const pathName = decodedPathFilename(url)
-        resolve({ data, filename: safeFilename(headerName || pathName) })
-      })
+        resolve({ data, filename: safeFilename(headerName || decodedPathFilename(url)) })
+      }, reject)
     })
 
     request.setTimeout(DOWNLOAD_TIMEOUT_MS, () => {
@@ -168,9 +153,9 @@ const requestPdf = async (url: URL, redirects = 0): Promise<DownloadedPdf> => {
   })
 }
 
-export const downloadPublicPdf = async (value: string) => {
+export const downloadPublicPdf = async (value: string, data: UploadBuffer) => {
   let url: URL
   try { url = new URL(value) }
   catch { throw createError({ statusCode: 400, message: 'В path указана некорректная интернет-ссылка.' }) }
-  return await requestPdf(url)
+  return await requestPdf(url, data)
 }

@@ -14,20 +14,20 @@ let authRecovery: AuthRecovery | null = null
 let authRecoveryPromise: Promise<string | null> | null = null
 let authRequiredHandler: AuthRequiredHandler | null = null
 let rateLimitHandler: RateLimitHandler | null = null
-let publicReadLimitedUntil = 0
+const readLimits = new Map<string, number>()
 let guestSessionIdMemory = ''
 const guestSessionStorageKey = 'molitva-guest-session-id'
 
 export const configureAuthRecovery = (recovery: AuthRecovery) => {
-  authRecovery = recovery
+  if (import.meta.client) authRecovery = recovery
 }
 
 export const configureAuthRequired = (handler: AuthRequiredHandler) => {
-  authRequiredHandler = handler
+  if (import.meta.client) authRequiredHandler = handler
 }
 
 export const configureRateLimitNotice = (handler: RateLimitHandler) => {
-  rateLimitHandler = handler
+  if (import.meta.client) rateLimitHandler = handler
 }
 
 const guestSessionId = () => {
@@ -46,10 +46,18 @@ const guestSessionId = () => {
 }
 
 const recoverAccessToken = async () => {
-  if (!authRecovery) return null
-  authRecoveryPromise ??= authRecovery().finally(() => {
-    authRecoveryPromise = null
-  })
+  if (!authRecovery) {
+    authRequiredHandler?.()
+    return null
+  }
+  authRecoveryPromise ??= authRecovery()
+    .then((token) => {
+      if (!token) authRequiredHandler?.()
+      return token
+    })
+    .finally(() => {
+      authRecoveryPromise = null
+    })
   return await authRecoveryPromise
 }
 
@@ -90,19 +98,25 @@ const isPublicReadMethod = (options: FetchOptions<'json'>) => {
   return method === 'GET' || method === 'HEAD'
 }
 
-const notifyRateLimit = (error: ApiError, anonymousRequest: boolean) => {
+const notifyRateLimit = (error: ApiError, anonymousRequest: boolean, scope: string) => {
   if (error.status !== 429) return
   const retryAfterSeconds = error.retryAfterSeconds || 60
   const publicReadLimit = error.code === 'PUBLIC_READ_RATE_LIMIT_EXCEEDED'
-  if (publicReadLimit) {
-    publicReadLimitedUntil = Math.max(publicReadLimitedUntil, Date.now() + retryAfterSeconds * 1000)
+  if (import.meta.client && anonymousRequest && publicReadLimit) {
+    readLimits.set(scope, Date.now() + retryAfterSeconds * 1000)
   }
   if (!anonymousRequest || publicReadLimit) rateLimitHandler?.(retryAfterSeconds)
 }
 
-export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> = {}) => {
+export const apiRequest = async <T>(
+  path: string,
+  options: FetchOptions<'json'> = {},
+  { allowRecovery = true }: { allowRecovery?: boolean } = {},
+) => {
   const headers = new Headers(options.headers)
   const isAuthEndpoint = path.startsWith('/api/v1/auth/')
+  const scope = path.split(/[?#]/, 1)[0]!.match(/^\/(?:api\/)?v1\/[a-z-]+/)?.[0] ?? 'other'
+  const publicReadLimitedUntil = import.meta.client ? readLimits.get(scope) ?? 0 : 0
   const publicReadRequest = isPublicReadMethod(options)
   if (!headers.has('accept')) headers.set('accept', 'application/json')
   if (!headers.has('authorization') && !isAuthEndpoint) {
@@ -118,7 +132,7 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
       details: [],
       retryAfterSeconds,
     })
-    notifyRateLimit(error, true)
+    rateLimitHandler?.(retryAfterSeconds)
     throw error
   }
   const request = () => $fetch<ApiEnvelope<T>>(path, {
@@ -135,26 +149,22 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
   }
   catch (error) {
     const normalized = normalizeApiError(error)
-    if (!isAuthEndpoint) notifyRateLimit(normalized, !headers.has('authorization'))
+    if (!isAuthEndpoint) notifyRateLimit(normalized, !headers.has('authorization'), scope)
     const pendingAccountToken = normalized.code === 'AUTH_INVALID'
       && /аккаунт находится на модерации/i.test(normalized.message)
-    const isAuthRefresh = path === '/api/v1/auth/refresh'
-    if (normalized.status === 401 && !headers.has('authorization') && !isAuthRefresh) {
+    if (isAuthEndpoint || import.meta.server) throw normalized
+    if (normalized.status === 401 && !headers.has('authorization')) {
       authRequiredHandler?.()
       throw normalized
     }
-    const mayRecover = normalized.status === 401
+    const mayRecover = allowRecovery && normalized.status === 401
       && headers.has('authorization')
-      && !isAuthRefresh
       && !pendingAccountToken
 
     if (!mayRecover) throw normalized
 
     const token = await recoverAccessToken()
-    if (!token) {
-      authRequiredHandler?.()
-      throw normalized
-    }
+    if (!token) throw normalized
     headers.set('authorization', `Bearer ${token}`)
 
     try {
@@ -162,7 +172,7 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
     }
     catch (retryError) {
       const retryNormalized = normalizeApiError(retryError)
-      notifyRateLimit(retryNormalized, false)
+      notifyRateLimit(retryNormalized, false, scope)
       if (retryNormalized.status === 401) authRequiredHandler?.()
       throw retryNormalized
     }

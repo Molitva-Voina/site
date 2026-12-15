@@ -53,9 +53,11 @@ const audioBlocked = ref(false)
 const volume = ref(0.85)
 const elapsedSeconds = ref(0)
 
-let connectionId = ''
-let guestToken = ''
+type Attempt = { session: string, token?: string | null, guest: string, id: string, checking?: boolean, ttl?: number }
+let activeAttempt: Attempt | undefined
+let endNegotiation: (() => void) | undefined
 let mediaAccessVersion = props.initialMediaAccessVersion || ''
+let expiryTimer: ReturnType<typeof setTimeout> | undefined
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined
 let pingTimer: ReturnType<typeof setInterval> | undefined
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -149,6 +151,8 @@ const startVisualizer = (stream: MediaStream) => {
 }
 
 const clearTimers = () => {
+  if (expiryTimer) clearTimeout(expiryTimer)
+  expiryTimer = undefined
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   if (pingTimer) clearInterval(pingTimer)
   if (reconnectTimer) clearTimeout(reconnectTimer)
@@ -180,6 +184,7 @@ const stopPeer = () => {
 
 const stopMedia = () => {
   mediaGeneration += 1
+  endNegotiation?.()
   if (pingTimer) clearInterval(pingTimer)
   pingTimer = undefined
   if (socket) {
@@ -226,10 +231,13 @@ const openMetronome = async (access: PrayerMediaAccessDto, offer: string, genera
   if (generation !== mediaGeneration || role.value !== 'speaker') return
   metronomePeer?.close()
   metronomePeer = new RTCPeerConnection({ iceServers: iceServers(access) })
+  const metronome = metronomePeer
   metronomePeer.onicecandidate = event => {
+    if (generation !== mediaGeneration || metronomePeer !== metronome) return
     if (event.candidate) send({ type: 'iceMtr', candidate: event.candidate.toJSON() })
   }
   metronomePeer.ontrack = event => {
+    if (generation !== mediaGeneration || metronomePeer !== metronome) return
     const stream = event.streams[0]
     if (!stream || !metronomeAudio) return
     metronomeAudio.srcObject = stream
@@ -237,8 +245,11 @@ const openMetronome = async (access: PrayerMediaAccessDto, offer: string, genera
     void play(metronomeAudio)
   }
   await metronomePeer.setRemoteDescription({ type: 'offer', sdp: offer })
+  if (generation !== mediaGeneration || metronomePeer !== metronome) return
   const answer = await metronomePeer.createAnswer()
+  if (generation !== mediaGeneration || metronomePeer !== metronome) return
   await metronomePeer.setLocalDescription(answer)
+  if (generation !== mediaGeneration || metronomePeer !== metronome) return
   send({ type: 'answerMtr', sdp: answer.sdp })
 }
 
@@ -247,7 +258,9 @@ const startWebRtc = async (access: PrayerMediaAccessDto, generation: number) => 
   status.value = 'negotiating'
   stopPeer()
   peer = new RTCPeerConnection({ iceServers: iceServers(access) })
+  const negotiating = peer
   peer.onicecandidate = event => {
+    if (generation !== mediaGeneration || peer !== negotiating) return
     if (event.candidate) send({ type: 'ice', candidate: event.candidate.toJSON() })
   }
   peer.oniceconnectionstatechange = () => {
@@ -259,6 +272,7 @@ const startWebRtc = async (access: PrayerMediaAccessDto, generation: number) => 
     if (peer.iceConnectionState === 'failed') scheduleReconnect()
   }
   peer.ontrack = event => {
+    if (generation !== mediaGeneration || peer !== negotiating) return
     const stream = event.streams[0]
     if (!stream || !remoteAudio.value) return
     remoteAudio.value.srcObject = stream
@@ -268,9 +282,14 @@ const startWebRtc = async (access: PrayerMediaAccessDto, generation: number) => 
 
   if (role.value === 'speaker') {
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       })
+      if (generation !== mediaGeneration || peer !== negotiating) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
+      localStream = stream
       localStream.getAudioTracks().forEach(track => {
         track.enabled = !microphoneMuted.value
         peer?.addTrack(track, localStream!)
@@ -285,35 +304,47 @@ const startWebRtc = async (access: PrayerMediaAccessDto, generation: number) => 
   }
 
   const offer = await peer.createOffer({ offerToReceiveAudio: true })
+  if (generation !== mediaGeneration || peer !== negotiating) return
   await peer.setLocalDescription(offer)
+  if (generation !== mediaGeneration || peer !== negotiating) return
   send({ type: 'offer', sdp: offer.sdp })
 }
 
 const scheduleReconnect = () => {
-  if (manualDisconnect || !connectionId || reconnectTimer) return
+  if (manualDisconnect || !activeAttempt?.id || reconnectTimer) return
   status.value = 'reconnecting'
   const delay = Math.min(15_000, 1000 * 2 ** reconnectAttempt)
   reconnectAttempt += 1
   reconnectTimer = setTimeout(() => {
     reconnectTimer = undefined
-    void openMedia().catch(handleFailure)
+    const attempt = activeAttempt
+    void openMedia().catch(error => { if (attempt === activeAttempt) handleFailure(error) })
   }, delay)
 }
 
 const handleFailure = (error: unknown) => {
   errorMessage.value = error instanceof Error ? error.message : 'Не удалось подключиться к эфиру'
-  if (connectionId && !manualDisconnect) scheduleReconnect()
+  const failure = error as { status?: number, code?: string, message?: string } | null
+  if ([401, 403, 404, 410].includes(failure?.status ?? 0)
+    || (failure?.status === 409 && failure.code !== 'MEDIA_ROOM_NOT_READY')) {
+    void disconnect(false)
+    errorMessage.value = failure?.message ?? 'Доступ к эфиру завершён'
+    status.value = 'error'
+    return
+  }
+  if (activeAttempt?.id && !manualDisconnect) scheduleReconnect()
   else status.value = 'error'
 }
 
 const openMedia = async () => {
-  if (!connectionId || manualDisconnect) return
+  if (!activeAttempt?.id || manualDisconnect) return
   stopMedia()
   const generation = mediaGeneration
   status.value = reconnectAttempt ? 'reconnecting' : 'connecting'
-  const access = guestToken
-    ? await getGuestPrayerMediaAccess(props.sessionId, connectionId, guestToken)
-    : await getPrayerMediaAccess(props.accessToken!, props.sessionId, connectionId)
+  const { session, id, token, guest } = activeAttempt
+  const access = guest
+    ? await getGuestPrayerMediaAccess(session, id, guest)
+    : await getPrayerMediaAccess(token!, session, id)
   if (generation !== mediaGeneration || manualDisconnect) return
   role.value = access.role
   emit('roleChange', access.role)
@@ -323,6 +354,17 @@ const openMedia = async () => {
     let metronomeHandled = false
     const ws = new WebSocket(access.websocketUrl)
     socket = ws
+    let settled = false
+    const finish = (error?: unknown) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      endNegotiation = undefined
+      if (error) reject(error)
+      else resolve()
+    }
+    const timer = setTimeout(() => finish(new Error('Время подключения к медиасерверу истекло')), 20_000)
+    endNegotiation = () => finish()
     ws.onopen = () => {
       if (generation !== mediaGeneration) return
       pingTimer = setInterval(() => send({ type: 'ping' }), 25_000)
@@ -335,10 +377,11 @@ const openMedia = async () => {
         if (message.type === 'pong') return
         if (message.type === 'answer' && typeof message.sdp === 'string' && peer) {
           await peer.setRemoteDescription({ type: 'answer', sdp: message.sdp })
+          if (generation !== mediaGeneration) return
           status.value = 'connected'
           errorMessage.value = ''
           reconnectAttempt = 0
-          resolve()
+          finish()
           return
         }
         if (message.type === 'ice' && message.candidate && peer) {
@@ -362,23 +405,38 @@ const openMedia = async () => {
             await openMetronome(access, message.offerMtr, generation)
           }
         }
-      })().catch(reject)
+      })().catch(finish)
     }
-    ws.onerror = () => reject(new Error('Нет соединения с медиасервером'))
+    ws.onerror = () => finish(new Error('Нет соединения с медиасервером'))
     ws.onclose = () => {
-      if (generation === mediaGeneration && !manualDisconnect) scheduleReconnect()
+      if (!settled) finish(new Error('Медиасервер закрыл соединение'))
+      else if (generation === mediaGeneration && !manualDisconnect) scheduleReconnect()
     }
   })
 }
 
-const heartbeat = async () => {
-  if (!connectionId || manualDisconnect) return
+const renewPresence = (attempt: Attempt) => {
+  if (attempt !== activeAttempt || !attempt.ttl) return
+  if (expiryTimer) clearTimeout(expiryTimer)
+  expiryTimer = setTimeout(() => {
+    if (attempt === activeAttempt) handleFailure({ status: 410, message: 'Срок подключения истёк' })
+  }, attempt.ttl * 1000)
+}
+
+const heartbeat = async (attempt: Attempt) => {
+  if (attempt !== activeAttempt || attempt.checking) return
+  const { session, id, token, guest } = attempt
+  if (!activeAttempt?.id || manualDisconnect) return
+  attempt.checking = true
   try {
-    if (guestToken) {
-      await heartbeatGuestPrayerConnection(props.sessionId, connectionId, guestToken)
+    if (guest) {
+      await heartbeatGuestPrayerConnection(session, id, guest)
+      renewPresence(attempt)
       return
     }
-    const current = await heartbeatPrayerConnection(props.accessToken!, props.sessionId, connectionId)
+    const current = await heartbeatPrayerConnection(token!, session, id)
+    if (attempt !== activeAttempt) return
+    renewPresence(attempt)
     const roleChanged = current.voiceRole !== role.value
     const versionChanged = Boolean(mediaAccessVersion && current.mediaAccessVersion !== mediaAccessVersion)
     mediaAccessVersion = current.mediaAccessVersion
@@ -389,56 +447,63 @@ const heartbeat = async () => {
     if (roleChanged || versionChanged) await openMedia()
   }
   catch (error) {
-    handleFailure(error)
+    if (attempt === activeAttempt) handleFailure(error)
   }
+  finally { attempt.checking = false }
+}
+
+const closeAttempt = async ({ session, token, guest, id }: Attempt) => {
+  if (!id) return
+  if (guest) await closeGuestPrayerConnection(session, id, guest).catch(() => undefined)
+  else if (token) await closePrayerConnection(token, session, id).catch(() => undefined)
 }
 
 const connect = async () => {
-  if (active.value) return
+  if (active.value || activeAttempt) return
+  const attempt: Attempt = { session: props.sessionId, token: props.accessToken, guest: '', id: '' }
+  activeAttempt = attempt
   manualDisconnect = false
   errorMessage.value = ''
   status.value = 'connecting'
+  const { session, token } = attempt
   try {
-    const connection = props.accessToken
-      ? await (async () => {
-          await joinPrayerSession(props.accessToken!, props.sessionId)
-          emit('joined')
-          return await createPrayerConnection(props.accessToken!, props.sessionId)
-        })()
-      : await (async () => {
-          const admission = await issueGuestPrayerAccess(props.sessionId)
-          guestToken = admission.guestToken
-          return await createGuestPrayerConnection(props.sessionId, guestToken)
-        })()
-    connectionId = connection.connectionId
-    heartbeatTimer = setInterval(() => { void heartbeat() }, Math.max(5, connection.heartbeatIntervalSeconds) * 1000)
+    if (token) {
+      await joinPrayerSession(token, session)
+      if (attempt !== activeAttempt) return
+      emit('joined')
+    }
+    else {
+      attempt.guest = (await issueGuestPrayerAccess(session)).guestToken
+    }
+    if (attempt !== activeAttempt) return
+    const connection = token
+      ? await createPrayerConnection(token, session)
+      : await createGuestPrayerConnection(session, attempt.guest)
+    attempt.id = connection.connectionId
+    if (attempt !== activeAttempt) return await closeAttempt(attempt)
+    attempt.ttl = connection.presenceTtlSeconds
+    renewPresence(attempt)
+    heartbeatTimer = setInterval(() => { void heartbeat(attempt) }, Math.max(5, connection.heartbeatIntervalSeconds) * 1000)
     await openMedia()
   }
   catch (error) {
-    await disconnect()
+    if (attempt !== activeAttempt) return
+    const closing = disconnect()
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось подключиться к эфиру'
     status.value = 'error'
+    await closing
   }
 }
 
 const disconnect = async (closeRemote = true) => {
+  const attempt = activeAttempt
+  activeAttempt = undefined
   manualDisconnect = true
   clearTimers()
   stopMedia()
-  const activeConnectionId = connectionId
-  const activeGuestToken = guestToken
-  connectionId = ''
-  guestToken = ''
   reconnectAttempt = 0
-  if (closeRemote && activeConnectionId) {
-    if (activeGuestToken) {
-      await closeGuestPrayerConnection(props.sessionId, activeConnectionId, activeGuestToken).catch(() => undefined)
-    }
-    else if (props.accessToken) {
-      await closePrayerConnection(props.accessToken, props.sessionId, activeConnectionId).catch(() => undefined)
-    }
-  }
   status.value = 'idle'
+  if (closeRemote && attempt) await closeAttempt(attempt)
 }
 
 const toggleMicrophone = () => {
@@ -484,8 +549,10 @@ watch(
 )
 
 watch(() => props.initialRole, (value) => {
-  if (!connectionId) role.value = value === 'speaker' ? 'speaker' : 'listener'
+  if (!activeAttempt?.id) role.value = value === 'speaker' ? 'speaker' : 'listener'
 })
+
+watch(() => props.sessionId, () => { void disconnect() })
 
 onMounted(() => {
   metronomeAudio = new Audio()

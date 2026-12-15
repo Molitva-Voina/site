@@ -114,12 +114,13 @@ export const listPrayerApprovals = async (
   accessToken: string,
   status = 'pending',
   scope: 'community' | 'global' = 'community',
+  cursor?: string,
 ) => {
   const response = await apiRequest<PrayerApprovalDto[]>('/api/v1/moderation/approvals', {
-    query: { limit: 100, status, scope },
+    query: { limit: 100, status, scope, cursor },
     headers: authHeaders(accessToken),
   })
-  return response.data
+  return { items: response.data, nextCursor: response.meta?.nextCursor ?? null }
 }
 
 export const decidePrayerApproval = async (

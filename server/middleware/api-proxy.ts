@@ -2,6 +2,9 @@ import type { H3Event } from 'h3'
 
 const contentPrefixes = [
   '/api/v1/prayer-categories',
+  '/api/v1/occupations',
+  '/api/v1/admin/occupations',
+  '/api/v1/admin/prayer-import-runs',
   '/api/v1/prayers',
   '/api/v1/legal-documents',
   '/api/v1/library',
@@ -22,7 +25,7 @@ const identityAdminPrefixes = [
   '/api/v1/admin/permissions',
 ]
 
-const startsWithAny = (path: string, prefixes: string[]) => prefixes.some(prefix => path.startsWith(prefix))
+const startsWithAny = (path: string, prefixes: string[]) => prefixes.some(prefix => path === prefix || path.startsWith(prefix + '/'))
 
 const isDevelopmentHost = (hostname: string) => hostname === 'localhost'
   || hostname === '127.0.0.1'
@@ -51,7 +54,10 @@ export default defineEventHandler(async (event) => {
   if (!path.startsWith('/api/') && !path.startsWith('/v1/')) return
 
   const config = useRuntimeConfig(event)
-  const shouldProxy = path.startsWith('/api/v1/auth')
+  const shouldProxy = path === '/api/v1/dioceses'
+    || path === '/api/v1/contact-channels'
+    || path === '/v1/group-invitations/accept'
+    || path.startsWith('/api/v1/auth')
     || path.startsWith('/api/v1/me')
     || path.startsWith('/api/v1/users')
     || path.startsWith('/v1/groups')

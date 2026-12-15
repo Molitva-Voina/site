@@ -204,8 +204,8 @@ const handleCmsAction = (event: MouseEvent, href: string) => {
 const publishLanding = async () => {
   inlineEditor.value?.stagePendingChanges()
   try {
-    await landingEditor.publish()
-    inlineEditor.value?.markPendingChangesSaved()
+    const result = await landingEditor.publish()
+    if (result.unchanged) inlineEditor.value?.markPendingChangesSaved()
   }
   catch {
     // useLandingEditor exposes the localized error in the toolbar.
@@ -522,9 +522,9 @@ useHead({
           aria-expanded="true"
           @click="editorToolbarCollapsed = true"
         >›</button>
-        <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
+        <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.pendingChanges.value ? 'Есть несохранённые изменения' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
         <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
-        <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
+        <button type="button" :disabled="landingEditor.saving.value || landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
         <NuxtLink to="/landing">Завершить</NuxtLink>
       </div>
     </Transition>

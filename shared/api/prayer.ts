@@ -9,6 +9,10 @@ import type {
   PrayerSpeakerRequestDto,
 } from './types'
 
+export function liveParticipantCount(session: PrayerSessionDto | null | undefined, visibleOnlineMembers: number) {
+  return session?.onlineCount ?? (visibleOnlineMembers + (session?.guestOnlineCount ?? 0))
+}
+
 export interface CreatePrayerSessionPayload {
   communityId?: string | null
   website?: string

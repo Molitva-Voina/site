@@ -21,6 +21,7 @@ WORKDIR /app
 
 COPY --from=build --chown=node:node /app/.output ./.output
 
+RUN mkdir /var/spool/library && chown node:node /var/spool/library
 USER node
 EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]

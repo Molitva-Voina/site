@@ -185,7 +185,11 @@ export const useLandingEditor = () => {
   const enabled = computed(() => canEdit.value && route.query.edit === '1')
   const pendingChanges = computed(() => dirtyKeys.value.length)
 
+  // Shared across the toolbar and the inline editor. Editing the same key
+  // twice still invalidates the response to the first change.
+  const editVersion = useState('landing-cms-edit-version', () => 0)
   const markChanged = (key: string) => {
+    editVersion.value++
     if (!dirtyKeys.value.includes(key)) dirtyKeys.value = [...dirtyKeys.value, key]
     hasDraftChanges.value = true
   }
@@ -268,7 +272,8 @@ export const useLandingEditor = () => {
     }
   }
 
-  const save = async () => {
+  const saveDraft = async () => {
+    const version = editVersion.value
     if (!auth.accessToken.value) {
       throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
     }
@@ -294,10 +299,12 @@ export const useLandingEditor = () => {
         revision.value = await acquireEditableRevision()
         revision.value = await saveLandingDraft(auth.accessToken.value, revision.value, desiredContent)
       }
-      content.value = normalizeContent(revision.value.document)
-      dirtyKeys.value = []
-      hasDraftChanges.value = publishedChecksum.value === null
-        || revision.value.checksum !== publishedChecksum.value
+      if (editVersion.value === version) {
+        content.value = normalizeContent(revision.value.document)
+        dirtyKeys.value = []
+        hasDraftChanges.value = publishedChecksum.value === null
+          || revision.value.checksum !== publishedChecksum.value
+      }
       markSaved()
       return revision.value
     }
@@ -310,7 +317,18 @@ export const useLandingEditor = () => {
     }
   }
 
+  const requireIdle = () => {
+    if (saving.value || publishing.value) throw new Error('Дождитесь сохранения предыдущих правок.')
+  }
+
+  const save = async () => {
+    requireIdle()
+    return saveDraft()
+  }
+
   const publish = async () => {
+    requireIdle()
+    const version = editVersion.value
     if (!auth.accessToken.value) {
       throw new Error('Сессия администратора недоступна. Обновите страницу и войдите снова.')
     }
@@ -322,19 +340,21 @@ export const useLandingEditor = () => {
     error.value = null
     try {
       let current = revision.value
-      if (!current || changedCount > 0 || ['DRAFT', 'REJECTED'].includes(current.status)) current = await save()
+      if (!current || changedCount > 0 || ['DRAFT', 'REJECTED'].includes(current.status)) current = await saveDraft()
       if (current.status === 'DRAFT') current = await submitLandingRevision(auth.accessToken.value, current.id)
       if (current.status !== 'IN_REVIEW') {
         throw new Error(`Ревизия в статусе ${current.status} не может быть опубликована.`)
       }
       current = await publishLandingRevision(auth.accessToken.value, current.id)
       revision.value = current
-      content.value = normalizeContent(current.document)
       publishedChecksum.value = current.checksum
-      dirtyKeys.value = []
-      hasDraftChanges.value = false
+      if (editVersion.value === version) {
+        content.value = normalizeContent(current.document)
+        dirtyKeys.value = []
+        hasDraftChanges.value = false
+      }
       markSaved()
-      return { revision: current, changedCount }
+      return { revision: current, changedCount, unchanged: editVersion.value === version }
     }
     catch (requestError) {
       error.value = requestError instanceof Error ? requestError.message : 'Не удалось опубликовать лендинг.'
@@ -346,6 +366,7 @@ export const useLandingEditor = () => {
   }
 
   const setEntries = (entries: Record<string, LandingContentEntry>) => {
+    editVersion.value++
     if (isRevisionContent(content.value)) {
       content.value = entriesIntoRevision(content.value, entries)
       return
@@ -357,6 +378,7 @@ export const useLandingEditor = () => {
   }
 
   const setRolePoints = (rolePoints: Array<Array<{ id: string, text: string }>>) => {
+    editVersion.value++
     if (!isRevisionContent(content.value)) {
       content.value = { ...content.value, rolePoints: rolePoints.map(points => points.map(point => ({ ...point }))) }
       return
@@ -418,6 +440,7 @@ export const useLandingEditor = () => {
   }
 
   const setImageAsset = (entryKey: string, assetId: string) => {
+    editVersion.value++
     if (!isRevisionContent(content.value)) throw new Error('CMS asset поддерживается только схемой лендинга v2.')
     const semanticDocument = applySemanticLandingImage(content.value, entryKey, assetId)
     if (semanticDocument) {

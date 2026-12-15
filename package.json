@@ -11,10 +11,12 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
+    "test:nitro": "node --test tests/integration/nitro-proxy.test.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@nuxtjs/color-mode": "^3.5.2",
+    "busboy": "1.6.0",
     "jszip": "3.10.1",
     "nuxt": "^3.19.2",
     "pdfjs-dist": "^6.3.289",
@@ -22,6 +24,7 @@
     "vue-router": "^4.6.3"
   },
   "devDependencies": {
+    "@types/busboy": "^1.5.5",
     "@types/node": "24.0.0",
     "typescript": "^5.9.3",
     "vue-tsc": "^3.1.1"

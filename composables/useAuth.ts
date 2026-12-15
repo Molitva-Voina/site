@@ -43,15 +43,19 @@ export const useAuth = () => {
   const setGuest = (value: boolean) => {
     guest.value = value
     if (import.meta.client) {
-      if (value) sessionStorage.setItem(guestStorageKey, '1')
-      else sessionStorage.removeItem(guestStorageKey)
+      try {
+        if (value) sessionStorage.setItem(guestStorageKey, '1')
+        else sessionStorage.removeItem(guestStorageKey)
+      }
+      catch { /* Storage can be disabled. Keep the in-memory state. */ }
     }
   }
 
   const hydrateSession = async (token: string) => {
     const [currentUser, registration] = await Promise.all([
-      currentUserRequest(token),
-      registrationStatusRequest(token),
+      // A freshly issued token cannot be recovered by awaiting the same refresh.
+      currentUserRequest(token, false),
+      registrationStatusRequest(token, false),
     ])
     user.value = currentUser
     registrationStatus.value = registration
@@ -77,8 +81,9 @@ export const useAuth = () => {
         clearAuth()
         setGuest(true)
         bootstrapped.value = true
+        return null
       }
-      return null
+      throw error
     }
   })
 
@@ -99,12 +104,13 @@ export const useAuth = () => {
     bootstrapPromise = (async () => {
       bootstrapPending.value = true
       bootstrapError.value = null
-      guest.value = sessionStorage.getItem(guestStorageKey) === '1'
-      if (guest.value) {
-        bootstrapped.value = true
-        return null
-      }
       try {
+        try { guest.value = sessionStorage.getItem(guestStorageKey) === '1' }
+        catch { /* Fall back to the in-memory guest flag. */ }
+        if (guest.value) {
+          bootstrapped.value = true
+          return null
+        }
         const currentUser = await refresh()
         bootstrapped.value = true
         return currentUser
