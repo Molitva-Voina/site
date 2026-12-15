@@ -50,6 +50,10 @@ const request = await useAsyncData(
 )
 
 const communities = computed(() => request.data.value.communities)
+const communityOptions = computed(() => [
+  { value: 'all', label: 'Все сообщества' },
+  ...communities.value.map(community => ({ value: community.id, label: community.name })),
+])
 const visibleSchedules = computed(() => request.data.value.schedules
   .filter(item => selectedCommunityId.value === 'all' || item.community.id === selectedCommunityId.value))
 const scheduleDays = computed(() => weekdays.map(day => ({
@@ -132,18 +136,14 @@ useSeoMeta({
           Не удалось загрузить расписание {{ request.data.value.failedCommunities }} сообществ. Доступные расписания показаны ниже.
         </p>
 
-        <div v-if="communities.length > 1" class="schedule-community-filter" aria-label="Фильтр по сообществу">
-          <button type="button" :class="{ active: selectedCommunityId === 'all' }" @click="selectedCommunityId = 'all'">Все сообщества</button>
-          <button
-            v-for="community in communities"
-            :key="community.id"
-            type="button"
-            :class="{ active: selectedCommunityId === community.id }"
-            @click="selectedCommunityId = community.id"
-          >
-            <span aria-hidden="true">{{ communityMark(community) }}</span>{{ community.name }}
-          </button>
-        </div>
+        <AppSelect
+          v-if="communities.length > 1"
+          v-model="selectedCommunityId"
+          class="schedule-community-filter"
+          label="Фильтр по сообществу"
+          :options="communityOptions"
+          hide-label
+        />
 
         <div v-if="!hasWindows" class="product-empty-state">
           <span aria-hidden="true">◷</span>

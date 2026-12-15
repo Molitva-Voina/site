@@ -7,8 +7,7 @@ import {
 import type { PrayerNotificationDto } from '~/shared/api/types'
 
 const auth = useAuth()
-const root = ref<HTMLElement | null>(null)
-const open = ref(false)
+const dropdown = ref<{ close: () => void } | null>(null)
 const loading = ref(false)
 const error = ref('')
 const items = ref<PrayerNotificationDto[]>([])
@@ -63,11 +62,6 @@ const refresh = async (showLoading = false) => {
   }
 }
 
-const toggle = async () => {
-  open.value = !open.value
-  if (open.value) await refresh(true)
-}
-
 const select = async (notification: PrayerNotificationDto) => {
   const token = auth.accessToken.value
   if (token && !notification.readAt) {
@@ -80,7 +74,7 @@ const select = async (notification: PrayerNotificationDto) => {
       // Navigation remains available if acknowledging the notification fails.
     }
   }
-  open.value = false
+  dropdown.value?.close()
   if (toast.value?.id === notification.id) toast.value = null
   if (notification.actionUrl) await navigateTo(notification.actionUrl)
 }
@@ -91,10 +85,6 @@ const markAll = async () => {
   const result = await markAllPrayerNotificationsRead(token)
   items.value = items.value.map(item => item.readAt ? item : { ...item, readAt: result.readAt })
   unreadCount.value = 0
-}
-
-const handleOutside = (event: PointerEvent) => {
-  if (open.value && root.value && !root.value.contains(event.target as Node)) open.value = false
 }
 
 watch(() => auth.accessToken.value, (token) => {
@@ -114,12 +104,10 @@ const refreshVisibleInbox = () => {
 }
 
 onMounted(() => {
-  document.addEventListener('pointerdown', handleOutside)
   document.addEventListener('visibilitychange', refreshVisibleInbox)
   window.addEventListener('focus', refreshVisibleInbox)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', handleOutside)
   document.removeEventListener('visibilitychange', refreshVisibleInbox)
   window.removeEventListener('focus', refreshVisibleInbox)
   if (pollTimer) clearInterval(pollTimer)
@@ -128,26 +116,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="notification-center">
-    <button
-      type="button"
-      class="notification-center__trigger"
-      aria-label="Уведомления"
-      :aria-expanded="open"
-      @click="toggle"
+  <div class="notification-center">
+    <AppDropdown
+      ref="dropdown"
+      label="Уведомления"
+      trigger-class="notification-center__trigger"
+      :min-width="390"
+      :max-height="494"
+      @open="refresh(true)"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
-      <span v-if="unreadCount" class="notification-center__badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
-    </button>
-    <section v-if="open" class="notification-center__panel" aria-label="Центр уведомлений">
-      <header>
+      <template #trigger>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+        <span v-if="unreadCount" class="notification-center__badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+      </template>
+      <header class="notification-center__header">
         <div><strong>Уведомления</strong><small v-if="unreadCount">Новых: {{ unreadCount }}</small></div>
-        <button v-if="unreadCount" type="button" @click="markAll">Прочитать все</button>
+        <button v-if="unreadCount" type="button" @click.stop="markAll">Прочитать все</button>
       </header>
       <p v-if="loading && !items.length" class="notification-center__state">Загружаем…</p>
       <p v-else-if="error" class="notification-center__state notification-center__state--error">{{ error }}</p>
       <p v-else-if="!items.length" class="notification-center__state">Новых уведомлений пока нет.</p>
-      <div v-else class="notification-center__list">
+      <template v-else>
         <button
           v-for="notification in items"
           :key="notification.id"
@@ -159,8 +148,8 @@ onBeforeUnmount(() => {
           <span class="notification-center__dot" aria-hidden="true" />
           <span><strong>{{ notification.title }}</strong><span>{{ relativeStart(notification) }}</span><small>{{ createdLabel(notification.createdAt) }}</small></span>
         </button>
-      </div>
-    </section>
+      </template>
+    </AppDropdown>
     <Transition name="notification-toast">
       <button
         v-if="toast"
@@ -179,21 +168,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .notification-center { position: relative; }
-.notification-center__trigger { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #e9ebec; border-radius: 50%; background: #fff; color: #405189; cursor: pointer; }
-.notification-center__trigger:hover { background: #f3f6f9; }
+:deep(.notification-center__trigger) { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #e9ebec; border-radius: 50%; background: #fff; color: #405189; cursor: pointer; }
+:deep(.notification-center__trigger:hover) { background: #f3f6f9; }
 .notification-center__trigger svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .notification-center__badge { position: absolute; top: -4px; right: -5px; min-width: 19px; height: 19px; display: grid; place-items: center; padding: 0 5px; border: 2px solid #fff; border-radius: 999px; background: #f06548; color: #fff; font-size: 10px; font-weight: 800; }
-.notification-center__panel { position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(390px, calc(100vw - 24px)); overflow: hidden; border: 1px solid #e9ebec; border-radius: 14px; background: #fff; box-shadow: 0 18px 48px rgba(30, 32, 55, .2); }
-.notification-center__panel > header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e9ebec; }
-.notification-center__panel > header div { display: grid; gap: 2px; }
-.notification-center__panel > header strong { color: #344054; font-size: 15px; }
-.notification-center__panel > header small { color: #878a99; font-size: 11px; }
-.notification-center__panel > header button { padding: 6px 0; border: 0; background: transparent; color: #405189; font-size: 12px; font-weight: 700; cursor: pointer; }
-.notification-center__list { max-height: min(430px, 62dvh); overflow-y: auto; }
-.notification-center__item { position: relative; width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 10px; padding: 14px 16px; border: 0; border-bottom: 1px solid #f0f1f3; background: #fff; color: #495057; font: inherit; text-align: left; cursor: pointer; }
-.notification-center__item:hover { background: #f8f9fa; }
-.notification-center__item--unread { background: #f1f3fa; }
-.notification-center__dot { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.notification-center__header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e9ebec; }
+.notification-center__header div { display: grid; gap: 2px; }
+.notification-center__header strong { color: #344054; font-size: 15px; }
+.notification-center__header small { color: #878a99; font-size: 11px; }
+.notification-center__header button { padding: 6px 0; border: 0; background: transparent; color: #405189; font-size: 12px; font-weight: 700; cursor: pointer; }
+.notification-center .notification-center__item { align-items: flex-start; }
+.notification-center__item--unread { font-weight: 500; }
+.notification-center__dot { flex: none; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }
 .notification-center__item--unread .notification-center__dot { background: #405189; }
 .notification-center__item > span:last-child { min-width: 0; display: grid; gap: 4px; }
 .notification-center__item strong { overflow-wrap: anywhere; color: #344054; font-size: 13px; }
@@ -209,8 +195,7 @@ onBeforeUnmount(() => {
 .notification-toast-enter-active, .notification-toast-leave-active { transition: opacity .22s ease, transform .22s ease; }
 .notification-toast-enter-from, .notification-toast-leave-to { opacity: 0; transform: translateY(14px); }
 @media (max-width: 991px) {
-  .notification-center__trigger { width: 48px; height: 48px; border-color: rgba(64, 81, 137, .14); background: rgba(255, 255, 255, .94); box-shadow: 0 8px 24px rgba(56, 65, 74, .14); backdrop-filter: blur(16px); }
-  .notification-center__panel { position: fixed; top: 70px; right: 12px; left: 12px; width: auto; max-height: calc(100dvh - 166px); }
+  :deep(.notification-center__trigger) { width: 48px; height: 48px; border-color: rgba(64, 81, 137, .14); background: rgba(255, 255, 255, .94); box-shadow: 0 8px 24px rgba(56, 65, 74, .14); backdrop-filter: blur(16px); }
   .notification-center__toast { right: 12px; bottom: 104px; width: calc(100vw - 24px); }
 }
 </style>

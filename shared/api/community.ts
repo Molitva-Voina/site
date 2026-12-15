@@ -90,13 +90,14 @@ export const getMyCommunities = async (accessToken: string, limit = 50) => {
   return withCommunityCovers(response.data, accessToken)
 }
 
-export const getAllMyCommunities = async (accessToken: string, signal?: AbortSignal) => {
+// Selectors need all pages, but no per-community cover downloads.
+const getCommunityChoices = async (accessToken: string | null, signal?: AbortSignal) => {
   const communities: CommunityDto[] = []
   let cursor: string | undefined
 
   do {
     signal?.throwIfAborted()
-    const response = await apiRequest<CommunityDto[]>('/v1/groups/my', {
+    const response = await apiRequest<CommunityDto[]>(accessToken === null ? '/v1/groups' : '/v1/groups/my', {
       query: { limit: 100, ...(cursor ? { cursor } : {}) },
       headers: authHeaders(accessToken),
       signal,
@@ -107,6 +108,12 @@ export const getAllMyCommunities = async (accessToken: string, signal?: AbortSig
 
   return communities
 }
+
+export const getAllMyCommunities = (accessToken: string, signal?: AbortSignal) =>
+  getCommunityChoices(accessToken, signal)
+
+export const getAllPublicCommunities = (signal?: AbortSignal) =>
+  getCommunityChoices(null, signal)
 
 export const getCommunity = async (id: string, accessToken?: string | null) => {
   const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {

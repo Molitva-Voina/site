@@ -61,7 +61,6 @@ const importDocxResult = ref<DocxPrayerCatalogResult | null>(null)
 const importError = ref('')
 const selectedPrayerIds = ref<string[]>([])
 const bulkPending = ref(false)
-const bulkActionsMenu = ref<HTMLDetailsElement | null>(null)
 const bulkMoveDialog = ref<HTMLDialogElement | null>(null)
 const bulkMoveDestinationId = ref('')
 const bulkMoveError = ref('')
@@ -580,7 +579,6 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish' | 'archive' | 'r
   finally {
     bulkPending.value = false
     actionPendingId.value = ''
-    bulkActionsMenu.value?.removeAttribute('open')
   }
 }
 
@@ -588,7 +586,6 @@ const openBulkMove = () => {
   if (!selectedPrayers.value.length || !bulkMoveDestinations.value.length) return
   bulkMoveDestinationId.value = ''
   bulkMoveError.value = ''
-  bulkActionsMenu.value?.removeAttribute('open')
   bulkMoveDialog.value?.showModal()
 }
 
@@ -900,30 +897,24 @@ const reject = async (
               <h3>{{ selectedCategory.name }}</h3>
               <p>{{ selectedCategory.description || 'Описание категории не добавлено.' }}</p>
             </div>
-            <details class="prayer-action-menu prayer-category-header__actions">
-              <summary>Действия категории</summary>
-              <div class="prayer-action-menu__panel">
-                <AppButton variant="secondary" @click="openCreateCategory(selectedCategory.id)">Подкатегория</AppButton>
-                <AppButton variant="secondary" @click="openEditCategory(selectedCategory)">Переименовать / переместить</AppButton>
-                <AppButton variant="secondary" @click="openImportPrayers(false)">Импортировать</AppButton>
-                <AppButton @click="openCreatePrayer">Добавить молитву</AppButton>
-              </div>
-            </details>
+            <AppDropdown class="prayer-category-header__actions" label="Действия категории">
+              <button type="button" @click="openCreateCategory(selectedCategory.id)">Подкатегория</button>
+              <button type="button" @click="openEditCategory(selectedCategory)">Переименовать / переместить</button>
+              <button type="button" @click="openImportPrayers(false)">Импортировать</button>
+              <button type="button" @click="openCreatePrayer">Добавить молитву</button>
+            </AppDropdown>
           </header>
 
-          <details class="prayer-action-menu content-workflow-actions">
-            <summary>Статус и модерация категории</summary>
-            <div class="prayer-action-menu__panel">
-              <AppButton v-if="(selectedCategory.status === 'DRAFT' && canReview) || selectedCategory.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, selectedCategory.status === 'DRAFT' ? 'submit' : 'restore')">
-                {{ selectedCategory.status === 'DRAFT' ? 'Отправить на проверку' : 'Вернуть в черновик' }}
-              </AppButton>
-              <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayer-categories', selectedCategory)">Отклонить</AppButton>
-              <AppButton v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</AppButton>
-              <AppButton v-if="selectedCategory.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</AppButton>
-              <AppButton v-if="selectedCategory.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</AppButton>
-              <button v-if="['DRAFT', 'ARCHIVED'].includes(selectedCategory.status)" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию навсегда' : 'Удалить категорию навсегда' }}</button>
-            </div>
-          </details>
+          <AppDropdown class="content-workflow-actions" label="Статус и модерация категории">
+            <button type="button" v-if="(selectedCategory.status === 'DRAFT' && canReview) || selectedCategory.status === 'REJECTED'" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, selectedCategory.status === 'DRAFT' ? 'submit' : 'restore')">
+              {{ selectedCategory.status === 'DRAFT' ? 'Отправить на проверку' : 'Вернуть в черновик' }}
+            </button>
+            <button type="button" v-if="selectedCategory.status === 'IN_REVIEW' && canReview" :disabled="Boolean(actionPendingId)" @click="reject('prayer-categories', selectedCategory)">Отклонить</button>
+            <button type="button" v-if="selectedCategory.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'publish')">Опубликовать</button>
+            <button type="button" v-if="selectedCategory.status === 'PUBLISHED' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'archive')">Убрать из молитвослова</button>
+            <button type="button" v-if="selectedCategory.status === 'ARCHIVED'" :disabled="Boolean(actionPendingId)" @click="transition('prayer-categories', selectedCategory, 'restore')">Вернуть в черновик</button>
+            <button v-if="['DRAFT', 'ARCHIVED'].includes(selectedCategory.status)" class="app-dropdown__danger" type="button" :disabled="Boolean(actionPendingId)" @click="removeCategory(selectedCategory)">{{ selectedCategory.parentId ? 'Удалить подкатегорию навсегда' : 'Удалить категорию навсегда' }}</button>
+          </AppDropdown>
 
           <div v-if="prayersPending" class="product-state"><span class="product-spinner" /> Загружаем молитвы…</div>
           <div v-else-if="!prayers.length" class="prayer-list-empty"><span aria-hidden="true">☦</span><strong>В этой категории пока нет молитв</strong><p>Добавьте первую молитву или создайте дочернюю категорию.</p></div>
@@ -939,38 +930,31 @@ const reject = async (
                 <span>Выбрать все</span>
               </label>
               <span class="prayer-bulk-toolbar__count">Выбрано: {{ selectedPrayerIds.length }}</span>
-              <details ref="bulkActionsMenu" class="prayer-action-menu prayer-bulk-toolbar__actions">
-                <summary>Действия с выбранными</summary>
-                <div class="prayer-action-menu__panel">
-                <AppButton
+              <AppDropdown class="prayer-bulk-toolbar__actions" label="Действия с выбранными">
+                <button type="button"
                   v-if="canReview"
-                  variant="secondary"
                   :disabled="bulkPending || !selectedForReview.length"
                   @click="runBulkPrayerAction('submit')"
-                >На проверку ({{ selectedForReview.length }})</AppButton>
-                <AppButton
+                >На проверку ({{ selectedForReview.length }})</button>
+                <button type="button"
                   v-if="canPublish"
                   :disabled="bulkPending || !selectedForPublish.length"
                   @click="runBulkPrayerAction('publish')"
-                >Опубликовать ({{ selectedForPublish.length }})</AppButton>
-                <AppButton
+                >Опубликовать ({{ selectedForPublish.length }})</button>
+                <button type="button"
                   v-if="canPublish"
-                  variant="secondary"
                   :disabled="bulkPending || !selectedForArchive.length"
                   @click="runBulkPrayerAction('archive')"
-                >В архив ({{ selectedForArchive.length }})</AppButton>
-                <AppButton
-                  variant="secondary"
+                >В архив ({{ selectedForArchive.length }})</button>
+                <button type="button"
                   :disabled="bulkPending || !selectedForRestore.length"
                   @click="runBulkPrayerAction('restore')"
-                >В черновик ({{ selectedForRestore.length }})</AppButton>
-                <AppButton
-                  variant="secondary"
+                >В черновик ({{ selectedForRestore.length }})</button>
+                <button type="button"
                   :disabled="bulkPending || !selectedPrayerIds.length || !bulkMoveDestinations.length"
                   @click="openBulkMove"
-                >Переместить ({{ selectedPrayerIds.length }})</AppButton>
-                </div>
-              </details>
+                >Переместить ({{ selectedPrayerIds.length }})</button>
+              </AppDropdown>
             </section>
             <article v-for="prayer in prayers" :key="prayer.id" class="prayer-admin-card">
               <header>
@@ -984,20 +968,17 @@ const reject = async (
                   <span class="sr-only">Выбрать молитву «{{ prayer.name }}»</span>
                 </label>
                 <div class="prayer-admin-card__title"><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4></div>
-                <details class="prayer-action-menu prayer-admin-card__actions">
-                  <summary>Действия</summary>
-                  <div class="prayer-action-menu__panel">
-                    <AppButton variant="secondary" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</AppButton>
-                    <AppButton v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
-                      {{ prayer.status === 'DRAFT' ? 'На проверку' : 'Вернуть' }}
-                    </AppButton>
-                    <AppButton v-if="prayer.status === 'IN_REVIEW' && canReview" variant="secondary" :disabled="Boolean(actionPendingId)" @click="reject('prayers', prayer)">Отклонить</AppButton>
-                    <AppButton v-if="prayer.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'publish')">Опубликовать</AppButton>
-                    <AppButton v-if="prayer.status === 'PUBLISHED' && canPublish" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'archive')">В архив</AppButton>
-                    <AppButton v-if="prayer.status === 'ARCHIVED'" variant="secondary" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'restore')">Вернуть</AppButton>
-                    <button v-if="prayer.status === 'DRAFT'" class="text-danger-button" type="button" :disabled="Boolean(actionPendingId)" @click="removePrayer(prayer)">Удалить</button>
-                  </div>
-                </details>
+                <AppDropdown class="prayer-admin-card__actions" label="Действия">
+                  <button type="button" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</button>
+                  <button type="button" v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
+                    {{ prayer.status === 'DRAFT' ? 'На проверку' : 'Вернуть' }}
+                  </button>
+                  <button type="button" v-if="prayer.status === 'IN_REVIEW' && canReview" :disabled="Boolean(actionPendingId)" @click="reject('prayers', prayer)">Отклонить</button>
+                  <button type="button" v-if="prayer.status === 'IN_REVIEW' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'publish')">Опубликовать</button>
+                  <button type="button" v-if="prayer.status === 'PUBLISHED' && canPublish" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'archive')">В архив</button>
+                  <button type="button" v-if="prayer.status === 'ARCHIVED'" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, 'restore')">Вернуть</button>
+                  <button v-if="prayer.status === 'DRAFT'" class="app-dropdown__danger" type="button" :disabled="Boolean(actionPendingId)" @click="removePrayer(prayer)">Удалить</button>
+                </AppDropdown>
               </header>
               <div v-if="prayer.bodyHtml" class="prayer-admin-card__preview prayer-rich-text" v-html="prayer.bodyHtml" />
               <p v-else>{{ prayer.body }}</p>

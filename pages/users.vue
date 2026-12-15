@@ -153,7 +153,22 @@ useSeoMeta({ title: 'Пользователи — Молитва Воина' })
       <p v-if="errorMessage" class="product-message product-message--error">{{ errorMessage }}</p>
       <div v-if="pending" class="product-state"><span class="product-spinner" /> Загружаем пользователей…</div>
       <div v-else-if="users.length" class="legacy-table-wrap"><table class="legacy-data-table"><thead><tr><th>ID</th><th>E-mail</th><th>Имя</th><th>Статус</th><th>Тип аккаунта</th><th>Действие</th></tr></thead><tbody>
-        <tr v-for="person in users" :key="person.id"><td>{{ person.id }}</td><td><span class="legacy-table-avatar">{{ person.profile.displayName.slice(0, 1).toUpperCase() }}</span>{{ person.email }}</td><td>{{ person.profile.displayName }}</td><td><span class="legacy-status" :class="`legacy-status--${person.status.toLowerCase()}`">{{ statusLabel(person.status) }}</span></td><td>{{ kindLabel(person.accountKind) }}</td><td><span v-if="isOwnAccount(person.id)">Ваш аккаунт</span><details v-else class="legacy-row-menu"><summary>•••</summary><div><button type="button" @click="openEdit(person)">Редактировать</button><button type="button" @click="openStatus(person, 'ACTIVE')">Активировать</button><button type="button" @click="openStatus(person, 'BLOCKED')">Заблокировать</button><button type="button" @click="openStatus(person, 'DELETED')">Удалить</button></div></details></td></tr>
+        <tr v-for="person in users" :key="person.id">
+          <td>{{ person.id }}</td>
+          <td><span class="legacy-table-avatar">{{ person.profile.displayName.slice(0, 1).toUpperCase() }}</span>{{ person.email }}</td>
+          <td>{{ person.profile.displayName }}</td>
+          <td><span class="legacy-status" :class="`legacy-status--${person.status.toLowerCase()}`">{{ statusLabel(person.status) }}</span></td>
+          <td>{{ kindLabel(person.accountKind) }}</td>
+          <td>
+            <span v-if="isOwnAccount(person.id)">Ваш аккаунт</span>
+            <AppDropdown v-else :label="`Действия пользователя ${person.profile.displayName}`" compact>
+              <button type="button" @click="openEdit(person)">Редактировать</button>
+              <button type="button" @click="openStatus(person, 'ACTIVE')">Активировать</button>
+              <button type="button" @click="openStatus(person, 'BLOCKED')">Заблокировать</button>
+              <button type="button" class="app-dropdown__danger" @click="openStatus(person, 'DELETED')">Удалить</button>
+            </AppDropdown>
+          </td>
+        </tr>
       </tbody></table></div>
       <div v-else class="legacy-empty-row">Пользователей не найдено</div>
       <nav v-if="pagination.total" class="legacy-pagination" aria-label="Страницы пользователей">

@@ -15,6 +15,7 @@ function load(file, globals, modules = {}, expose = '', server = false) {
   const exports = {}
   const bindings = { ref, computed, reactive, nextTick, ...globals }
   const resolve = name => {
+    if (name === '~/shared/dropdown') return load('shared/dropdown.ts', globals)
     assert.ok(name in modules, 'Unexpected import ' + name)
     return modules[name]
   }
@@ -215,19 +216,20 @@ test('a late scroll event does not close a newly opened menu unless its trigger 
     watch, useId: () => 'scroll', defineExpose() {}, defineEmits: () => () => {},
     defineProps: () => ({ modelValue: 'last', options: [{ value: 'last', label: 'Последняя' }] }),
     window: { ...listen, innerHeight: 720, innerWidth: 390 }, document: listen,
-  }, {}, 'trigger, menu, open, show')
+  }, {}, 'trigger, panel, menu, open, show')
   let top = 560
   picker.trigger.value = {
     focus() {},
     getBoundingClientRect: () => ({ top, bottom: top + 40, left: 245, width: 120 }),
   }
+  picker.panel.value = { style: {} }
   picker.menu.value = {
-    style: {}, clientHeight: 280, scrollTop: 0,
+    clientHeight: 280, scrollTop: 0,
     children: [{ offsetTop: 800, offsetHeight: 44 }],
   }
   picker.show()
   await nextTick()
-  assert.equal(picker.menu.value.style.top, 'auto')
+  assert.equal(picker.panel.value.style.top, 'auto')
   assert.equal(picker.menu.value.scrollTop, 564)
   handlers.get('scroll')({ target: {} })
   assert.equal(picker.open.value, true)
@@ -285,4 +287,117 @@ test('community choices include every cursor page and stop loading when the requ
   assert.deepEqual(calls, [undefined, '100', '200'])
   await assert.rejects(getAllMyCommunities('member', controller.signal), { name: 'AbortError' })
   assert.equal(calls.length, 4)
+})
+
+test('filtering by description only commits the visible option on explicit selection', async () => {
+  const values = []
+  const picker = load('components/app/AppSelect.vue', {
+    watch, useId: () => 'search', defineExpose() {},
+    defineEmits: () => (event, value) => { if (event === 'update:modelValue') values.push(value) },
+    defineProps: () => ({
+      modelValue: 'first', searchPlaceholder: 'Поиск', options: [
+        { value: 'first', label: 'Первая' },
+        { value: 'second', label: 'Вторая', description: 'Храм у озера' },
+      ],
+    }),
+  }, {}, 'show, close, query, active, selected, visibleOptions, choose, onKeydown')
+  picker.show()
+  picker.query.value = 'ОЗЕРА'
+  assert.equal(picker.visibleOptions.value.length, 1)
+  assert.equal(picker.active.value, -1)
+  picker.onKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  assert.equal(picker.query.value, '')
+  assert.equal(picker.selected.value, 0)
+  picker.show()
+  picker.query.value = 'нет совпадений'
+  picker.choose(0)
+  assert.deepEqual(values, [])
+  picker.query.value = 'втор'
+  picker.choose(0)
+  assert.deepEqual(values, ['second'])
+})
+
+test('action menus fit narrow screens, skip disabled actions and release listeners when dismissed', async () => {
+  const listeners = new Map()
+  const listen = {
+    addEventListener: (key, fn) => listeners.set(key, fn),
+    removeEventListener: key => listeners.delete(key),
+  }
+  const doc = { ...listen, activeElement: null }
+  const actions = [1, 2].map(() => ({ focus() { doc.activeElement = this } }))
+  const menu = load('components/app/AppDropdown.vue', {
+    watch, useId: () => 'actions', defineExpose() {}, defineEmits: () => () => {},
+    defineProps: () => ({ minWidth: 390 }), document: doc,
+    window: { ...listen, innerHeight: 650, innerWidth: 320 },
+  }, {}, 'trigger, panel, open, show, onKeydown')
+  menu.trigger.value = {
+    getBoundingClientRect: () => ({ left: 265, right: 305, top: 545, bottom: 585, width: 40 }),
+    contains() { return false }, focus() { doc.activeElement = this },
+  }
+  menu.panel.value = {
+    style: {}, contains(node) { return actions.includes(node) },
+    querySelectorAll(selector) { assert.match(selector, /button:enabled/); return actions },
+  }
+  const press = key => menu.onKeydown({ key, preventDefault() {}, stopPropagation() {} })
+  await press('ArrowDown')
+  assert.equal(menu.panel.value.style.top, 'auto')
+  assert.equal(menu.panel.value.style.left, '8px')
+  assert.equal(menu.panel.value.style.width, '304px')
+  assert.equal(doc.activeElement, actions[0])
+  await press('End')
+  assert.equal(doc.activeElement, actions[1])
+  listeners.get('pointerdown')({ target: actions[1] })
+  assert.equal(menu.open.value, true)
+  await press('Escape')
+  assert.equal(doc.activeElement, menu.trigger.value)
+  assert.equal(listeners.size, 0)
+  menu.show()
+  await nextTick()
+  listeners.get('pointerdown')({ target: {} })
+  await nextTick()
+  assert.equal(menu.open.value, false)
+  assert.equal(listeners.size, 0)
+})
+
+test('public community choices include later pages without fetching covers or member-only groups', async () => {
+  const calls = []
+  const { getAllPublicCommunities } = load('shared/api/community.ts', {}, {
+    './types': {},
+    './client': {
+      authHeaders(token) { assert.equal(token, null); return {} },
+      async apiRequest(path, { query }) {
+        assert.equal(path, '/v1/groups')
+        calls.push(query.cursor)
+        const id = query.cursor || 'first'
+        return { data: [{ id }], meta: { nextCursor: query.cursor ? null : 'second' } }
+      },
+    },
+  })
+  assert.deepEqual(await getAllPublicCommunities(), [{ id: 'first' }, { id: 'second' }])
+  assert.deepEqual(calls, [undefined, 'second'])
+})
+
+test('the mobile keyboard moves suggestions above the field and all viewport hooks are released', () => {
+  const handlers = new Map()
+  const viewport = {
+    addEventListener: (key, fn) => handlers.set(key, fn),
+    removeEventListener: key => handlers.delete(key),
+    offsetTop: 0, offsetLeft: 0, width: 390, height: 844,
+  }
+  const listen = { addEventListener() {}, removeEventListener() {} }
+  const anchor = { tagName: 'INPUT', getBoundingClientRect: () => ({ top: 350, bottom: 390, left: 20, width: 350 }) }
+  const { mountDropdown } = load('shared/dropdown.ts', {
+    window: { ...listen, innerWidth: 390, innerHeight: 844, visualViewport: viewport },
+    document: { ...listen, activeElement: anchor },
+  })
+  const panel = { style: {} }
+  const cleanup = mountDropdown(anchor, panel, assert.fail)
+  assert.equal(panel.style.top, '394px')
+  viewport.height = 504
+  handlers.get('resize')()
+  assert.equal(panel.style.top, 'auto')
+  assert.equal(panel.style.bottom, '498px')
+  assert.equal(panel.style.maxHeight, '280px')
+  cleanup()
+  assert.equal(handlers.size, 0)
 })

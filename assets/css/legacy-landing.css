@@ -1038,16 +1038,7 @@
 }
 .modal-text li { margin-bottom: 6px; }
 
-.legacy-landing .catalog-select {
-    --text-primary: var(--text-dark);
-    --bg-surface: var(--bg-light);
-    --bg-interactive: var(--bg-nav);
-    --border-default: var(--border-primary);
-    --accent: var(--primary);
-    font-size: 15px;
-}
 .legacy-landing .catalog-select:has([aria-required="true"]) :deep(label)::after { content: ' *'; color: #b42318; }
-.legacy-landing .catalog-select :deep(.catalog-select__trigger) { min-height: 46px; border-radius: var(--radius-sm); }
 
 .about-reference {
   margin-top: 14px;

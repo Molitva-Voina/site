@@ -23,7 +23,7 @@ const { requireAuth } = useAuthRequired()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const isMobileViewport = ref(false)
-const profileOpen = ref(false)
+const profileMenu = ref<{ close: () => void } | null>(null)
 const mobileHubOpen = ref(false)
 let mobileViewportQuery: MediaQueryList | undefined
 let mobileHubHistoryActive = false
@@ -107,7 +107,7 @@ const showPrayerRequest = () => {
   openPrayerRequest()
 }
 const openMobileHub = () => {
-  profileOpen.value = false
+  profileMenu.value?.close()
   if (mobileHubOpen.value) return
   mobileHubOpen.value = true
   if (import.meta.client) {
@@ -141,12 +141,8 @@ const selectMobilePrayerRequest = () => {
 const handleMobileHubPopState = () => {
   if (mobileHubOpen.value) finishMobileHubClose()
 }
-const toggleProfile = () => {
-  if (mobileHubOpen.value) closeMobileHub()
-  profileOpen.value = !profileOpen.value
-}
 const logout = async () => {
-  profileOpen.value = false
+  profileMenu.value?.close()
   sidebarOpen.value = false
   mobileHubOpen.value = false
   await auth.logout()
@@ -178,7 +174,7 @@ watch(() => route.fullPath, () => {
   mobileHubHistoryActive = false
   pendingMobileHubRoute = undefined
   pendingMobileHubAction = undefined
-  profileOpen.value = false
+  profileMenu.value?.close()
 })
 
 watch(mobileHubOpen, (open) => {
@@ -209,21 +205,25 @@ watch(isMobileViewport, (mobile) => {
       </NuxtLink>
       <div class="legacy-topbar-actions">
         <NotificationCenter v-if="authenticated" />
-        <div class="legacy-user-menu">
-          <button type="button" class="legacy-user-trigger" aria-label="Открыть меню профиля" :aria-expanded="profileOpen" @click="toggleProfile">
+        <AppDropdown
+          ref="profileMenu"
+          class="legacy-user-menu"
+          trigger-class="legacy-user-trigger"
+          label="Открыть меню профиля"
+          @open="closeMobileHub"
+        >
+          <template #trigger>
             <span class="legacy-avatar"><img v-if="avatarUrl" :src="avatarUrl" alt=""><span v-else>●</span></span>
             <span class="legacy-user-copy"><strong>{{ profileName }}</strong><small>{{ accountKindLabel }}</small></span>
             <span aria-hidden="true">⌄</span>
-          </button>
-          <div v-if="profileOpen" class="legacy-user-dropdown">
-            <template v-if="authenticated">
-              <NuxtLink to="/profile">◯ Профиль</NuxtLink>
-              <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
-              <button type="button" @click="logout">↪ Выход</button>
-            </template>
-            <button v-else type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })">↪ Войти</button>
-          </div>
-        </div>
+          </template>
+          <template v-if="authenticated">
+            <NuxtLink to="/profile">◯ Профиль</NuxtLink>
+            <NuxtLink v-if="canManageLanding" to="/landing?edit=1">✎ Редактировать лендинг</NuxtLink>
+            <button type="button" @click="logout">↪ Выход</button>
+          </template>
+          <button v-else type="button" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы открыть профиль.', action: 'profile' })">↪ Войти</button>
+        </AppDropdown>
       </div>
     </header>
 

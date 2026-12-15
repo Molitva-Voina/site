@@ -24,12 +24,6 @@ const emit = defineEmits<{
   shared: [message: string]
 }>()
 
-const menu = ref<HTMLDetailsElement | null>(null)
-
-const closeMenu = () => {
-  menu.value?.removeAttribute('open')
-}
-
 const copyLink = async (url: string) => {
   if (navigator.clipboard?.writeText) {
     try {
@@ -51,7 +45,6 @@ const copyLink = async (url: string) => {
 }
 
 const sharePost = async () => {
-  closeMenu()
   const url = new URL(props.sharePath, window.location.origin).toString()
   if (navigator.share) {
     try {
@@ -66,52 +59,32 @@ const sharePost = async () => {
   await copyLink(url)
   emit('shared', 'Ссылка на публикацию скопирована')
 }
-
-const toggleComments = () => {
-  closeMenu()
-  emit('toggleComments', !props.commentsHidden)
-}
-
-const deletePost = () => {
-  closeMenu()
-  emit('delete')
-}
-
-const editPost = () => {
-  closeMenu()
-  emit('edit')
-}
 </script>
 
 <template>
-  <details ref="menu" class="post-actions">
-    <summary aria-label="Действия с публикацией" title="Действия с публикацией">•••</summary>
-    <div class="post-actions__menu" role="menu">
-      <button type="button" role="menuitem" @click="sharePost">
-        <span aria-hidden="true">↗</span> Поделиться
-      </button>
-      <button v-if="props.canEdit" type="button" role="menuitem" :disabled="props.busy" @click="editPost">
-        <span aria-hidden="true">✎</span> Редактировать
-      </button>
-      <button
-        v-if="props.canModerateComments"
-        type="button"
-        role="menuitem"
-        :disabled="props.busy"
-        @click="toggleComments"
-      >
-        <span aria-hidden="true">◌</span> {{ props.commentsHidden ? 'Показать комментарии' : 'Скрыть комментарии' }}
-      </button>
-      <button
-        v-if="props.canDelete"
-        class="post-actions__danger"
-        type="button"
-        role="menuitem"
-        :disabled="props.busy"
-        @click="deletePost"
-      >
-        <span aria-hidden="true">×</span> {{ props.removeLabel }}
-      </button>
-    </div>
-  </details>
+  <AppDropdown class="post-actions" label="Действия с публикацией" :min-width="260" compact>
+    <button type="button" @click="sharePost">
+      <span aria-hidden="true">↗</span> Поделиться
+    </button>
+    <button v-if="props.canEdit" type="button" :disabled="props.busy" @click="emit('edit')">
+      <span aria-hidden="true">✎</span> Редактировать
+    </button>
+    <button
+      v-if="props.canModerateComments"
+      type="button"
+      :disabled="props.busy"
+      @click="emit('toggleComments', !props.commentsHidden)"
+    >
+      <span aria-hidden="true">◌</span> {{ props.commentsHidden ? 'Показать комментарии' : 'Скрыть комментарии' }}
+    </button>
+    <button
+      v-if="props.canDelete"
+      class="app-dropdown__danger"
+      type="button"
+      :disabled="props.busy"
+      @click="emit('delete')"
+    >
+      <span aria-hidden="true">×</span> {{ props.removeLabel }}
+    </button>
+  </AppDropdown>
 </template>

@@ -525,16 +525,8 @@ useHead({
 .oauth-flow__form { display: flex; flex-direction: column; gap: 17px; }
 .oauth-flow__form > label:not(.consent-field) { display: flex; flex-direction: column; gap: 7px; }
 .oauth-flow__form label > span:first-child { color: var(--flow-text); font-size: 13px; font-weight: 600; }
-.oauth-flow__form .catalog-select {
-  --bg-surface: #fff;
-  --bg-interactive: #eef1f7;
-  --text-primary: var(--flow-text);
-  --border-default: var(--flow-border);
-  --accent: var(--flow-primary);
-}
 .oauth-flow__form small { color: var(--flow-muted); font-size: 12px; line-height: 1.45; }
 .oauth-flow__form input:not([type='checkbox']),
-.oauth-flow__form :deep(.catalog-select__trigger),
 .oauth-flow__form textarea {
   width: 100%;
   min-height: 46px;
@@ -549,7 +541,6 @@ useHead({
 
 .oauth-flow__form textarea { min-height: 96px; resize: vertical; }
 .oauth-flow__form input:focus,
-.oauth-flow__form :deep(.catalog-select__trigger:focus-visible),
 .oauth-flow__form textarea:focus { border-color: var(--flow-primary); box-shadow: 0 0 0 3px rgba(64, 81, 137, .12); }
 .oauth-flow__form .consent-field { display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: 10px; color: var(--flow-muted); font-size: 13px; line-height: 1.5; }
 .oauth-flow__form .consent-field input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--flow-primary); }

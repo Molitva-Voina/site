@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountDropdown, revealDropdownItem } from '~/shared/dropdown'
 import {
   banPrayerSessionMember,
   getPrayerSessionMessages,
@@ -47,6 +48,10 @@ const loading = ref(true)
 const errorMessage = ref('')
 const validationMessage = ref('')
 const suggestionsOpen = ref(false)
+const suggestionsId = useId()
+const nameInput = ref<HTMLInputElement | null>(null)
+const suggestions = ref<HTMLElement | null>(null)
+const activeSuggestion = ref(-1)
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
 const ownSubmissionCount = computed(() => messages.value.filter(message => message.authorUserId === props.currentUserId).length)
@@ -59,6 +64,43 @@ const nameSuggestions = computed(() => {
     .filter(name => name.toLocaleLowerCase('ru-RU').startsWith(query) && !selected.has(name.toLocaleLowerCase('ru-RU')))
     .slice(0, 10)
 })
+
+const showSuggestions = computed(() => suggestionsOpen.value && nameSuggestions.value.length > 0)
+const closeSuggestions = () => { suggestionsOpen.value = false }
+watch(suggestions, (list, _, cleanup) => {
+  if (list && nameInput.value) cleanup(mountDropdown(nameInput.value, list, closeSuggestions))
+}, { flush: 'post' })
+watch(nameSuggestions, () => {
+  activeSuggestion.value = -1
+  if (suggestions.value) suggestions.value.scrollTop = 0
+})
+
+const onNameKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing) return
+  const key = event.key
+  if (key === 'Escape' && showSuggestions.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeSuggestions()
+  }
+  else if (key === 'Enter') {
+    event.preventDefault()
+    if (event.repeat) return
+    const name = nameSuggestions.value[activeSuggestion.value]
+    if (showSuggestions.value && name) chooseNameSuggestion(name)
+    else addNamesFromDraft()
+  }
+  else if ((key === 'ArrowDown' || key === 'ArrowUp') && nameSuggestions.value.length) {
+    event.preventDefault()
+    const last = nameSuggestions.value.length - 1
+    const index = showSuggestions.value ? activeSuggestion.value : -1
+    suggestionsOpen.value = true
+    activeSuggestion.value = key === 'ArrowDown'
+      ? Math.min(last, index + 1)
+      : index < 0 ? last : Math.max(0, index - 1)
+    nextTick(() => revealDropdownItem(suggestions.value, activeSuggestion.value))
+  }
+}
 
 const updateDraft = () => {
   validationMessage.value = ''
@@ -279,10 +321,42 @@ onBeforeUnmount(() => {
         <header><div><strong>Поминовение о здравии</strong><small>До 10 имён за один раз · осталось отправок: {{ Math.max(0, 2 - ownSubmissionCount) }}</small></div></header>
         <div v-if="names.length" class="legacy-prayer-name-list"><button v-for="(name, index) in names" :key="`${name}-${index}`" type="button" :disabled="pending" :aria-label="`Убрать имя ${name}`" @click="removeName(index)">{{ name }} <span aria-hidden="true">×</span></button></div>
         <div class="legacy-prayer-name-entry">
-          <div class="legacy-prayer-name-autocomplete" @focusout="suggestionsOpen = false">
-            <input v-model="draft" maxlength="120" autocomplete="off" placeholder="Введите имя" :disabled="pending || nameSubmissionLimitReached || names.length >= 10" @keydown.enter.prevent="addNamesFromDraft" @focus="suggestionsOpen = Boolean(draft.trim())" @input="updateDraft">
-            <div v-if="suggestionsOpen && nameSuggestions.length" class="legacy-prayer-name-suggestions" role="listbox" aria-label="Подходящие имена">
-              <button v-for="suggestion in nameSuggestions" :key="suggestion" type="button" role="option" @mousedown.prevent @click="chooseNameSuggestion(suggestion)">{{ suggestion }}</button>
+          <div class="legacy-prayer-name-autocomplete">
+            <input
+              ref="nameInput"
+              v-model="draft"
+              maxlength="120"
+              autocomplete="off"
+              placeholder="Введите имя"
+              role="combobox"
+              aria-label="Введите имя"
+              aria-autocomplete="list"
+              :aria-expanded="showSuggestions"
+              :aria-controls="showSuggestions ? suggestionsId : undefined"
+              :aria-activedescendant="showSuggestions && activeSuggestion >= 0 ? `${suggestionsId}-${activeSuggestion}` : undefined"
+              :disabled="pending || nameSubmissionLimitReached || names.length >= 10"
+              @keydown="onNameKeydown"
+              @focus="suggestionsOpen = Boolean(draft.trim())"
+              @input="updateDraft"
+            >
+            <div
+              v-if="showSuggestions"
+              :id="suggestionsId"
+              ref="suggestions"
+              class="app-dropdown__panel"
+              popover="manual"
+              role="listbox"
+              aria-label="Подходящие имена"
+              @mousedown.prevent
+            >
+              <div
+                v-for="(suggestion, index) in nameSuggestions"
+                :id="`${suggestionsId}-${index}`"
+                :key="suggestion"
+                role="option"
+                :class="{ active: index === activeSuggestion }"
+                @click.stop="chooseNameSuggestion(suggestion)"
+              >{{ suggestion }}</div>
             </div>
           </div>
           <button type="button" :disabled="pending || !draft.trim() || names.length >= 10" @click="addNamesFromDraft">+</button>
@@ -350,9 +424,9 @@ onBeforeUnmount(() => {
 .legacy-translation-chat__moderation button:first-child { background: #e2e5f1; color: #405189; }
 .legacy-translation-chat__moderation button:disabled { opacity: .55; cursor: wait; }
 .legacy-translation-chat__settings { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 24px; border-top: 1px solid #e9ebec; background: #f8f9fa; }
-.legacy-translation-chat__settings button { min-height: 30px; padding: 5px 9px; border: 0; border-radius: 3px; background: #fde8e4; color: #f06548; font-size: 10px; cursor: pointer; }
-.legacy-translation-chat__settings button.active { background: #daf4f0; color: #0ab39c; }
-.legacy-translation-chat__settings .catalog-select { display: flex; align-items: center; gap: 6px; color: #495057; font-size: 11px; --bg-surface: #fff; --text-primary: #495057; --bg-interactive: #eef1f7; }
+.legacy-translation-chat__settings > button { min-height: 30px; padding: 5px 9px; border: 0; border-radius: 3px; background: #fde8e4; color: #f06548; font-size: 10px; cursor: pointer; }
+.legacy-translation-chat__settings > button.active { background: #daf4f0; color: #0ab39c; }
+.legacy-translation-chat__settings .catalog-select { display: flex; align-items: center; gap: 6px; color: #495057; font-size: 11px; }
 .legacy-translation-chat__input--names { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
 .legacy-translation-chat__input--names > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .legacy-translation-chat__input--names > header div { display: grid; gap: 2px; }
@@ -363,9 +437,6 @@ onBeforeUnmount(() => {
 .legacy-prayer-name-entry { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 8px; }
 .legacy-prayer-name-autocomplete { position: relative; min-width: 0; }
 .legacy-prayer-name-autocomplete > input { width: 100%; }
-.legacy-prayer-name-suggestions { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 4px); left: 0; display: grid; max-height: 220px; overflow-y: auto; border: 1px solid #ced4da; border-radius: 4px; background: #fff; box-shadow: 0 8px 22px rgb(0 0 0 / 16%); }
-.legacy-prayer-name-suggestions button { width: 100% !important; height: auto !important; min-height: 34px; padding: 7px 10px !important; border: 0; border-bottom: 1px solid #eff1f3; border-radius: 0 !important; background: #fff !important; color: #495057 !important; font-size: 11px; text-align: left; }
-.legacy-prayer-name-suggestions button:hover, .legacy-prayer-name-suggestions button:focus-visible { background: #f3f6f9 !important; color: #405189 !important; }
 .legacy-prayer-name-entry button { width: 38px; height: 38px; border: 0; border-radius: 4px; background: #405189; color: #fff; cursor: pointer; }
 .legacy-prayer-name-submit { width: 100% !important; min-height: 36px; height: auto !important; padding: 7px 12px !important; background: #0ab39c !important; font-size: 11px; }
 .prayer-name-chat { min-width: 0; padding: 22px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); }

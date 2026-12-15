@@ -6,6 +6,10 @@ const books = ref<LibraryBookDto[]>([])
 const search = ref('')
 const selectedCategory = ref('')
 const categories = ref<LibraryCategoryDto[]>([])
+const categoryOptions = computed(() => [
+  { value: '', label: 'Все книги' },
+  ...categories.value.map(category => ({ value: category.slug, label: category.name })),
+])
 const pending = ref(true)
 const errorMessage = ref('')
 const page = ref(1)
@@ -55,11 +59,6 @@ const changePage = async (targetPage: number) => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-const chooseCategory = async (slug: string) => {
-  selectedCategory.value = slug
-  await loadBooks(1)
-}
-
 onMounted(async () => {
   const [categoryResult] = await Promise.allSettled([listLibraryCategories(), loadBooks()])
   if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value
@@ -74,10 +73,16 @@ useSeoMeta({
 <template>
   <AppShell title="Библиотека" breadcrumb="Список книг" active="library">
     <section class="legacy-library">
-      <nav v-if="categories.length" class="legacy-library__categories" aria-label="Категории библиотеки">
-        <button type="button" :class="{ active: !selectedCategory }" @click="chooseCategory('')">Все книги</button>
-        <button v-for="category in categories" :key="category.id" type="button" :class="{ active: selectedCategory === category.slug }" @click="chooseCategory(category.slug)">{{ category.name }}</button>
-      </nav>
+      <AppSelect
+        v-if="categories.length"
+        v-model="selectedCategory"
+        class="legacy-library__categories"
+        label="Категории библиотеки"
+        :options="categoryOptions"
+        :disabled="pending"
+        hide-label
+        @change="loadBooks(1)"
+      />
 
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="pending" class="legacy-loading">Загрузка…</div>
@@ -117,9 +122,7 @@ useSeoMeta({
 </template>
 
 <style scoped>
-.legacy-library__categories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
-.legacy-library__categories button { padding: 8px 13px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #495057; cursor: pointer; }
-.legacy-library__categories button.active { border-color: #405189; background: #405189; color: #fff; }
+.legacy-library__categories { width: min(100%, 420px); margin-bottom: 22px; }
 .library-hero { align-items: flex-end; }
 .library-search { display: flex; align-items: center; gap: 10px; }
 .library-search .product-search { width: min(340px, 42vw); }

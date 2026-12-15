@@ -315,7 +315,7 @@ onBeforeUnmount(() => {
 .prayer-request-dialog label small { color: #878a99; font-size: 10px; font-weight: 400; }
 .prayer-request-dialog input:not([type='radio']), .prayer-request-dialog textarea { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; outline: 0; background: #fff; color: #212529; font: inherit; font-weight: 400; }
 .prayer-request-dialog input:focus, .prayer-request-dialog textarea:focus { border-color: #8c97bd; box-shadow: 0 0 0 2px rgb(64 81 137 / 10%); }
-.prayer-request-dialog__field { --bg-surface: #fff; --text-primary: #495057; --border-default: #ced4da; --accent: #405189; --bg-interactive: #f3f6f9; display: grid; min-width: 0; gap: 6px; }
+.prayer-request-dialog__field { --accent: #405189; display: grid; min-width: 0; gap: 6px; }
 .prayer-request-dialog__field > button { justify-self: start; color: var(--accent); cursor: pointer; }
 .prayer-request-dialog textarea { resize: none; line-height: 1.55; }
 .prayer-request-dialog textarea[readonly] { background: #f8f9fa; }
