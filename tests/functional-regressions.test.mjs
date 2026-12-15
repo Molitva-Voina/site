@@ -58,7 +58,12 @@ test('prayer request modal supports general and community review queues', async 
   const schedule = await source('../components/app/SchedulePrayerPicker.vue')
   const picker = await source('../components/app/PrayerCatalogSelect.vue')
   for (const form of [dialog, schedule]) {
-    assert.equal(form.match(/<PrayerCatalogSelect\b/g)?.length, 2)
+    const controls = form.match(/<PrayerCatalogSelect\b[^>]*\/>/g) ?? []
+    assert.equal(controls.length, 2)
+    assert.match(controls[0], /:options="categoryOptions"/)
+    assert.match(controls[1], /:options="prayerOptions"/)
+    for (const control of controls) assert.doesNotMatch(control, /\s:?category(?:\s|=)/)
+    assert.match(form, /prayerCategoryOptions\(/)
   }
   assert.match(dialog, /v-model="form\.categorySlug"/)
   assert.match(dialog, /v-model="form\.prayerTextId"/)
@@ -66,6 +71,7 @@ test('prayer request modal supports general and community review queues', async 
   assert.doesNotMatch(schedule, /<select\b/)
   assert.match(picker, /role="listbox"/)
   assert.match(picker, /role="option"/)
+  assert.doesNotMatch(picker, /treeitem|props\.category/)
   assert.match(picker, /@click\.stop="choose\(index\)"/)
   assert.doesNotMatch(picker, /@(pointerdown|mousedown|touchstart|focus)[^=]*="choose\(/)
   assert.match(picker, /touch-action: pan-y/)

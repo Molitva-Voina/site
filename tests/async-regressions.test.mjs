@@ -636,6 +636,7 @@ test('browsing another schedule category keeps the existing prayer until explici
   const picker = load('components/app/SchedulePrayerPicker.vue', {
     defineModel: () => prayer,
   }, {
+    '~/shared/prayer-categories': load('shared/prayer-categories.ts', {}),
     '~/shared/api/prayer-catalog': {
       getPrayerCategories: async () => ['slow', 'fast'].map(slug => ({ slug, prayersCount: 1 })),
       getPrayerCategoryPage: async slug => slug === 'slow' ? slow.promise : page('new'),
@@ -653,4 +654,47 @@ test('browsing another schedule category keeps the existing prayer until explici
   picker.select('new')
   assert.equal(prayer.value.id, 'new')
   assert.equal(picker.choosing.value, false)
+})
+
+const { prayerCategoryOptions } = load('shared/prayer-categories.ts', {})
+const catalogCategory = (id, parentId, prayersCount, sortOrder = 0) => ({
+  id, parentId, prayersCount, sortOrder, slug: 'slug-' + id, name: 'Раздел ' + id,
+})
+
+test('category choices use the same flat value and label pairs as prayer choices', () => {
+  const options = prayerCategoryOptions([
+    catalogCategory('a', 'parent', 2, 20),
+    catalogCategory('b', 'parent', 1, 10),
+    catalogCategory('empty', 'parent', 0),
+    catalogCategory('parent', 'root', 4),
+    catalogCategory('root', null, 0),
+    catalogCategory('standalone', null, 5, 10),
+  ])
+  assert.deepEqual(options, ['parent', 'b', 'a', 'standalone'].map(id => ({
+    value: 'slug-' + id, label: 'Раздел ' + id,
+  })))
+})
+
+test('a nested category can be selected in one click and reopened without changing it', () => {
+  const options = prayerCategoryOptions([
+    catalogCategory('child', 'group', 3),
+    catalogCategory('group', null, 0),
+    catalogCategory('sibling', null, 2, 1),
+  ])
+  const props = reactive({ options, modelValue: '' })
+  const updates = []
+  const picker = load('components/app/PrayerCatalogSelect.vue', {
+    watch, useId: () => 'category', defineExpose() {}, defineProps: () => props,
+    defineEmits: () => (_, slug) => { props.modelValue = slug; updates.push(slug) },
+  }, {}, 'open, show, choose, close, selected, active')
+  picker.show()
+  assert.equal(picker.selected.value, -1)
+  assert.deepEqual(updates, [])
+  picker.choose(0)
+  assert.equal(picker.open.value, false)
+  assert.deepEqual(updates, ['slug-child'])
+  picker.show()
+  assert.equal(picker.active.value, 0)
+  picker.close()
+  assert.deepEqual(updates, ['slug-child'])
 })

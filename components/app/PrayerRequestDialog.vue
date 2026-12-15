@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { prayerCategoryOptions } from '~/shared/prayer-categories'
 import { createPrayerSession } from '~/shared/api/prayer'
 import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import { getMyCommunities } from '~/shared/api/community'
-import type { CommunityDto, PrayerCatalogItemDto, PrayerCategoryDto, PrayerSessionDto } from '~/shared/api/types'
+import type { CommunityDto, PrayerCatalogItemDto, PrayerSessionDto } from '~/shared/api/types'
 
 const emit = defineEmits<{
   created: [session: PrayerSessionDto]
@@ -42,30 +43,7 @@ const categories = await useAsyncData('prayer-request-dialog-categories', getPra
   default: () => [],
 })
 
-const categoryOptions = computed(() => {
-  const result: Array<{ category: PrayerCategoryDto, depth: number }> = []
-  const children = new Map<string, PrayerCategoryDto[]>()
-  for (const category of categories.data.value) {
-    const key = category.parentId || ''
-    children.set(key, [...(children.get(key) || []), category])
-  }
-  const walk = (parentId: string, depth: number, visited: Set<string>) => {
-    for (const category of children.get(parentId) || []) {
-      if (visited.has(category.id)) continue
-      result.push({ category, depth })
-      walk(category.id, depth + 1, new Set(visited).add(category.id))
-    }
-  }
-  walk('', 0, new Set())
-  for (const category of categories.data.value) {
-    if (!result.some(item => item.category.id === category.id)) result.push({ category, depth: 0 })
-  }
-  return result.map(({ category, depth }) => ({
-    value: category.slug,
-    label: `${'— '.repeat(depth)}${category.name}`,
-  }))
-})
-
+const categoryOptions = computed(() => prayerCategoryOptions(categories.data.value))
 const prayerOptions = computed(() => prayers.value.map(item => ({ value: item.id, label: item.name })))
 const selectedCategory = computed(() => categories.data.value.find(item => item.slug === form.categorySlug) || null)
 const selectedPrayer = computed(() => prayers.value.find(item => item.id === form.prayerTextId) || null)
@@ -252,10 +230,10 @@ onBeforeUnmount(() => {
             label="Категория"
             :options="categoryOptions"
             :disabled="categories.pending.value"
-            :placeholder="categories.pending.value ? 'Загрузка…' : '-- Не выбрано --'"
+            :placeholder="categories.pending.value ? 'Загрузка…' : 'Выберите категорию'"
           />
           <button v-if="categories.error.value" type="button" @click="categories.refresh()">Попробовать снова</button>
-          <small v-else-if="!categories.pending.value && !categoryOptions.length">Категории пока не добавлены.</small>
+          <small v-else-if="!categories.pending.value && !categoryOptions.length">Категорий с молитвами пока нет.</small>
         </div>
 
         <div class="prayer-request-dialog__field">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { prayerCategoryOptions } from '~/shared/prayer-categories'
 import { getPrayerCategories, getPrayerCategoryPage } from '~/shared/api/prayer-catalog'
 import type { PrayerCategoryDto } from '~/shared/api/types'
 
@@ -8,7 +9,7 @@ const choosing = ref(false)
 const categories = ref<PrayerCategoryDto[]>([])
 const category = ref('')
 const choices = ref<Choice[]>([])
-const categoryOptions = computed(() => categories.value.map(item => ({ value: item.slug, label: item.name })))
+const categoryOptions = computed(() => prayerCategoryOptions(categories.value))
 const prayerOptions = computed(() => choices.value.map(item => ({ value: item.id, label: item.name })))
 const pending = ref(false)
 const error = ref('')
@@ -20,7 +21,7 @@ const open = async () => {
   pending.value = true
   error.value = ''
   try {
-    categories.value = (await getPrayerCategories()).filter(item => item.prayersCount > 0)
+    categories.value = await getPrayerCategories()
   }
   catch {
     error.value = 'Не удалось загрузить категории молитв.'
@@ -31,6 +32,7 @@ const open = async () => {
 }
 
 const loadCategory = async (slug: string) => {
+  if (slug === category.value && choices.value.length) return
   const version = ++request
   category.value = slug
   choices.value = []
@@ -69,11 +71,13 @@ const select = (id: string) => {
 <template>
   <div class="weekly-window-editor__label">
     <strong v-if="prayer">{{ prayer.name }}</strong>
-    <button v-if="!choosing" type="button" @click="open">{{ prayer ? 'Изменить молитву' : 'Выбрать молитву из молитвослова' }}</button>
+    <AppButton v-if="!choosing" variant="secondary" @click="open">
+      {{ prayer ? 'Изменить молитву' : 'Выбрать молитву из молитвослова' }}
+    </AppButton>
     <template v-else>
       <PrayerCatalogSelect
-        label="Раздел молитвослова"
-        placeholder="Выберите раздел"
+        label="Категория"
+        placeholder="Выберите категорию"
         :model-value="category"
         :options="categoryOptions"
         @update:model-value="loadCategory"
@@ -87,10 +91,10 @@ const select = (id: string) => {
         @update:model-value="select"
       />
       <small v-if="pending" role="status">Загружаем молитвослов…</small>
-      <small v-else-if="error" role="alert">{{ error }} <button type="button" @click="category ? loadCategory(category) : open()">Повторить</button></small>
-      <small v-else-if="!categories.length || (category && !choices.length)">Молитв пока нет.</small>
-      <button type="button" @click="choosing = false">Закрыть выбор</button>
+      <small v-else-if="error" role="alert">{{ error }} <AppButton variant="ghost" @click="category ? loadCategory(category) : open()">Повторить</AppButton></small>
+      <small v-else-if="!categoryOptions.length || (category && !choices.length)">Молитв пока нет.</small>
+      <AppButton variant="secondary" @click="choosing = false">Закрыть выбор</AppButton>
     </template>
-    <button v-if="prayer" type="button" @click="prayer = null">Убрать выбранный текст</button>
+    <AppButton v-if="prayer" variant="ghost" @click="prayer = null">Убрать выбранный текст</AppButton>
   </div>
 </template>
