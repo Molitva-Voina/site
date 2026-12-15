@@ -19,6 +19,29 @@ export const getPrayersByCategory = async (slug: string, signal?: AbortSignal) =
   }
 }
 
+export interface PrayerChoice { id: string, categoryId: string, name: string }
+
+export const getPrayerChoices = async (signal?: AbortSignal) => {
+  const items: PrayerChoice[] = []
+  for (let page = 1; ; page++) {
+    signal?.throwIfAborted()
+    const result = await apiRequest<PrayerChoice[]>('/api/v1/prayers/options', {
+      query: { page, limit: 100 }, signal,
+    })
+    items.push(...result.data)
+    if (!result.data.length || page >= (result.meta?.totalPages ?? 1)) return items
+  }
+}
+
+export type PrayerSearchResult = PrayerCatalogItemDto & { category: Pick<PrayerCategoryDto, 'id' | 'name' | 'slug'> }
+
+export const searchPrayers = async (q: string, page: number, signal: AbortSignal) => {
+  const result = await apiRequest<PrayerSearchResult[]>('/api/v1/prayers/search', {
+    query: { q, page, limit: 20 }, signal,
+  })
+  return { items: result.data, total: result.meta?.total, totalPages: result.meta?.totalPages }
+}
+
 export const getPrayerById = async (id: string) => {
   const response = await apiRequest<PrayerCatalogItemDto & { category?: PrayerCategoryDto }>(
     `/api/v1/prayers/${encodeURIComponent(id)}`,

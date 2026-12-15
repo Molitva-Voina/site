@@ -50,6 +50,8 @@ export class ApiError extends Error implements ApiErrorShape {
 }
 
 export interface CommunityDto {
+  founderName?: string
+  hasCover?: boolean
   id: string
   name: string
   description: string | null
@@ -208,6 +210,7 @@ export interface MiracleDto {
 }
 
 export interface PrayerSessionDto {
+  prayerCategoryId?: string | null
   id: string
   communityId: string | null
   name: string

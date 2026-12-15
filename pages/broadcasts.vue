@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { getMyPrayerSessions, getPrayerSessions, setPrayerSessionInterest } from '~/shared/api/prayer'
+import { getBroadcastCommunities } from '~/shared/api/community'
+import { getPrayerCategories, getPrayerChoices } from '~/shared/api/prayer-catalog'
+import { prayerCategoryOptions } from '~/shared/prayer-categories'
+import { searchBroadcasts, setPrayerSessionInterest } from '~/shared/api/prayer'
 import type { PrayerSessionDto } from '~/shared/api/types'
 
 const { accessToken, authenticated, bootstrapped } = useAuth()
@@ -13,21 +16,17 @@ const catalogPrayerFilterName = computed(() => typeof route.query.prayerName ===
   : '')
 type BroadcastFilter = 'all' | 'live' | 'scheduled' | 'finished' | 'declined'
 type BroadcastFilterOption = {
-  value: Exclude<BroadcastFilter, 'all'>
+  value: BroadcastFilter
   label: string
 }
 const mineOnly = computed(() => route.query.mine === '1')
-const routeBroadcastFilter = computed<BroadcastFilter>(() => {
+const filter = computed<BroadcastFilter>(() => {
   const status = typeof route.query.status === 'string' ? route.query.status : ''
   if ('active' in route.query) return 'live'
   if ('future' in route.query) return 'scheduled'
   if ('completed' in route.query) return 'finished'
   if ('declined' in route.query) return 'declined'
   return status === 'live' || status === 'scheduled' || status === 'finished' || status === 'declined' ? status : 'all'
-})
-const apiStatusFilter = computed<'live' | 'scheduled' | 'live,scheduled'>(() => {
-  const status = routeBroadcastFilter.value
-  return status === 'live' || status === 'scheduled' ? status : 'live,scheduled'
 })
 const pageTitle = computed(() => {
   if (filter.value === 'live') return mineOnly.value ? 'Мои активные трансляции' : 'Активные трансляции'
@@ -36,87 +35,94 @@ const pageTitle = computed(() => {
   if (filter.value === 'declined') return 'Мои отклоненные трансляции'
   return mineOnly.value ? 'Мои трансляции' : 'Трансляции'
 })
-const pageBreadcrumb = computed(() => `Список ${pageTitle.value.toLocaleLowerCase('ru')}`)
-const catalogStatusLabel = computed(() => routeBroadcastFilter.value === 'live'
-  ? 'Активные эфиры'
-  : routeBroadcastFilter.value === 'scheduled' ? 'Запланированные эфиры' : 'Все эфиры')
-const filter = ref<BroadcastFilter>(routeBroadcastFilter.value)
+const pageBreadcrumb = computed(() => mineOnly.value ? 'Список моих трансляций' : 'Список трансляций')
 const availableFilters = computed<BroadcastFilterOption[]>(() => mineOnly.value
   ? [
+      { value: 'all', label: 'Все' },
       { value: 'live', label: 'Активные' },
       { value: 'scheduled', label: 'Запланированные' },
       { value: 'finished', label: 'Завершенные' },
       { value: 'declined', label: 'Отклоненные' },
     ]
   : [
+      { value: 'all', label: 'Все' },
       { value: 'live', label: 'Активные' },
       { value: 'scheduled', label: 'Предстоящие' },
     ])
-const search = ref('')
-const managedSessions = ref<PrayerSessionDto[]>([])
 const nowMs = ref(Date.now())
 const interestPendingIds = ref(new Set<string>())
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 
-const sessions = await useAsyncData(
-  () => `broadcasts-catalog-${catalogPrayerFilterId.value || 'all'}-${apiStatusFilter.value}`,
-  () => getPrayerSessions({
-    limit: 50,
-    status: apiStatusFilter.value,
-    ...(catalogPrayerFilterId.value ? { prayerTextId: catalogPrayerFilterId.value } : {}),
-  }, accessToken.value), {
-    server: false,
-    default: () => [],
-    watch: [catalogPrayerFilterId, apiStatusFilter, accessToken],
-  },
-)
-
-watch(routeBroadcastFilter, (status) => {
-  filter.value = status
+const categories = useAsyncData('broadcast-categories', getPrayerCategories, { server: false, default: () => [] })
+const prayers = useAsyncData('broadcast-prayers', (_, { signal }) => getPrayerChoices(signal), {
+  server: false, default: () => [],
 })
+const communities = useAsyncData('broadcast-communities', (_, { signal }) => getBroadcastCommunities(accessToken.value, signal), {
+  server: false, default: () => [], watch: [accessToken],
+})
+const communityId = computed(() => typeof route.query.community === 'string' ? route.query.community : '')
+const categoryId = computed(() => {
+  if (typeof route.query.categoryId === 'string') return route.query.categoryId
+  // Existing links from the prayer book contain a category slug.
+  return categories.data.value.find(item => item.slug === route.query.category)?.id ?? ''
+})
+const categoryNames = computed(() => new Map(categories.data.value.map(item => [item.id, item.name])))
+const categoryOptions = computed(() => {
+  const ids = new Map(categories.data.value.map(item => [item.slug, item.id]))
+  return [
+    { value: '', label: 'Все разделы' },
+    ...prayerCategoryOptions(categories.data.value).map(item => ({ value: ids.get(item.value)!, label: item.label })),
+  ]
+})
+const prayerOptions = computed(() => [
+  { value: '', label: 'Все молитвы' },
+  ...prayers.data.value.filter(item => !categoryId.value || item.categoryId === categoryId.value)
+    .map(item => ({
+      value: item.id, label: item.name, description: categoryId.value ? undefined : categoryNames.value.get(item.categoryId),
+    })),
+])
+const communityOptions = computed(() => [
+  { value: '', label: 'Все сообщества' },
+  ...communities.data.value.map(item => ({ value: item.id, label: item.name })),
+])
+const sources = [categories, prayers, communities]
+const choicesFailed = computed(() => sources.some(source => source.error.value))
+const retryChoices = () => sources.forEach(source => { if (source.error.value) void source.refresh() })
 
-const loadManagedSessions = async () => {
-  if (!accessToken.value) {
-    managedSessions.value = []
-    return
-  }
-  try {
-    managedSessions.value = await getMyPrayerSessions(accessToken.value)
-  }
-  catch {
-    managedSessions.value = []
-  }
+const { search, term, items: visibleSessions, pending, loadingMore, hasMore, error, loadMore, refresh } =
+  useSectionSearch<PrayerSessionDto>(({ q, cursor, signal }) => {
+    const status = filter.value
+    return searchBroadcasts(mineOnly.value, {
+      ...(q ? { q } : {}),
+      ...(cursor ? { cursor } : {}),
+      ...(categoryId.value ? { categoryId: categoryId.value } : {}),
+      ...(catalogPrayerFilterId.value ? { prayerTextId: catalogPrayerFilterId.value } : {}),
+      ...(communityId.value ? { communityId: communityId.value } : {}),
+      ...(status === 'declined' ? { approvalStatus: 'rejected' } : status === 'all' ? {} : { status }),
+    }, accessToken.value, signal)
+  }, {
+    filters: [accessToken, mineOnly, filter, categoryId, catalogPrayerFilterId, communityId],
+    enabled: computed(() => !mineOnly.value || Boolean(accessToken.value)),
+  })
+
+const updateFilters = (changes: Record<string, string | undefined>) =>
+  router.replace({ query: { ...route.query, ...changes } })
+
+const changeCategory = (id: string) => {
+  const selectedPrayer = prayers.data.value.find(item => item.id === catalogPrayerFilterId.value)
+  return updateFilters({
+    categoryId: id || undefined,
+    category: undefined,
+    ...(id && selectedPrayer?.categoryId !== id ? { prayer: undefined, prayerName: undefined } : {}),
+  })
 }
 
-watch(accessToken, loadManagedSessions, { immediate: true })
-
-const visibleSessions = computed(() => {
-  const query = search.value.trim().toLocaleLowerCase('ru')
-  const source = mineOnly.value ? managedSessions.value : sessions.data.value
-  const merged = new Map(source.map(session => [session.id, session]))
-  return [...merged.values()].filter((session) => {
-    if (catalogPrayerFilterId.value && session.prayerTextId !== catalogPrayerFilterId.value) return false
-    if (filter.value === 'declined' && session.approval?.status !== 'rejected') return false
-    if (filter.value !== 'all' && filter.value !== 'declined' && session.status !== filter.value) return false
-    return !query || `${session.name} ${session.description || ''}`.toLocaleLowerCase('ru').includes(query)
-  })
-})
-
-const clearPrayerFilter = async () => {
-  const query = { ...route.query }
-  delete query.prayer
-  delete query.prayerName
-  delete query.category
-  delete query.status
-  delete query.active
-  delete query.future
-  delete query.completed
-  delete query.declined
-  await router.replace({ query })
+const resetFilters = () => {
+  search.value = ''
+  return updateFilters({ prayer: undefined, prayerName: undefined, category: undefined, categoryId: undefined, community: undefined })
 }
 
 const setFilter = async (status: BroadcastFilter) => {
-  filter.value = status
   const query = { ...route.query }
   delete query.status
   delete query.active
@@ -177,8 +183,7 @@ const updateSessionInterest = (id: string, interested: boolean, interestCount: n
   const update = (items: PrayerSessionDto[]) => items.map(session => session.id === id
     ? { ...session, interested, interestCount }
     : session)
-  sessions.data.value = update(sessions.data.value)
-  managedSessions.value = update(managedSessions.value)
+  visibleSessions.value = update(visibleSessions.value)
 }
 
 const toggleInterest = async (session: PrayerSessionDto) => {
@@ -218,16 +223,49 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
         </button>
       </nav>
 
-      <div v-if="authenticated" class="product-page__actions">
-        <AppButton @click="openPrayerRequest">Запрос на молитву</AppButton>
-      </div>
-
-      <div v-if="catalogPrayerFilterId" class="broadcast-prayer-filter" role="status">
-        <div>
-          <span>Фильтр молитвослова</span>
-          <strong>{{ catalogStatusLabel }} по молитве{{ catalogPrayerFilterName ? ` «${catalogPrayerFilterName}»` : '' }}</strong>
+      <div v-if="!mineOnly || authenticated" class="broadcast-tools">
+        <div class="broadcast-tools__top">
+          <SectionSearch v-model="search" label="Поиск трансляций" placeholder="Название, описание или молитва" />
+          <AppButton v-if="authenticated" @click="openPrayerRequest">Запрос на молитву</AppButton>
         </div>
-        <button type="button" @click="clearPrayerFilter">Показать все эфиры</button>
+        <div class="broadcast-tools__filters">
+          <AppSelect
+            label="Раздел молитвослова"
+            :model-value="categoryId"
+            :options="categoryOptions"
+            :disabled="categories.pending.value"
+            placeholder="Раздел недоступен"
+            search-placeholder="Найти раздел"
+            @change="changeCategory"
+          />
+          <AppSelect
+            label="Молитва"
+            :model-value="catalogPrayerFilterId"
+            :options="prayerOptions"
+            :disabled="prayers.pending.value"
+            :placeholder="catalogPrayerFilterName || 'Молитва недоступна'"
+            search-placeholder="Найти молитву"
+            @change="updateFilters({ prayer: $event || undefined, prayerName: undefined })"
+          />
+          <AppSelect
+            label="Сообщество"
+            :model-value="communityId"
+            :options="communityOptions"
+            :disabled="communities.pending.value"
+            placeholder="Сообщество недоступно"
+            search-placeholder="Найти сообщество"
+            @change="updateFilters({ community: $event || undefined })"
+          />
+          <button
+            class="broadcast-tools__reset"
+            type="button"
+            :disabled="!term && !categoryId && !catalogPrayerFilterId && !communityId"
+            @click="resetFilters"
+          >Сбросить</button>
+        </div>
+        <p v-if="choicesFailed" class="product-message product-message--error" role="alert">
+          Часть фильтров недоступна. <AppButton variant="secondary" @click="retryChoices">Повторить</AppButton>
+        </p>
       </div>
 
       <AuthRequiredState
@@ -236,11 +274,11 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
         description="После входа здесь появятся созданные вами, запланированные и завершённые трансляции."
         action="my-sessions"
       />
-      <div v-else-if="sessions.pending.value" class="product-state" aria-live="polite"><span class="product-spinner" /> Загружаем эфиры…</div>
-      <div v-else-if="sessions.error.value" class="product-state product-state--error">
+      <div v-else-if="pending || (mineOnly && !bootstrapped)" class="product-state" aria-live="polite"><span class="product-spinner" /> Загружаем эфиры…</div>
+      <div v-else-if="error && !visibleSessions.length" class="product-state product-state--error">
         <strong>Не удалось загрузить эфиры</strong>
-        <span>{{ sessions.error.value.message }}</span>
-        <AppButton variant="secondary" @click="sessions.refresh">Повторить</AppButton>
+        <span>{{ error }}</span>
+        <AppButton variant="secondary" @click="refresh">Повторить</AppButton>
       </div>
       <div v-else-if="!visibleSessions.length" class="legacy-empty-row">Трансляции не найдены.</div>
 
@@ -253,7 +291,8 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
           </div>
           <div class="legacy-translation-card__body">
             <h2>{{ session.name }}</h2>
-            <p>{{ session.description }}</p>
+            <div v-if="session.prayer?.name && session.prayer.name !== session.name" class="broadcast-prayer">{{ session.prayer.name }}</div>
+            <p v-if="session.description">{{ session.description }}</p>
             <div class="legacy-translation-card__actions">
               <span v-if="session.approval?.status === 'pending'" class="legacy-btn legacy-btn--muted">Ожидает благословления</span>
               <span v-else-if="session.approval?.status === 'rejected'" class="legacy-btn legacy-btn--muted">Заблокирована</span>
@@ -267,45 +306,31 @@ useSeoMeta({ title: 'Трансляции — Молитва Воина' })
           </div>
         </article>
       </div>
+      <div v-if="hasMore" class="section-more">
+        <span v-if="error" role="alert">{{ error }}</span>
+        <AppButton variant="secondary" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Загрузка…' : 'Показать ещё' }}</AppButton>
+      </div>
     </section>
-
   </AppShell>
 </template>
 
 <style scoped>
-.broadcast-mobile-filters {
-  display: none;
-}
-
+.broadcast-prayer { margin-bottom: 8px; overflow-wrap: anywhere; color: #405189; font-size: 13px; }
+.broadcast-tools { display: grid; gap: 14px; min-width: 0; }
+.broadcast-tools__top { display: flex; align-items: center; gap: 12px; }
+.broadcast-tools__top .section-search { flex: 1; }
+.broadcast-tools__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.broadcast-tools__reset { min-height: 40px; padding: 0 8px; border: 0; color: #405189; background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; }
+.broadcast-tools__reset:disabled { color: #878a99; cursor: default; }
+.broadcast-mobile-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.broadcast-mobile-filters button { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 4px; background: transparent; color: #495057; font: 500 13px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
+.broadcast-mobile-filters button.active { background: #405189; color: #fff; }
 @media (max-width: 700px) {
-  .broadcast-mobile-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding: 4px;
-    border: 1px solid #e2e6ef;
-    border-radius: 12px;
-    background: #fff;
-  }
-
-  .broadcast-mobile-filters button {
-    min-width: 0;
-    min-height: 44px;
-    padding: 8px 10px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: #74788d;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.25;
-    cursor: pointer;
-  }
-
-  .broadcast-mobile-filters button.active {
-    background: #405189;
-    color: #fff;
-  }
+  .broadcast-mobile-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .broadcast-mobile-filters button:first-child { grid-column: 1 / -1; }
+  .broadcast-tools__top { flex-direction: column-reverse; align-items: stretch; }
+  .broadcast-tools__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .broadcast-tools__filters .catalog-select:first-child { grid-column: 1 / -1; }
+  .broadcast-tools__reset { grid-column: 1 / -1; justify-self: end; }
 }
 </style>

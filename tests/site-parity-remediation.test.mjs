@@ -94,7 +94,7 @@ test('community catalog keeps all and mine separate and exposes group moderation
 
   assert.doesNotMatch(catalog, /role="tablist" aria-label="Список сообществ"/)
   assert.match(catalog, /scope === 'mine' \? 'my-communities' : 'communities'/)
-  assert.match(catalog, /scope\.value === 'mine' \? myCommunities\.value : catalog\.data\.value/)
+  assert.match(catalog, /searchCommunities\(scope\.value === 'mine', q, cursor, accessToken\.value, signal\)/)
   assert.match(catalog, /scope === 'mine' && bootstrapped && !authenticated/)
   assert.match(catalog, />Войдите, чтобы увидеть свои сообщества</)
   assert.match(catalog, />Заблокировать</)

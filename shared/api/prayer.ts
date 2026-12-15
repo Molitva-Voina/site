@@ -43,11 +43,11 @@ export const getPrayerReviewers = async (accessToken: string, q?: string) => {
   return response.data
 }
 
-const withPrayerCover = async (session: PrayerSessionDto, accessToken?: string | null): Promise<PrayerSessionDto> => {
+const withPrayerCover = async (session: PrayerSessionDto, accessToken?: string | null, signal?: AbortSignal): Promise<PrayerSessionDto> => {
   if (!session.coverAssetId || session.coverUrl) return session
   try {
     const response = await apiRequest<{ url: string }>(`/api/v1/assets/${session.coverAssetId}/url`, {
-      headers: authHeaders(accessToken || null),
+      headers: authHeaders(accessToken || null), signal,
     })
     return { ...session, coverUrl: response.data.url }
   }
@@ -56,8 +56,26 @@ const withPrayerCover = async (session: PrayerSessionDto, accessToken?: string |
   }
 }
 
-const withPrayerCovers = (sessions: PrayerSessionDto[], accessToken?: string | null) =>
-  Promise.all(sessions.map(session => withPrayerCover(session, accessToken)))
+const withPrayerCovers = (sessions: PrayerSessionDto[], accessToken?: string | null, signal?: AbortSignal) =>
+  Promise.all(sessions.map(session => withPrayerCover(session, accessToken, signal)))
+
+export const searchBroadcasts = async (
+  mine: boolean,
+  query: {
+    status?: string, approvalStatus?: string, q?: string, categoryId?: string,
+    communityId?: string, prayerTextId?: string, cursor?: string,
+  },
+  accessToken: string | null,
+  signal: AbortSignal,
+) => {
+  const response = await apiRequest<PrayerSessionDto[]>(mine ? '/api/v1/sessions/mine' : '/api/v1/sessions', {
+    query: { ...query, limit: 24 },
+    headers: authHeaders(accessToken),
+    signal,
+  })
+  signal.throwIfAborted()
+  return { items: await withPrayerCovers(response.data, accessToken, signal), nextCursor: response.meta?.nextCursor }
+}
 
 export const getPrayerSessions = async (query: {
   limit?: number

@@ -40,11 +40,11 @@ export interface CreateCommunityPayload {
   website?: string
 }
 
-const withCommunityCover = async (community: CommunityDto, accessToken?: string | null): Promise<CommunityDto> => {
-  if (community.coverUrl) return community
+const withCommunityCover = async (community: CommunityDto, accessToken?: string | null, signal?: AbortSignal): Promise<CommunityDto> => {
+  if (community.coverUrl || community.hasCover === false) return community
   try {
     const response = await apiRequest<{ url: string }>(`/v1/groups/${community.id}/cover`, {
-      headers: authHeaders(accessToken || null),
+      headers: authHeaders(accessToken || null), signal,
     })
     return { ...community, coverUrl: response.data.url }
   }
@@ -53,8 +53,24 @@ const withCommunityCover = async (community: CommunityDto, accessToken?: string 
   }
 }
 
-const withCommunityCovers = (communities: CommunityDto[], accessToken?: string | null) =>
-  Promise.all(communities.map(community => withCommunityCover(community, accessToken)))
+const withCommunityCovers = (communities: CommunityDto[], accessToken?: string | null, signal?: AbortSignal) =>
+  Promise.all(communities.map(community => withCommunityCover(community, accessToken, signal)))
+
+export const searchCommunities = async (
+  mine: boolean, q: string, cursor: string | undefined, accessToken: string | null, signal: AbortSignal,
+) => {
+  const response = await apiRequest<CommunityDto[]>(mine ? '/v1/groups/my' : '/v1/groups', {
+    query: { limit: 24, ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) },
+    headers: authHeaders(accessToken),
+    signal,
+  })
+  signal.throwIfAborted()
+  return {
+    items: await withCommunityCovers(response.data, accessToken, signal),
+    nextCursor: response.meta?.nextCursor,
+    warning: response.meta?.founderSearchUnavailable ? 'Поиск по основателям временно недоступен. Проверили только названия и описания.' : '',
+  }
+}
 
 const withPostAttachmentUrls = async (posts: CommunityPostDto[], accessToken?: string | null) =>
   Promise.all(posts.map(async (post) => {
@@ -91,13 +107,13 @@ export const getMyCommunities = async (accessToken: string, limit = 50) => {
 }
 
 // Selectors need all pages, but no per-community cover downloads.
-const getCommunityChoices = async (accessToken: string | null, signal?: AbortSignal) => {
+const getCommunityChoices = async (path: '/v1/groups' | '/v1/groups/my', accessToken: string | null, signal?: AbortSignal) => {
   const communities: CommunityDto[] = []
   let cursor: string | undefined
 
   do {
     signal?.throwIfAborted()
-    const response = await apiRequest<CommunityDto[]>(accessToken === null ? '/v1/groups' : '/v1/groups/my', {
+    const response = await apiRequest<CommunityDto[]>(path, {
       query: { limit: 100, ...(cursor ? { cursor } : {}) },
       headers: authHeaders(accessToken),
       signal,
@@ -110,10 +126,13 @@ const getCommunityChoices = async (accessToken: string | null, signal?: AbortSig
 }
 
 export const getAllMyCommunities = (accessToken: string, signal?: AbortSignal) =>
-  getCommunityChoices(accessToken, signal)
+  getCommunityChoices('/v1/groups/my', accessToken, signal)
 
 export const getAllPublicCommunities = (signal?: AbortSignal) =>
-  getCommunityChoices(null, signal)
+  getCommunityChoices('/v1/groups', null, signal)
+
+export const getBroadcastCommunities = (accessToken: string | null, signal?: AbortSignal) =>
+  getCommunityChoices('/v1/groups', accessToken, signal)
 
 export const getCommunity = async (id: string, accessToken?: string | null) => {
   const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {
@@ -260,8 +279,9 @@ export const closePrayerRequest = async (accessToken: string, groupId: string, r
   return response.data
 }
 
-export const getMiracles = async (query: { limit?: number, cursor?: string } = {}) => {
+export const getMiracles = async (query: { limit?: number, cursor?: string, q?: string } = {}, signal?: AbortSignal) => {
   const response = await apiRequest<MiracleDto[]>('/v1/miracles', {
+    signal,
     query: { limit: 20, ...query },
   })
   return {

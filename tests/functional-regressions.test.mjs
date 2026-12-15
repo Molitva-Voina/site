@@ -112,7 +112,8 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   const player = await source('../components/app/PrayerBroadcastPlayer.vue')
   const chat = await source('../components/app/PrayerNameChat.vue')
   const api = await source('../shared/api/prayer.ts')
-  const service = await source('../../prayer/src/services/prayer-service.js')
+  const messages = await source('../../prayer/src/services/session-messages.js')
+  const connections = await source('../../prayer/src/services/session-connections.js')
 
   assert.match(page, /class="legacy-live-prayer"/)
   assert.match(page, /class="legacy-live-sidebar"/)
@@ -128,8 +129,8 @@ test('live room mirrors the PHP prayer, audio, participant and chat layout', asy
   assert.match(chat, /Медленный режим/)
   assert.match(page, /class="legacy-live-participant-actions"/)
   assert.match(api, /moderation\/sessions\/\$\{sessionId\}\/chat-settings/)
-  assert.match(service, /PRAYER_NAME_SUBMISSION_LIMIT/)
-  assert.match(service, /HOST_NOT_PRESENT/)
+  assert.match(messages, /PRAYER_NAME_SUBMISSION_LIMIT/)
+  assert.match(connections, /HOST_NOT_PRESENT/)
 })
 
 test('shared broadcasts offer authenticated or capacity-aware guest entry', async () => {
