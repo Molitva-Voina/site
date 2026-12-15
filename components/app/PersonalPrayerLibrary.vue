@@ -26,7 +26,8 @@ const kindLabels: Record<PersonalPrayerKind, string> = {
   AKATHIST: 'Акафист',
   MOLEBEN: 'Молебен',
 }
-const grouped = computed(() => (Object.keys(kindLabels) as PersonalPrayerKind[]).map(kind => ({
+const kindOptions = (Object.keys(kindLabels) as PersonalPrayerKind[]).map(value => ({ value, label: kindLabels[value] }))
+const grouped = computed(() => kindOptions.map(({ value: kind }) => ({
   kind,
   name: kind === 'PRAYER' ? 'Мои молитвы' : kind === 'AKATHIST' ? 'Мои акафисты' : 'Мои молебны',
   items: items.value.filter(item => item.kind === kind),
@@ -119,7 +120,7 @@ watch([accessToken, allowed], load, { immediate: true })
   <dialog ref="dialog" class="personal-prayers__dialog" aria-labelledby="personal-prayer-dialog-title">
     <form @submit.prevent="save">
       <header><div><p>личный молитвослов</p><h2 id="personal-prayer-dialog-title">{{ editingId ? 'Изменить текст' : 'Добавить текст' }}</h2></div><button type="button" aria-label="Закрыть" :disabled="saving" @click="dialog?.close()">×</button></header>
-      <label><span>Тип</span><select v-model="form.kind" required><option value="PRAYER">Молитва</option><option value="AKATHIST">Акафист</option><option value="MOLEBEN">Молебен</option></select></label>
+      <AppSelect v-model="form.kind" label="Тип" :options="kindOptions" required />
       <label><span>Название</span><input v-model="form.name" maxlength="200" required placeholder="Например, Молебен о путешествующих"></label>
       <label><span>Полный текст</span><textarea v-model="form.body" maxlength="200000" rows="16" required placeholder="Вставьте текст целиком"></textarea></label>
       <footer><AppButton variant="secondary" :disabled="saving" @click="dialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !form.name.trim() || !form.body.trim()">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
@@ -149,7 +150,7 @@ watch([accessToken, allowed], load, { immediate: true })
 .personal-prayers__dialog header, .personal-prayers__dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .personal-prayers__dialog header > button { border: 0; background: transparent; color: var(--text-primary); font-size: 1.7rem; cursor: pointer; }
 .personal-prayers__dialog label { display: grid; gap: .4rem; font-weight: 700; }
-.personal-prayers__dialog input, .personal-prayers__dialog select, .personal-prayers__dialog textarea { width: 100%; padding: .75rem; border: 1px solid var(--border-default); border-radius: .7rem; background: var(--bg-raised); color: var(--text-primary); font: inherit; }
+.personal-prayers__dialog input, .personal-prayers__dialog textarea { width: 100%; padding: .75rem; border: 1px solid var(--border-default); border-radius: .7rem; background: var(--bg-raised); color: var(--text-primary); font: inherit; }
 .personal-prayers__dialog textarea { resize: vertical; line-height: 1.55; }
 .personal-prayers__dialog footer { justify-content: flex-end; }
 @media (max-width: 680px) { .personal-prayers > header { align-items: stretch; flex-direction: column; } .personal-prayers__body footer { flex-wrap: wrap; } }

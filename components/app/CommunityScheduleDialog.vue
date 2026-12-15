@@ -26,6 +26,12 @@ const scheduleForm = reactive<{
   autoPrayerSchedule: boolean
   windows: Array<{ key: string, weekday: number, start: string, end: string, label: string, prayer: { id: string, name: string } | null }>
 }>({ timezone: 'Europe/Moscow', autoPrayerSchedule: false, windows: [] })
+const scheduleTimezones = computed(() => {
+  const current = scheduleForm.timezone
+  return timezoneOptions.some(zone => zone.value === current)
+    ? timezoneOptions
+    : [{ value: current, label: current }, ...timezoneOptions]
+})
 let scheduleWindowSequence = 0
 
 const minuteToTime = (minutes: number) => `${Math.floor(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}`
@@ -126,14 +132,10 @@ const submitSchedule = () => {
         <button type="button" aria-label="Закрыть" :disabled="props.schedulePending" @click="close">×</button>
       </header>
       <div class="schedule-form__body">
-        <label class="schedule-timezone">
-          <span>Часовой пояс сообщества</span>
-          <select v-model="scheduleForm.timezone" required>
-            <option v-if="!timezoneOptions.some(zone => zone.value === scheduleForm.timezone)" :value="scheduleForm.timezone">{{ scheduleForm.timezone }}</option>
-            <option v-for="timezone in timezoneOptions" :key="timezone.value" :value="timezone.value">{{ timezone.label }}</option>
-          </select>
+        <div class="schedule-timezone">
+          <AppSelect v-model="scheduleForm.timezone" label="Часовой пояс сообщества" :options="scheduleTimezones" required />
           <small>Все интервалы будут показаны посетителям в этом часовом поясе.</small>
-        </label>
+        </div>
 
         <label class="community-setting-row">
           <input :checked="scheduleForm.autoPrayerSchedule && !!scheduleForm.windows.length" @change="scheduleForm.autoPrayerSchedule = ($event.target as HTMLInputElement).checked" type="checkbox" role="switch" :disabled="!scheduleForm.windows.length">

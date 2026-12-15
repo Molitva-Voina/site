@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountKindOptions, dioceseOptions } from '~/shared/user-options'
 import { getLegalDocument } from '~/shared/api/landing'
 import { diocesesRequest, oauthRegistrationContextRequest, type OAuthRegistrationContextDto } from '~/shared/api/auth'
 import { ApiError } from '~/shared/api/types'
@@ -34,6 +35,7 @@ const dioceses = await useAsyncData('oauth-registration-dioceses', diocesesReque
   immediate: flowMode.value === 'register', default: () => [],
 })
 
+const dioceseChoices = computed(() => dioceseOptions(dioceses.data.value))
 const legalRequest = await useAsyncData('oauth-registration-legal-documents', async () => {
   const [terms, privacy] = await Promise.all([getLegalDocument('terms'), getLegalDocument('privacy')])
   return { terms, privacy }
@@ -290,23 +292,12 @@ useHead({
             <span>Email</span>
             <input v-model.trim="form.email" required type="email" maxlength="320" autocomplete="email" placeholder="name@example.ru">
           </label>
-          <label>
-            <span>Тип аккаунта</span>
-            <select v-model="form.accountKind">
-              <option value="LAYPERSON">Мирянин</option>
-              <option value="CLERGY">Священнослужитель</option>
-              <option value="CHURCH">Храм</option>
-            </select>
+          <div>
+            <AppSelect v-model="form.accountKind" label="Тип аккаунта" :options="accountKindOptions" />
             <small v-if="form.accountKind !== 'LAYPERSON'">После регистрации аккаунт должен подтвердить администратор.</small>
-          </label>
+          </div>
           <template v-if="form.accountKind !== 'LAYPERSON'">
-            <label>
-              <span>Епархия</span>
-              <select v-model="form.dioceseId" required>
-                <option value="" disabled>Выберите епархию</option>
-                <option v-for="diocese in dioceses.data.value" :key="diocese.id" :value="diocese.id">{{ diocese.name }}</option>
-              </select>
-            </label>
+            <AppSelect v-model="form.dioceseId" label="Епархия" :options="dioceseChoices" required placeholder="Выберите епархию" />
             <label><span>Название храма / монастыря</span><input v-model="form.churchName" required maxlength="100"></label>
             <label><span>Адрес храма / монастыря</span><input v-model="form.churchAddress" required maxlength="200"></label>
             <label><span>Имя настоятеля</span><input v-model="form.supervisorName" required maxlength="192"></label>
@@ -534,9 +525,16 @@ useHead({
 .oauth-flow__form { display: flex; flex-direction: column; gap: 17px; }
 .oauth-flow__form > label:not(.consent-field) { display: flex; flex-direction: column; gap: 7px; }
 .oauth-flow__form label > span:first-child { color: var(--flow-text); font-size: 13px; font-weight: 600; }
-.oauth-flow__form label small { color: var(--flow-muted); font-size: 12px; line-height: 1.45; }
+.oauth-flow__form .catalog-select {
+  --bg-surface: #fff;
+  --bg-interactive: #eef1f7;
+  --text-primary: var(--flow-text);
+  --border-default: var(--flow-border);
+  --accent: var(--flow-primary);
+}
+.oauth-flow__form small { color: var(--flow-muted); font-size: 12px; line-height: 1.45; }
 .oauth-flow__form input:not([type='checkbox']),
-.oauth-flow__form select,
+.oauth-flow__form :deep(.catalog-select__trigger),
 .oauth-flow__form textarea {
   width: 100%;
   min-height: 46px;
@@ -551,7 +549,7 @@ useHead({
 
 .oauth-flow__form textarea { min-height: 96px; resize: vertical; }
 .oauth-flow__form input:focus,
-.oauth-flow__form select:focus,
+.oauth-flow__form :deep(.catalog-select__trigger:focus-visible),
 .oauth-flow__form textarea:focus { border-color: var(--flow-primary); box-shadow: 0 0 0 3px rgba(64, 81, 137, .12); }
 .oauth-flow__form .consent-field { display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: 10px; color: var(--flow-muted); font-size: 13px; line-height: 1.5; }
 .oauth-flow__form .consent-field input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--flow-primary); }

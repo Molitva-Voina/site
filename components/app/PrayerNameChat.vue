@@ -184,8 +184,16 @@ const saveChatSettings = async (enabled: boolean, slowModeSeconds: number) => {
   finally { settingsPending.value = false }
 }
 
-const changeSlowMode = (event: Event) => {
-  const slowModeSeconds = Number((event.target as HTMLSelectElement).value)
+const slowModeOptions = [
+  { value: 0, label: 'выключен' },
+  { value: 15, label: '15 секунд' },
+  { value: 30, label: '30 секунд' },
+  { value: 60, label: '1 минута' },
+  { value: 120, label: '2 минуты' },
+  { value: 300, label: '5 минут' },
+]
+
+const changeSlowMode = (slowModeSeconds: number) => {
   void saveChatSettings(props.chatEnabled !== false, slowModeSeconds)
 }
 
@@ -244,17 +252,13 @@ onBeforeUnmount(() => {
         :disabled="settingsPending"
         @click="saveChatSettings(chatEnabled === false, slowModeSeconds || 0)"
       >{{ chatEnabled === false ? 'Открыть приём имён' : 'Закрыть приём имён' }}</button>
-      <label>
-        Медленный режим
-        <select :value="slowModeSeconds || 0" :disabled="settingsPending" @change="changeSlowMode">
-          <option :value="0">выключен</option>
-          <option :value="15">15 секунд</option>
-          <option :value="30">30 секунд</option>
-          <option :value="60">1 минута</option>
-          <option :value="120">2 минуты</option>
-          <option :value="300">5 минут</option>
-        </select>
-      </label>
+      <AppSelect
+        label="Медленный режим"
+        :model-value="slowModeSeconds || 0"
+        :options="slowModeOptions"
+        :disabled="settingsPending"
+        @change="changeSlowMode"
+      />
     </div>
 
     <form v-if="authenticated && canSend && (freeText || chatEnabled !== false)" class="legacy-translation-chat__input" :class="{ 'legacy-translation-chat__input--names': !freeText }" @submit.prevent="send">
@@ -348,8 +352,7 @@ onBeforeUnmount(() => {
 .legacy-translation-chat__settings { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 24px; border-top: 1px solid #e9ebec; background: #f8f9fa; }
 .legacy-translation-chat__settings button { min-height: 30px; padding: 5px 9px; border: 0; border-radius: 3px; background: #fde8e4; color: #f06548; font-size: 10px; cursor: pointer; }
 .legacy-translation-chat__settings button.active { background: #daf4f0; color: #0ab39c; }
-.legacy-translation-chat__settings label { display: flex; align-items: center; gap: 6px; color: #878a99; font-size: 10px; }
-.legacy-translation-chat__settings select { min-height: 30px; padding: 3px 24px 3px 7px; border: 1px solid #ced4da; border-radius: 3px; background: #fff; color: #495057; font: inherit; }
+.legacy-translation-chat__settings .catalog-select { display: flex; align-items: center; gap: 6px; color: #495057; font-size: 11px; --bg-surface: #fff; --text-primary: #495057; --bg-interactive: #eef1f7; }
 .legacy-translation-chat__input--names { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
 .legacy-translation-chat__input--names > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .legacy-translation-chat__input--names > header div { display: grid; gap: 2px; }
@@ -387,7 +390,7 @@ onBeforeUnmount(() => {
 .prayer-name-chat__error { margin-top: 8px; color: #e78383 !important; font-size: 11px; line-height: 1.4; }
 @media (max-width: 700px) {
   .legacy-translation-chat__settings { align-items: stretch; flex-direction: column; padding-inline: 12px; }
-  .legacy-translation-chat__settings label { justify-content: space-between; }
+  .legacy-translation-chat__settings .catalog-select { justify-content: space-between; }
   .prayer-name-chat { padding: 17px; border-radius: 14px; }
   .prayer-name-chat form > div { grid-template-columns: 1fr; }
 }

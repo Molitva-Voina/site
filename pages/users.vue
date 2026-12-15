@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountFilterOptions, accountKindOptions, dioceseOptions, statusFilterOptions } from '~/shared/user-options'
 import { changeAdminUserStatus, createAdminUser, listAdminUsers, updateAdminUser, type AdminUserDto, type UserStatus } from '~/shared/api/admin'
 import { diocesesRequest } from '~/shared/api/auth'
 import type { AccountKind } from '~/shared/api/types'
@@ -21,6 +22,7 @@ const createForm = reactive({
   dioceseId: '', churchName: '', churchAddress: '', supervisorName: '', supervisorPhone: '',
 })
 const dioceses = await useAsyncData('admin-user-dioceses', diocesesRequest, { default: () => [] })
+const dioceseChoices = computed(() => dioceseOptions(dioceses.data.value))
 
 const resetForm = () => Object.assign(createForm, {
   email: '', displayName: '', accountKind: 'LAYPERSON', dioceseId: '', churchName: '',
@@ -144,8 +146,8 @@ useSeoMeta({ title: 'Пользователи — Молитва Воина' })
       <form class="legacy-users-filters" @submit.prevent="load(1)">
         <input v-model="filters.email" placeholder="E-mail">
         <input v-model="filters.name" placeholder="Имя">
-        <select v-model="filters.status"><option value="">Все статусы</option><option value="PENDING">Ожидает активации</option><option value="ACTIVE">Активен</option><option value="BLOCKED">Заблокирован</option><option value="DELETED">Удалён</option></select>
-        <select v-model="filters.kind"><option value="">Все типы</option><option value="LAYPERSON">Мирянин</option><option value="CLERGY">Священнослужитель</option><option value="CHURCH">Храм</option></select>
+        <AppSelect v-model="filters.status" label="Статус пользователя" :options="statusFilterOptions" hide-label />
+        <AppSelect v-model="filters.kind" label="Тип аккаунта" :options="accountFilterOptions" hide-label />
         <AppButton type="submit" :disabled="pending">Найти</AppButton>
       </form>
       <p v-if="errorMessage" class="product-message product-message--error">{{ errorMessage }}</p>
@@ -164,7 +166,22 @@ useSeoMeta({ title: 'Пользователи — Молитва Воина' })
       </nav>
     </section>
 
-    <dialog ref="createDialog" class="product-dialog"><form class="product-form" @submit.prevent="submitCreate"><header><h2>{{ editingUser ? 'Редактировать пользователя' : 'Добавить пользователя' }}</h2><button type="button" @click="createDialog?.close()">×</button></header><label><span>E-mail</span><input v-model="createForm.email" type="email" required :disabled="Boolean(editingUser)"></label><label v-if="createForm.accountKind !== 'CHURCH'"><span>Имя</span><input v-model="createForm.displayName" required maxlength="192"></label><label><span>Тип аккаунта</span><select v-model="createForm.accountKind"><option value="LAYPERSON">Мирянин</option><option value="CLERGY">Священнослужитель</option><option value="CHURCH">Храм</option></select></label><template v-if="createForm.accountKind !== 'LAYPERSON'"><label><span>Епархия</span><select v-model="createForm.dioceseId" required><option value="" disabled>Выберите епархию</option><option v-for="diocese in dioceses.data.value" :key="diocese.id" :value="diocese.id">{{ diocese.name }}</option></select></label><label><span>Храм / монастырь</span><input v-model="createForm.churchName" required maxlength="100"></label><label><span>Адрес храма</span><input v-model="createForm.churchAddress" required maxlength="200"></label><label><span>Имя настоятеля</span><input v-model="createForm.supervisorName" required maxlength="192"></label><label v-if="createForm.accountKind === 'CLERGY'"><span>Телефон настоятеля</span><input v-model="createForm.supervisorPhone" required type="tel" maxlength="20"></label></template><footer><AppButton type="submit" :disabled="actionPending">{{ editingUser ? 'Сохранить' : 'Добавить' }}</AppButton><AppButton type="button" variant="secondary" @click="createDialog?.close()">Закрыть</AppButton></footer></form></dialog>
+    <dialog ref="createDialog" class="product-dialog">
+      <form class="product-form" @submit.prevent="submitCreate">
+        <header><h2>{{ editingUser ? 'Редактировать пользователя' : 'Добавить пользователя' }}</h2><button type="button" @click="createDialog?.close()">×</button></header>
+        <label><span>E-mail</span><input v-model="createForm.email" type="email" required :disabled="Boolean(editingUser)"></label>
+        <label v-if="createForm.accountKind !== 'CHURCH'"><span>Имя</span><input v-model="createForm.displayName" required maxlength="192"></label>
+        <AppSelect v-model="createForm.accountKind" label="Тип аккаунта" :options="accountKindOptions" />
+        <template v-if="createForm.accountKind !== 'LAYPERSON'">
+          <AppSelect v-model="createForm.dioceseId" label="Епархия" :options="dioceseChoices" required placeholder="Выберите епархию" />
+          <label><span>Храм / монастырь</span><input v-model="createForm.churchName" required maxlength="100"></label>
+          <label><span>Адрес храма</span><input v-model="createForm.churchAddress" required maxlength="200"></label>
+          <label><span>Имя настоятеля</span><input v-model="createForm.supervisorName" required maxlength="192"></label>
+          <label v-if="createForm.accountKind === 'CLERGY'"><span>Телефон настоятеля</span><input v-model="createForm.supervisorPhone" required type="tel" maxlength="20"></label>
+        </template>
+        <footer><AppButton type="submit" :disabled="actionPending">{{ editingUser ? 'Сохранить' : 'Добавить' }}</AppButton><AppButton type="button" variant="secondary" @click="createDialog?.close()">Закрыть</AppButton></footer>
+      </form>
+    </dialog>
     <dialog ref="statusDialog" class="confirm-dialog" @close="selected = null"><form @submit.prevent="changeStatus"><h2>Изменить статус пользователя?</h2><p>{{ selected?.email }} — {{ statusLabel(nextStatus) }}</p><div><AppButton type="button" variant="secondary" @click="closeStatusDialog">Отмена</AppButton><AppButton type="submit" :disabled="actionPending">Изменить</AppButton></div></form></dialog>
   </AppShell>
 </template>

@@ -6,15 +6,17 @@ export const getPrayerCategories = async () => {
   return response.data
 }
 
-export const getPrayerCategoryPage = (slug: string, page = 1) =>
-  apiRequest<{ category: PrayerCategoryDto, prayers: PrayerCatalogItemDto[] }>(
-    `/api/v1/prayer-categories/${encodeURIComponent(slug)}/prayers`,
-    { query: { limit: 100, page } },
-  )
-
-export const getPrayersByCategory = async (slug: string) => {
-  const response = await getPrayerCategoryPage(slug)
-  return response.data.prayers
+export const getPrayersByCategory = async (slug: string, signal?: AbortSignal) => {
+  const prayers: PrayerCatalogItemDto[] = []
+  const path = `/api/v1/prayer-categories/${encodeURIComponent(slug)}/prayers`
+  for (let page = 1; ; page++) {
+    signal?.throwIfAborted()
+    const response = await apiRequest<{ category: PrayerCategoryDto, prayers: PrayerCatalogItemDto[] }>(
+      path, { query: { limit: 100, page }, signal },
+    )
+    prayers.push(...response.data.prayers)
+    if (!response.data.prayers.length || page >= (response.meta?.totalPages ?? 1)) return prayers
+  }
 }
 
 export const getPrayerById = async (id: string) => {

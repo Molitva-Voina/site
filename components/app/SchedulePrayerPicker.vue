@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { prayerCategoryOptions } from '~/shared/prayer-categories'
-import { getPrayerCategories, getPrayerCategoryPage } from '~/shared/api/prayer-catalog'
+import { getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import type { PrayerCategoryDto } from '~/shared/api/types'
 
 type Choice = { id: string, name: string }
@@ -13,7 +13,8 @@ const categoryOptions = computed(() => prayerCategoryOptions(categories.value))
 const prayerOptions = computed(() => choices.value.map(item => ({ value: item.id, label: item.name })))
 const pending = ref(false)
 const error = ref('')
-let request = 0
+let request: AbortController | undefined
+onBeforeUnmount(() => request?.abort())
 
 const open = async () => {
   choosing.value = true
@@ -33,29 +34,23 @@ const open = async () => {
 
 const loadCategory = async (slug: string) => {
   if (slug === category.value && choices.value.length) return
-  const version = ++request
+  request?.abort()
   category.value = slug
   choices.value = []
   error.value = ''
   pending.value = Boolean(slug)
   if (!slug) return
+  request = new AbortController()
+  const { signal } = request
   try {
-    const items: Choice[] = []
-    let page = 1
-    while (true) {
-      const result = await getPrayerCategoryPage(slug, page)
-      if (version !== request) return
-      items.push(...result.data.prayers.map(({ id, name }) => ({ id, name })))
-      if (page >= (result.meta?.totalPages ?? 1)) break
-      page++
-    }
-    choices.value = items
+    const items = await getPrayersByCategory(slug, signal)
+    if (!signal.aborted) choices.value = items.map(({ id, name }) => ({ id, name }))
   }
   catch {
-    if (version === request) error.value = 'Не удалось загрузить молитвы.'
+    if (!signal.aborted) error.value = 'Не удалось загрузить молитвы.'
   }
   finally {
-    if (version === request) pending.value = false
+    if (!signal.aborted) pending.value = false
   }
 }
 
@@ -75,14 +70,14 @@ const select = (id: string) => {
       {{ prayer ? 'Изменить молитву' : 'Выбрать молитву из молитвослова' }}
     </AppButton>
     <template v-else>
-      <PrayerCatalogSelect
+      <AppSelect
         label="Категория"
         placeholder="Выберите категорию"
         :model-value="category"
         :options="categoryOptions"
         @update:model-value="loadCategory"
       />
-      <PrayerCatalogSelect
+      <AppSelect
         v-if="choices.length"
         label="Молитва"
         placeholder="Выберите молитву"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountKindOptions } from '~/shared/user-options'
 import { ApiError } from '~/shared/api/types'
 import { getLegalDocument } from '~/shared/api/landing'
 import { oauthProvidersRequest, type OAuthProvider } from '~/shared/api/auth'
@@ -282,15 +283,10 @@ watch(verificationRequired, (required) => {
             <input v-model.trim="email" name="email" type="email" autocomplete="email" required maxlength="320" placeholder="name@example.ru">
           </label>
 
-          <label v-if="mode === 'register'">
-            <span>Тип аккаунта</span>
-            <select v-model="accountKind" name="accountKind">
-              <option value="LAYPERSON">Мирянин</option>
-              <option value="CLERGY">Священнослужитель</option>
-              <option value="CHURCH">Храм</option>
-            </select>
+          <div v-if="mode === 'register'">
+            <AppSelect v-model="accountKind" label="Тип аккаунта" :options="accountKindOptions" name="accountKind" />
             <small v-if="accountKind !== 'LAYPERSON'">После подтверждения email аккаунт пройдёт проверку.</small>
-          </label>
+          </div>
 
           <label v-if="mode === 'reset' && !tokenFromLink">
             <span>Код или токен из письма</span>
