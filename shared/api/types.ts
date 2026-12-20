@@ -65,23 +65,23 @@ export interface CommunityDto {
   postCount: number
   createdAt: string
   updatedAt: string
-  membership?: {
+  membership?: CommunityPermissions & {
     role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
     status: 'ACTIVE' | string
-    canPublish: boolean
-    canCreatePrayer: boolean
-    canManageSettings: boolean
-    canEditSchedule: boolean
   } | null
 }
 
-export interface CommunityMemberDto {
-  user: { id: string, displayName: string, avatarUrl: string | null }
-  role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
+export interface CommunityPermissions {
   canPublish: boolean
   canCreatePrayer: boolean
   canManageSettings: boolean
   canEditSchedule: boolean
+  canFulfillPrayerRequests: boolean
+}
+
+export interface CommunityMemberDto extends CommunityPermissions {
+  user: { id: string, displayName: string, avatarUrl: string | null }
+  role: 'OWNER' | 'MODERATOR' | 'MEMBER' | string
 }
 
 export interface PrayerSessionMemberDto {
@@ -185,7 +185,7 @@ export interface PrayerRequestDto {
   group: { id: string, name: string }
   topic: PrayerRequestTopicDto | null
   text: string
-  status: 'PENDING' | 'OPEN' | 'REJECTED' | 'CLOSED'
+  status: 'PENDING' | 'OPEN' | 'REJECTED' | 'CLOSED' | 'FULFILLED'
   createdAt: string
   requester?: { id: string, displayName: string, avatarUrl: string | null }
   moderationReason?: string | null

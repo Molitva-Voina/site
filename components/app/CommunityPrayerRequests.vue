@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { PrayerRequestDto } from '~/shared/api/types'
+import { ApiError, type PrayerRequestDto } from '~/shared/api/types'
 import {
+  fulfillPrayerRequest,
   getCommunityPrayerRequestBatch,
   getPrayerRequestModerationQueue,
   reviewPrayerRequest,
@@ -12,7 +13,8 @@ const props = withDefaults(defineProps<{
   groupId: string
   accessToken?: string | null
   canModerate?: boolean
-}>(), { accessToken: null, canModerate: false })
+  canFulfill?: boolean
+}>(), { accessToken: null, canModerate: false, canFulfill: false })
 
 const BATCH_SIZE = 10
 const VISIBLE_REQUESTS = 2
@@ -27,6 +29,10 @@ const loading = ref(true)
 const rotating = ref(false)
 const error = ref('')
 const busyId = ref('')
+const fulfillmentDialog = ref<HTMLDialogElement | null>(null)
+const selectedRequest = ref<PrayerRequestDto | null>(null)
+const fulfillmentError = ref('')
+const fulfillmentMessage = ref('')
 const rejectDialog = ref<HTMLDialogElement | null>(null)
 const requestToReject = ref<PrayerRequestDto | null>(null)
 const rejectionReason = ref('')
@@ -87,7 +93,8 @@ const load = async () => {
 }
 
 const advanceRequests = async () => {
-  if (loading.value || rotating.value) return
+  if (loading.value || rotating.value || busyId.value || selectedRequest.value) return
+  const currentRun = loadRun
   const nextStart = visibleStart.value + VISIBLE_REQUESTS
   if (nextStart < requestBatch.value.length) {
     visibleStart.value = nextStart
@@ -98,13 +105,14 @@ const advanceRequests = async () => {
   try {
     const cursor = nextCursor.value || undefined
     const page = await requestPage(cursor)
+    if (currentRun !== loadRun || selectedRequest.value) return
     // After the last page, deliberately restart from the first one. Inside a
     // pass, IDs remain protected from early repeats.
     if (!cursor) seenRequestIds.clear()
     applyPage(page, true)
   }
   catch (rotationError) {
-    if (!visibleRequests.value.length) {
+    if (currentRun === loadRun && !visibleRequests.value.length) {
       error.value = rotationError instanceof Error ? rotationError.message : 'Не удалось обновить прошения'
     }
   }
@@ -116,6 +124,44 @@ const advanceRequests = async () => {
 const startRotation = () => {
   if (rotationTimer) clearInterval(rotationTimer)
   rotationTimer = setInterval(advanceRequests, ROTATION_INTERVAL_MS)
+}
+
+const confirmFulfillment = async (request: PrayerRequestDto) => {
+  if (!props.canFulfill || !props.accessToken || busyId.value) return
+  fulfillmentError.value = ''
+  fulfillmentMessage.value = ''
+  selectedRequest.value = request
+  await nextTick()
+  fulfillmentDialog.value?.showModal()
+}
+
+const fulfill = async () => {
+  const request = selectedRequest.value
+  if (!request || !props.canFulfill || !props.accessToken || busyId.value) return
+  const currentRun = loadRun
+  busyId.value = request.id
+  fulfillmentError.value = ''
+  try {
+    await fulfillPrayerRequest(props.accessToken, props.groupId, request.id)
+    if (currentRun !== loadRun) return
+    fulfillmentMessage.value = 'Прошение удовлетворено. Автор получит уведомление.'
+  }
+  catch (cause) {
+    if (currentRun !== loadRun) return
+    if (cause instanceof ApiError && [404, 409].includes(cause.status)) {
+      fulfillmentMessage.value = cause.status === 409
+        ? 'Это прошение уже обработано. Список обновлён.'
+        : 'Прошение или право подтверждения больше недоступно.'
+    }
+    else {
+      fulfillmentError.value = cause instanceof Error ? cause.message : 'Не удалось сохранить решение'
+      return
+    }
+  }
+  finally { busyId.value = '' }
+  fulfillmentDialog.value?.close()
+  requestBatch.value = requestBatch.value.filter(item => item.id !== request.id)
+  await load()
 }
 
 const performReview = async (request: PrayerRequestDto, approved: boolean, reason?: string) => {
@@ -170,7 +216,12 @@ const rejectRequest = async () => {
   if (!error.value) closeRejectDialog()
 }
 
-watch(() => [props.groupId, props.accessToken, props.canModerate], load, { immediate: true })
+watch(() => [props.groupId, props.accessToken, props.canModerate, props.canFulfill], () => {
+  fulfillmentDialog.value?.close()
+  selectedRequest.value = null
+  fulfillmentMessage.value = ''
+  void load()
+}, { immediate: true })
 onMounted(startRotation)
 onBeforeUnmount(() => {
   if (rotationTimer) clearInterval(rotationTimer)
@@ -187,6 +238,7 @@ onBeforeUnmount(() => {
       <AppButton @click="openPrayerRequest">Попросить о молитве</AppButton>
     </header>
 
+    <p v-if="fulfillmentMessage" class="product-message" role="status">{{ fulfillmentMessage }}</p>
     <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем прошения…</div>
     <p v-else-if="error" class="product-message product-message--error" role="alert">{{ error }}</p>
     <Transition v-else name="prayer-request-page" mode="out-in">
@@ -199,7 +251,12 @@ onBeforeUnmount(() => {
         <article v-for="request in visibleRequests" :key="request.id">
           <span>☦</span>
           <p>{{ request.text }}</p>
-          <time :datetime="request.createdAt">{{ formatDate(request.createdAt) }}</time>
+          <time :datetime="request.createdAt">
+            {{ formatDate(request.createdAt) }}<template v-if="props.canFulfill"> · № {{ request.id }}</template>
+          </time>
+          <AppButton v-if="props.canFulfill && props.accessToken && request.status === 'OPEN'"
+            class="fulfill-button" variant="secondary" :disabled="Boolean(busyId)"
+            @click="confirmFulfillment(request)">Удовлетворить прошение</AppButton>
         </article>
       </div>
       <div v-else key="empty" class="community-prayer-requests__empty">Открытых прошений пока нет. Вы можете оставить первое.</div>
@@ -223,6 +280,26 @@ onBeforeUnmount(() => {
         </div>
       </article>
     </div>
+
+    <dialog ref="fulfillmentDialog" class="product-dialog fulfillment-dialog" aria-labelledby="fulfillment-title"
+      @cancel="busyId && $event.preventDefault()" @close="selectedRequest = null">
+      <form class="product-form" @submit.prevent="fulfill">
+        <header>
+          <div>
+            <p>Прошение № {{ selectedRequest?.id }}</p>
+            <h2 id="fulfillment-title">Удовлетворить прошение?</h2>
+          </div>
+          <button type="button" aria-label="Закрыть" :disabled="Boolean(busyId)" @click="fulfillmentDialog?.close()">×</button>
+        </header>
+        <p class="fulfillment-topic">{{ selectedRequest?.text }}</p>
+        <p>Прошение исчезнет из открытых. Автор получит уведомление на сайте и письмо, если у него включены почтовые уведомления.</p>
+        <p v-if="fulfillmentError" class="product-message product-message--error" role="alert">{{ fulfillmentError }}</p>
+        <footer>
+          <AppButton variant="secondary" :disabled="Boolean(busyId)" @click="fulfillmentDialog?.close()">Отмена</AppButton>
+          <AppButton type="submit" :disabled="Boolean(busyId)">{{ busyId ? 'Сохраняем…' : 'Подтвердить' }}</AppButton>
+        </footer>
+      </form>
+    </dialog>
 
     <dialog ref="rejectDialog" class="product-dialog" aria-labelledby="reject-prayer-request-title">
       <form class="product-form" @submit.prevent="rejectRequest">
@@ -251,7 +328,12 @@ onBeforeUnmount(() => {
 .community-prayer-requests header p { margin: 0 0 .3rem; color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .community-prayer-requests h2, .community-prayer-requests h3 { margin: 0; }
 .community-prayer-requests__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
-.community-prayer-requests__grid article { display: grid; gap: .65rem; min-height: 150px; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
+.community-prayer-requests__grid .fulfill-button { align-self: end; justify-self: start; max-width: 100%; height: auto; min-height: 42px; white-space: normal; text-align: center; padding: .65rem .85rem; line-height: 1.3; }
+.fulfillment-dialog header h2 { font-size: clamp(1.25rem, 4vw, 1.6rem); overflow-wrap: anywhere; }
+.fulfillment-dialog p { margin: 0; line-height: 1.55; }
+.fulfillment-dialog footer { flex-wrap: wrap; }
+.fulfillment-topic { max-height: 35vh; padding: 1rem; overflow: auto; border-radius: .75rem; background: var(--bg-raised); font-weight: 600; overflow-wrap: anywhere; }
+.community-prayer-requests__grid article { min-width: 0; overflow-wrap: anywhere; display: grid; gap: .65rem; min-height: 150px; padding: 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-raised); }
 .community-prayer-requests__grid article > span { color: var(--accent); font-size: 1.5rem; }
 .community-prayer-requests__grid p { margin: 0; font-size: 1.05rem; line-height: 1.55; }
 .community-prayer-requests time { align-self: end; color: var(--text-secondary); font-size: .8rem; }
@@ -265,4 +347,10 @@ onBeforeUnmount(() => {
 .prayer-request-page-leave-to { opacity: 0; transform: translateX(-24px); }
 @media (prefers-reduced-motion: reduce) { .prayer-request-page-enter-active, .prayer-request-page-leave-active { transition: none; } }
 @media (max-width: 720px) { .community-prayer-requests > header, .community-prayer-requests__moderation > article { align-items: stretch; flex-direction: column; } .community-prayer-requests__grid { gap: .55rem; } .community-prayer-requests__grid article { min-width: 0; min-height: 138px; padding: .8rem; } .community-prayer-requests__grid p { overflow-wrap: anywhere; font-size: .92rem; line-height: 1.4; } .community-prayer-requests time { font-size: .72rem; } .community-prayer-requests__actions { width: 100%; } }
+@media (max-width: 540px) {
+  .community-prayer-requests__grid:has(.fulfill-button) { grid-template-columns: minmax(0, 1fr); }
+  .community-prayer-requests__grid .fulfill-button { width: 100%; }
+  .fulfillment-dialog .product-form { padding: 16px; }
+  .fulfillment-dialog footer .app-button { flex: 1; padding-inline: .5rem; }
+}
 </style>

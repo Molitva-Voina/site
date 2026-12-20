@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
-import type { CommunityMemberDto, CommunityPostDto, WeeklySchedulePayload } from '~/shared/api/types'
+import type { CommunityMemberDto, CommunityPermissions, CommunityPostDto, WeeklySchedulePayload } from '~/shared/api/types'
 import { createCommunityInvitation } from '~/shared/api/community'
 
 const props = withDefaults(defineProps<{
@@ -11,16 +11,14 @@ const props = withDefaults(defineProps<{
   canEditSchedule?: boolean
   canManageSettings?: boolean
   canModeratePrayerRequests?: boolean
+  canFulfillPrayerRequests?: boolean
+  saveMemberPermissions?: (userId: string, changes: Partial<CommunityPermissions>) => Promise<void>
   isMember?: boolean
   authenticated?: boolean
   membershipLabel?: string
   posts?: CommunityPostDto[]
   members?: CommunityMemberDto[]
   membersPending?: boolean
-  publishingMemberPendingId?: string
-  prayerMemberPendingId?: string
-  scheduleMemberPendingId?: string
-  settingsMemberPendingId?: string
   actionPending?: boolean
   postPending?: boolean
   postSaveVersion?: number
@@ -52,16 +50,13 @@ const props = withDefaults(defineProps<{
   canEditSchedule: false,
   canManageSettings: false,
   canModeratePrayerRequests: false,
+  canFulfillPrayerRequests: false,
   isMember: false,
   authenticated: false,
   membershipLabel: 'Открытое сообщество',
   posts: () => [],
   members: () => [],
   membersPending: false,
-  publishingMemberPendingId: '',
-  prayerMemberPendingId: '',
-  scheduleMemberPendingId: '',
-  settingsMemberPendingId: '',
   actionPending: false,
   postPending: false,
   postSaveVersion: 0,
@@ -103,10 +98,6 @@ const emit = defineEmits<{
   deleteCommunity: []
   saveSettings: [payload: { allowComments: boolean, autoPrayerSchedule?: boolean }]
   saveSchedule: [payload: WeeklySchedulePayload]
-  changePublishingPermission: [payload: { userId: string, canPublish: boolean }]
-  changePrayerPermission: [payload: { userId: string, canCreatePrayer: boolean }]
-  changeSchedulePermission: [payload: { userId: string, canEditSchedule: boolean }]
-  changeSettingsPermission: [payload: { userId: string, canManageSettings: boolean }]
 }>()
 const { requireAuth } = useAuthRequired()
 
@@ -114,7 +105,7 @@ const confirmEndOpen = ref(false)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const scheduleDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
-const publishingDialog = ref<HTMLDialogElement | null>(null)
+const publishingDialog = ref<{ open: () => void } | null>(null)
 const communityDialog = ref<HTMLDialogElement | null>(null)
 const deleteCommunityDialog = ref<HTMLDialogElement | null>(null)
 const settingsDialog = ref<HTMLDialogElement | null>(null)
@@ -129,17 +120,6 @@ const postForm = reactive({ title: '', body: '' })
 const editingPostId = ref('')
 const communityForm = reactive({ name: '', description: '', tagIds: [] as number[] })
 const settingsForm = reactive({ allowComments: true })
-const memberSearch = ref('')
-const memberPermissionPending = computed(() => Boolean(
-  props.publishingMemberPendingId || props.prayerMemberPendingId || props.settingsMemberPendingId || props.scheduleMemberPendingId,
-))
-const permissionMembers = computed(() => {
-  const query = memberSearch.value.trim().toLocaleLowerCase('ru')
-  return props.members.filter((member) => {
-    if (member.role === 'OWNER') return false
-    return !query || member.user.displayName.toLocaleLowerCase('ru').includes(query)
-  })
-})
 const postImage = ref<File | null>(null)
 const postImagePreview = ref('')
 const postToDelete = ref<CommunityPostDto | null>(null)
@@ -389,16 +369,6 @@ const closePostEditor = () => {
   resetPostForm()
 }
 
-const openPublishingEditor = () => {
-  if (!props.isOwner) return
-  memberSearch.value = ''
-  publishingDialog.value?.showModal()
-}
-
-const closePublishingEditor = () => {
-  if (!memberPermissionPending.value) publishingDialog.value?.close()
-}
-
 const publishPost = () => {
   const title = postForm.title.trim()
   const body = postForm.body.trim()
@@ -564,7 +534,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <p v-else>В расписании пока нет молитв.</p>
           <AppButton v-if="props.canEditSchedule" variant="secondary" @click="openScheduleEditor">Редактировать расписание</AppButton>
         </template>
-        <AppButton v-if="props.isOwner" variant="secondary" @click="openPublishingEditor">Права участников</AppButton>
+        <AppButton v-if="props.isOwner && props.saveMemberPermissions" variant="secondary" @click="publishingDialog?.open()">Права участников</AppButton>
       </section>
 
       <dialog v-if="props.isOwner" ref="communityDialog" class="product-dialog" aria-labelledby="community-dialog-title">
@@ -632,6 +602,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         :group-id="props.community.id"
         :access-token="props.accessToken"
         :can-moderate="props.canModeratePrayerRequests"
+        :can-fulfill="props.canFulfillPrayerRequests"
       />
 
       <section class="community-feed" aria-labelledby="feed-title">
@@ -724,59 +695,15 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         </form>
       </dialog>
 
-      <dialog v-if="props.isOwner" ref="publishingDialog" class="product-dialog publishing-dialog" aria-labelledby="publishing-dialog-title">
-        <section class="publishing-permissions">
-          <header>
-            <div>
-              <p>участники сообщества</p>
-              <h2 id="publishing-dialog-title">Права участников</h2>
-            </div>
-            <button type="button" aria-label="Закрыть" :disabled="memberPermissionPending" @click="closePublishingEditor">×</button>
-          </header>
-          <p class="publishing-permissions__intro">Владелец отдельно назначает авторов ленты, ведущих молитв, редакторов расписания и управляющих настройками.</p>
-          <label class="product-search publishing-permissions__search">
-            <span aria-hidden="true">⌕</span>
-            <input v-model="memberSearch" type="search" placeholder="Найти участника по имени" aria-label="Поиск участника по имени">
-          </label>
-          <div v-if="props.membersPending" class="product-state"><span class="product-spinner" /> Загружаем участников…</div>
-          <div v-else-if="permissionMembers.length" class="publishing-permissions__list">
-            <article v-for="member in permissionMembers" :key="member.user.id">
-              <div>
-                <strong>{{ member.user.displayName }}</strong>
-                <span>{{ member.canPublish ? 'Публикации' : 'Без публикаций' }} · {{ member.canCreatePrayer ? 'Молитвы' : 'Без молитв' }} · {{ member.canEditSchedule ? 'Может редактировать расписание' : 'Без права редактировать расписание' }} · {{ member.canManageSettings ? 'Настройки' : 'Без настроек' }}</span>
-              </div>
-              <div class="publishing-permissions__actions">
-                <AppButton
-                  :variant="member.canPublish ? 'secondary' : 'primary'"
-                  :disabled="memberPermissionPending"
-                  @click="emit('changePublishingPermission', { userId: member.user.id, canPublish: !member.canPublish })"
-                >{{ props.publishingMemberPendingId === member.user.id ? 'Сохраняем…' : member.canPublish ? 'Запретить публикации' : 'Разрешить публикации' }}</AppButton>
-                <AppButton
-                  :variant="member.canCreatePrayer ? 'secondary' : 'primary'"
-                  :disabled="memberPermissionPending"
-                  @click="emit('changePrayerPermission', { userId: member.user.id, canCreatePrayer: !member.canCreatePrayer })"
-                >{{ props.prayerMemberPendingId === member.user.id ? 'Сохраняем…' : member.canCreatePrayer ? 'Отозвать молитвы' : 'Разрешить молитвы' }}</AppButton>
-                <AppButton
-                  :variant="member.canEditSchedule ? 'secondary' : 'primary'"
-                  :disabled="memberPermissionPending"
-                  @click="emit('changeSchedulePermission', { userId: member.user.id, canEditSchedule: !member.canEditSchedule })"
-                >{{ member.canEditSchedule ? 'Отозвать право на расписание' : 'Доверить расписание' }}</AppButton>
-                <AppButton
-                  :variant="member.canManageSettings ? 'secondary' : 'primary'"
-                  :disabled="memberPermissionPending"
-                  @click="emit('changeSettingsPermission', { userId: member.user.id, canManageSettings: !member.canManageSettings })"
-                >{{ props.settingsMemberPendingId === member.user.id ? 'Сохраняем…' : member.canManageSettings ? 'Отозвать настройки' : 'Доверить настройки' }}</AppButton>
-              </div>
-            </article>
-          </div>
-          <div v-else class="product-state">
-            <strong>{{ memberSearch ? 'Участник не найден' : 'Участников пока нет' }}</strong>
-            <span>{{ memberSearch ? 'Проверьте имя или измените поисковый запрос.' : 'После подписки участники появятся здесь.' }}</span>
-          </div>
-          <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
-          <footer><AppButton variant="secondary" :disabled="memberPermissionPending" @click="closePublishingEditor">Готово</AppButton></footer>
-        </section>
-      </dialog>
+      <CommunityMemberPermissions
+        v-if="props.isOwner && props.saveMemberPermissions"
+        :key="props.community.id"
+        ref="publishingDialog"
+        :members="props.members"
+        :pending="props.membersPending"
+        :error="props.actionError"
+        :save="props.saveMemberPermissions"
+      />
 
       <dialog ref="postDialog" class="product-dialog post-dialog" aria-labelledby="post-dialog-title">
         <form class="product-form community-post-form" @submit.prevent="publishPost">

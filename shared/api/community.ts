@@ -4,6 +4,7 @@ import type {
   CommunityCommentDto,
   CommunityDto,
   CommunityMemberDto,
+  CommunityPermissions,
   CommunityPostDto,
   CommunityScheduleDto,
   WeeklySchedulePayload,
@@ -253,6 +254,14 @@ export const reviewPrayerRequest = async (
   return response.data
 }
 
+export const fulfillPrayerRequest = async (accessToken: string, groupId: string, requestId: string) => {
+  const response = await apiRequest<{ id: string, status: 'FULFILLED', closedAt: string }>(
+    `/v1/groups/${groupId}/prayer-requests/${requestId}/fulfill`,
+    { method: 'POST', headers: authHeaders(accessToken) },
+  )
+  return response.data
+}
+
 export const closePrayerRequest = async (accessToken: string, groupId: string, requestId: string) => {
   const response = await apiRequest<PrayerRequestDto>(`/v1/groups/${groupId}/prayer-requests/${requestId}/close`, {
     method: 'POST',
@@ -454,71 +463,17 @@ export const getAllCommunityMembers = async (accessToken: string, id: string) =>
   return members
 }
 
-export const setCommunityMemberPublishing = async (
+export const setCommunityMemberPermissions = async (
   accessToken: string,
   groupId: string,
   userId: string,
-  canPublish: boolean,
+  changes: Partial<CommunityPermissions>,
 ) => {
-  const response = await apiRequest<{ canPublish: boolean }>(
-    `/v1/groups/${groupId}/members/${userId}/publishing`,
-    {
-      method: 'PATCH',
-      headers: authHeaders(accessToken),
-      body: { canPublish },
-    },
-  )
-  return response.data
-}
-
-export const setCommunityMemberPrayerPermission = async (
-  accessToken: string,
-  groupId: string,
-  userId: string,
-  canCreatePrayer: boolean,
-) => {
-  const response = await apiRequest<{ canCreatePrayer: boolean }>(
-    `/v1/groups/${groupId}/members/${userId}/prayer-permission`,
-    {
-      method: 'PATCH',
-      headers: authHeaders(accessToken),
-      body: { canCreatePrayer },
-    },
-  )
-  return response.data
-}
-
-export const setCommunityMemberSettingsPermission = async (
-  accessToken: string,
-  groupId: string,
-  userId: string,
-  canManageSettings: boolean,
-) => {
-  const response = await apiRequest<{ canManageSettings: boolean }>(
-    `/v1/groups/${groupId}/members/${userId}/settings-permission`,
-    {
-      method: 'PATCH',
-      headers: authHeaders(accessToken),
-      body: { canManageSettings },
-    },
-  )
-  return response.data
-}
-
-export const setCommunityMemberSchedulePermission = async (
-  accessToken: string,
-  groupId: string,
-  userId: string,
-  canEditSchedule: boolean,
-) => {
-  const response = await apiRequest<{ canEditSchedule: boolean }>(
-    `/v1/groups/${groupId}/members/${userId}/schedule-permission`,
-    {
-      method: 'PATCH',
-      headers: authHeaders(accessToken),
-      body: { canEditSchedule },
-    },
-  )
+  const response = await apiRequest<CommunityPermissions>(`/v1/groups/${groupId}/members/${userId}/permissions`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: changes,
+  })
   return response.data
 }
 

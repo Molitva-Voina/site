@@ -45,6 +45,7 @@ const statusLabels: Record<PrayerRequestDto['status'], string> = {
   OPEN: 'Открыто',
   REJECTED: 'Отклонено',
   CLOSED: 'Закрыто',
+  FULFILLED: 'Удовлетворено',
 }
 
 const load = async (token: string, signal: AbortSignal) => {
@@ -145,6 +146,11 @@ useSeoMeta({
   title: 'Попросить о молитве — Молитва Воина',
   description: 'Оставьте готовое или личное молитвенное прошение выбранному сообществу.',
 })
+watch([() => route.hash, loading, authenticated], ([hash, busy, signedIn]) => {
+  if (import.meta.client && hash === '#my-prayer-requests' && signedIn && !busy) {
+    void nextTick(() => document.getElementById('my-prayer-requests')?.scrollIntoView({ block: 'start' }))
+  }
+}, { flush: 'post', immediate: true })
 </script>
 
 <template>
@@ -226,7 +232,7 @@ useSeoMeta({
           </AppButton>
         </form>
 
-        <section class="my-prayer-requests" aria-labelledby="my-prayer-requests-title">
+        <section id="my-prayer-requests" class="my-prayer-requests" aria-labelledby="my-prayer-requests-title">
           <header><div><p>история</p><h2 id="my-prayer-requests-title">Мои прошения</h2></div></header>
           <div v-if="mine.length" class="my-prayer-requests__list">
             <article v-for="request in mine" :key="request.id">
@@ -234,6 +240,7 @@ useSeoMeta({
                 <span :class="`status-${request.status.toLowerCase()}`">{{ statusLabels[request.status] }}</span>
                 <strong>{{ request.group.name }}</strong>
                 <p>{{ request.text }}</p>
+                <small v-if="request.status === 'FULFILLED' && request.closedAt">Подтверждено {{ new Date(request.closedAt).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }) }} · № {{ request.id }}</small>
                 <small v-if="request.moderationReason">Причина: {{ request.moderationReason }}</small>
               </div>
               <AppButton v-if="request.status === 'OPEN'" variant="secondary" :disabled="Boolean(closingId)" @click="closeRequest(request)">{{ closingId === request.id ? 'Закрываем…' : 'Закрыть' }}</AppButton>
@@ -275,6 +282,8 @@ useSeoMeta({
 .prayer-topic-grid label.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .prayer-topic-grid input { grid-row: 1 / span 2; }
 .prayer-topic-grid small, .prayer-request-form > label small { color: var(--text-secondary); font-weight: 400; line-height: 1.4; }
+.my-prayer-requests { scroll-margin-top: 6rem; }
+.my-prayer-requests .status-fulfilled { color: var(--accent); }
 .my-prayer-requests > header p { margin: 0; color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .my-prayer-requests h2 { margin: .25rem 0 0; }
 .my-prayer-requests__list { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
