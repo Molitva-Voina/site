@@ -4,6 +4,7 @@ import type { LibraryBookDto, LibraryCategoryDto } from '~/shared/api/types'
 
 const books = ref<LibraryBookDto[]>([])
 const search = ref('')
+const selectedTag = ref(0)
 const selectedCategory = ref('')
 const categories = ref<LibraryCategoryDto[]>([])
 const categoryOptions = computed(() => [
@@ -73,6 +74,8 @@ useSeoMeta({
 <template>
   <AppShell title="Библиотека" breadcrumb="Список книг" active="library">
     <section class="legacy-library">
+      <CatalogTagSearch v-model="selectedTag" section="books" />
+      <template v-if="!selectedTag">
       <AppSelect
         v-if="categories.length"
         v-model="selectedCategory"
@@ -93,7 +96,7 @@ useSeoMeta({
           <article v-for="book in books" :key="book.id" class="legacy-library-book">
             <img v-if="book.cover" :src="coverUrl(book.id)" alt="">
             <span v-else class="legacy-library-book__cover">▤</span>
-            <div><small v-if="book.category">{{ book.category.name }}</small><h2>{{ book.name }}</h2><p>{{ book.description || 'Без описания' }}</p></div>
+            <div><small v-if="book.category">{{ book.category.name }}</small><h2>{{ book.name }}</h2><CatalogTagLabels :ids="book.tagIds" /><p>{{ book.description || 'Без описания' }}</p></div>
             <footer>
               <a v-if="book.document" :href="`/library/${encodeURIComponent(book.id)}`" class="legacy-btn legacy-btn--primary">Просмотр</a>
               <a v-if="book.document" :href="`/__library-document/${encodeURIComponent(book.id)}?disposition=attachment`" class="legacy-btn legacy-btn--secondary">Скачать</a>
@@ -116,6 +119,7 @@ useSeoMeta({
           <button type="button" :disabled="page === totalPages || pending" aria-label="Следующая страница" @click="changePage(page + 1)">→</button>
           <small>Показано {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, total) }} из {{ total }}</small>
         </nav>
+      </template>
       </template>
     </section>
   </AppShell>

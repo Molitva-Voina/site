@@ -113,6 +113,7 @@ const viewModel = computed<CommunityDetail | null>(() => {
   return {
     id: community.id,
     title: community.name,
+    tagIds: community.tagIds,
     description: community.description || '',
     membersLabel: new Intl.NumberFormat('ru-RU').format(community.memberCount || 0),
     city: schedule.timezone || community.timezone || 'Часовой пояс не указан',
@@ -402,15 +403,12 @@ const uploadCover = async (file: File) => {
   }
 }
 
-const saveCommunity = async (payload: { name: string, description: string }) => {
+const saveCommunity = async (payload: { name?: string, description?: string | null, tagIds?: number[] }) => {
   if (!accessToken.value || !isOwner.value) return
   communityPending.value = true
   actionError.value = ''
   try {
-    await updateCommunity(accessToken.value, id.value, {
-      name: payload.name,
-      description: payload.description || null,
-    })
+    await updateCommunity(accessToken.value, id.value, payload)
     await details.refresh()
     communitySaveVersion.value += 1
   }

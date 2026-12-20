@@ -17,6 +17,7 @@ export interface AdminPrayerCategoryDto {
 }
 
 export interface AdminPrayerTextDto {
+  tagIds?: number[]
   id: string
   categoryId: string
   name: string
@@ -37,6 +38,7 @@ export interface AdminLibraryAssetDto {
 }
 
 export interface AdminLibraryBookDto {
+  tagIds?: number[]
   id: string
   name: string
   description: string | null
@@ -139,7 +141,7 @@ export const getAdminPrayer = async (accessToken: string, prayerId: string) => {
 
 export const createAdminPrayer = async (
   accessToken: string,
-  payload: { categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number },
+  payload: { tagIds?: number[], categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number },
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>('/api/v1/admin/prayers', {
     method: 'POST',
@@ -180,7 +182,7 @@ export const transitionAdminPrayersBulk = async (
 export const updateAdminPrayer = async (
   accessToken: string,
   prayerId: string,
-  payload: { categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number, expectedUpdatedAt: string },
+  payload: { tagIds?: number[], categoryId?: string, name?: string, body?: string, bodyHtml?: string, sortOrder?: number, expectedUpdatedAt: string },
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>(`/api/v1/admin/prayers/${prayerId}`, {
     method: 'PATCH',
@@ -223,7 +225,7 @@ export const createAdminLibraryCategory = async (
 
 export const createAdminLibraryBook = async (
   accessToken: string,
-  payload: { name: string, description?: string, categoryId?: string | null, coverAssetId?: string | null, documentAssetId: string },
+  payload: { tagIds?: number[], name: string, description?: string, categoryId?: string | null, coverAssetId?: string | null, documentAssetId: string },
 ) => {
   const response = await apiRequest<AdminLibraryBookDto>('/api/v1/admin/library/books', {
     method: 'POST',
@@ -237,8 +239,9 @@ export const updateAdminLibraryBook = async (
   accessToken: string,
   bookId: string,
   payload: {
-    name: string
+    name?: string
     description?: string | null
+    tagIds?: number[]
     categoryId?: string | null
     coverAssetId?: string | null
     documentAssetId?: string | null

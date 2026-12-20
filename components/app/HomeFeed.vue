@@ -71,7 +71,7 @@ const loadHome = async () => {
     sessions.value = prayerSessions
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить главную страницу'
+    errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить ленту'
   }
   finally {
     pending.value = false
@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell title="Новости сообществ" breadcrumb="Последние новости" active="home">
+  <AppShell title="Лента" breadcrumb="Новости сообществ" active="feed">
     <section v-if="awaitingModeration" class="legacy-card legacy-empty">Ваш аккаунт ожидает проверки администратором.</section>
     <section v-else class="legacy-dashboard-feed">
       <p v-if="errorMessage" class="legacy-alert legacy-alert--error" role="alert">{{ errorMessage }}</p>

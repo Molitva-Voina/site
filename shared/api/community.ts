@@ -32,6 +32,7 @@ const retryNetworkOnce = async (request: () => Promise<void>) => {
 }
 
 export interface CreateCommunityPayload {
+  tagIds?: number[]
   name: string
   description?: string
   groupType: 'PUBLIC' | 'INVITE_ONLY'
@@ -358,7 +359,7 @@ export const createCommunity = async (accessToken: string, payload: CreateCommun
 export const updateCommunity = async (
   accessToken: string,
   id: string,
-  payload: { name: string, description: string | null },
+  payload: { name?: string, description?: string | null, tagIds?: number[] },
 ) => {
   const response = await apiRequest<CommunityDto>(`/v1/groups/${id}`, {
     method: 'PATCH',

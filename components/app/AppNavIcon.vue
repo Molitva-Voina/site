@@ -11,6 +11,9 @@ defineProps<{ name: string }>()
       <template v-else-if="name === 'home'">
         <path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10M9 20v-6h6v6" />
       </template>
+      <template v-else-if="name === 'feed'">
+        <path d="M5 5h14v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9h2m0-4v14a2 2 0 0 1-2 2M8 9h8M8 13h8M8 17h5" />
+      </template>
       <template v-else-if="name === 'menu'">
         <rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" />
       </template>

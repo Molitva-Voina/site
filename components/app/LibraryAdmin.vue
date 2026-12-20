@@ -72,6 +72,7 @@ const importOptions = reactive({ publish: true, skipExistingNames: false })
 const importProgress = reactive({ processed: 0, total: 0, created: 0, skipped: 0, current: '', waiting: '' })
 
 const form = reactive({
+  tagIds: [] as number[],
   id: '',
   name: '',
   description: '',
@@ -200,7 +201,7 @@ const resetFiles = () => {
 const openCreate = () => {
   mode.value = 'create'
   Object.assign(form, {
-    id: '', name: '', description: '', categoryId: '', documentAssetId: '', documentName: '', coverAssetId: '', coverName: '', expectedUpdatedAt: '',
+    id: '', tagIds: [], name: '', description: '', categoryId: '', documentAssetId: '', documentName: '', coverAssetId: '', coverName: '', expectedUpdatedAt: '',
   })
   resetFiles()
   dialog.value?.showModal()
@@ -428,6 +429,7 @@ const importBooks = async () => {
   }
 }
 
+let originalBook: typeof form
 const openEdit = (book: AdminLibraryBookDto) => {
   mode.value = 'edit'
   Object.assign(form, {
@@ -435,12 +437,14 @@ const openEdit = (book: AdminLibraryBookDto) => {
     name: book.name,
     description: book.description || '',
     categoryId: book.categoryId || '',
+    tagIds: book.tagIds ?? [],
     documentAssetId: book.documentAssetId || '',
     documentName: book.document?.originalFilename || '',
     coverAssetId: book.coverAssetId || '',
     coverName: book.cover?.originalFilename || '',
     expectedUpdatedAt: book.updatedAt,
   })
+  originalBook = { ...form }
   resetFiles()
   dialog.value?.showModal()
 }
@@ -487,6 +491,7 @@ const save = async () => {
       await createAdminLibraryBook(accessToken.value, {
         name: form.name.trim(),
         description: form.description.trim() || undefined,
+        tagIds: form.tagIds,
         categoryId: form.categoryId || null,
         documentAssetId,
         coverAssetId,
@@ -494,12 +499,13 @@ const save = async () => {
     }
     else {
       await updateAdminLibraryBook(accessToken.value, form.id, {
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        categoryId: form.categoryId || null,
-        documentAssetId,
-        coverAssetId,
         expectedUpdatedAt: form.expectedUpdatedAt,
+        tagIds: form.tagIds,
+        ...(form.name !== originalBook.name ? { name: form.name.trim() } : {}),
+        ...(form.description !== originalBook.description ? { description: form.description.trim() || null } : {}),
+        ...(form.categoryId !== originalBook.categoryId ? { categoryId: form.categoryId || null } : {}),
+        ...(documentAssetId !== originalBook.documentAssetId ? { documentAssetId } : {}),
+        ...(coverAssetId !== (originalBook.coverAssetId || null) ? { coverAssetId } : {}),
       })
     }
     dialog.value?.close()
@@ -605,6 +611,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         <div class="library-admin-card__body">
           <span class="content-status" :data-status="book.status">{{ statusLabel(book.status) }}</span>
           <h4>{{ book.name }}</h4>
+          <CatalogTagLabels :ids="book.tagIds" />
           <small v-if="book.category">{{ book.category.name }}</small>
           <p>{{ book.description || 'Описание пока не добавлено.' }}</p>
           <dl><div><dt>Файл</dt><dd>{{ book.document?.originalFilename || 'Не загружен' }}</dd></div><div><dt>Размер</dt><dd>{{ formatBytes(book.document?.sizeBytes) }}</dd></div></dl>
@@ -627,6 +634,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" @click="dialog?.close()">×</button></header>
         <label><span>Название</span><input v-model="form.name" required maxlength="250" placeholder="Название книги"></label>
         <AppSelect v-model="form.categoryId" label="Категория" :options="categoryOptions" />
+        <CatalogTagPicker v-model="form.tagIds" :disabled="saving" />
         <label><span>Краткое описание</span><textarea v-model="form.description" rows="4" maxlength="1000" placeholder="О чём эта книга и кому она будет полезна" /><small>{{ form.description.length }}/1000</small></label>
         <label class="library-file-field">
           <span>PDF-файл <em>обязательно</em></span>

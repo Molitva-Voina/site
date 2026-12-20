@@ -2,7 +2,7 @@
 const props = withDefaults(defineProps<{
   title?: string
   breadcrumb?: string
-  active?: 'home' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'help' | 'more'
+  active?: 'home' | 'feed' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'help' | 'more'
   mobileBackTo?: string
 }>(), {
   title: 'Молитва Воина',
@@ -38,6 +38,7 @@ const profileName = computed(() => auth.user.value?.profile.churchName
 const avatarUrl = computed(() => auth.user.value?.profile.avatarUrl || '')
 const navItems = computed(() => [
   { id: 'home', icon: 'home', label: 'Главная', to: '/' },
+  ...(authenticated.value ? [{ id: 'feed', icon: 'feed', label: 'Лента', to: '/feed' }] : []),
   { id: 'communities', icon: 'communities', label: 'Сообщества', to: '/communities' },
   ...(!isLaypersonAdministrator.value ? [
     { id: 'prayer-requests', icon: 'prayer-request', label: 'Прошения о молитве', to: '/prayer-requests' },

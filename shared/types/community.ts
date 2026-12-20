@@ -10,6 +10,7 @@ export interface CommunitySummary {
 }
 
 export interface CommunityDetail extends CommunitySummary {
+  tagIds?: number[]
   coverUrl: string | null
   live: null | {
     id: string

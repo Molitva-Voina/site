@@ -75,6 +75,7 @@ const categoryForm = reactive({
   expectedUpdatedAt: '',
 })
 const prayerForm = reactive({
+  tagIds: [] as number[],
   id: '',
   categoryId: '',
   name: '',
@@ -395,7 +396,7 @@ const removeCategory = async (category: AdminPrayerCategoryDto) => {
 }
 
 const resetPrayerForm = (categoryId: string) => Object.assign(prayerForm, {
-  id: '', categoryId, name: '', body: '', bodyHtml: '', sortOrder: nextPrayerSortOrder(), expectedUpdatedAt: '',
+  id: '', categoryId, tagIds: [], name: '', body: '', bodyHtml: '', sortOrder: nextPrayerSortOrder(), expectedUpdatedAt: '',
 })
 
 const escapeRichText = (value: string) => value.replace(/[&<>"']/g, character => ({
@@ -742,6 +743,7 @@ const importPrayers = async () => {
   }
 }
 
+let originalPrayer: typeof prayerForm
 const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
   if (!accessToken.value || actionPendingId.value) return
   actionPendingId.value = prayer.id
@@ -752,12 +754,14 @@ const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
     Object.assign(prayerForm, {
       id: current.id,
       categoryId: current.categoryId,
+      tagIds: current.tagIds ?? [],
       name: current.name,
       body: current.body,
       bodyHtml: current.bodyHtml || plainTextToRichHtml(current.body),
       sortOrder: current.sortOrder,
       expectedUpdatedAt: current.updatedAt,
     })
+    originalPrayer = { ...prayerForm }
     prayerDialog.value?.showModal()
   }
   catch (error) {
@@ -774,6 +778,7 @@ const savePrayer = async () => {
   try {
     const payload = {
       categoryId: prayerForm.categoryId,
+      tagIds: prayerForm.tagIds,
       name: prayerForm.name.trim(),
       body: prayerBodyText.value,
       bodyHtml: prayerForm.bodyHtml,
@@ -782,7 +787,12 @@ const savePrayer = async () => {
     const saved = prayerMode.value === 'create'
       ? await createAdminPrayer(accessToken.value, payload)
       : await updateAdminPrayer(accessToken.value, prayerForm.id, {
-          ...payload, expectedUpdatedAt: prayerForm.expectedUpdatedAt,
+          expectedUpdatedAt: prayerForm.expectedUpdatedAt,
+          tagIds: prayerForm.tagIds,
+          ...(prayerForm.categoryId !== originalPrayer.categoryId ? { categoryId: payload.categoryId } : {}),
+          ...(prayerForm.name !== originalPrayer.name ? { name: payload.name } : {}),
+          ...(prayerForm.sortOrder !== originalPrayer.sortOrder ? { sortOrder: payload.sortOrder } : {}),
+          ...(prayerForm.bodyHtml !== originalPrayer.bodyHtml ? { body: payload.body, bodyHtml: payload.bodyHtml } : {}),
         })
     prayerDialog.value?.close()
     selectedCategoryId.value = saved.categoryId
@@ -967,7 +977,7 @@ const reject = async (
                   >
                   <span class="sr-only">Выбрать молитву «{{ prayer.name }}»</span>
                 </label>
-                <div class="prayer-admin-card__title"><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4></div>
+                <div class="prayer-admin-card__title"><span class="content-status" :data-status="prayer.status">{{ statusLabel(prayer.status) }}</span><h4>{{ prayer.name }}</h4><CatalogTagLabels :ids="prayer.tagIds" /></div>
                 <AppDropdown class="prayer-admin-card__actions" label="Действия">
                   <button type="button" :disabled="Boolean(actionPendingId)" @click="openEditPrayer(prayer)">Изменить</button>
                   <button type="button" v-if="(prayer.status === 'DRAFT' && canReview) || prayer.status === 'REJECTED'" :disabled="Boolean(actionPendingId)" @click="transition('prayers', prayer, prayer.status === 'DRAFT' ? 'submit' : 'restore')">
@@ -1007,6 +1017,7 @@ const reject = async (
           :options="categoryOptions" required placeholder="Выберите категорию"
         />
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
+        <CatalogTagPicker v-model="prayerForm.tagIds" :disabled="saving" />
         <div class="product-form__field"><span>Текст молитвы</span><RichTextEditor v-model="prayerForm.bodyHtml" :disabled="saving" /></div>
         <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>

@@ -99,7 +99,7 @@ const emit = defineEmits<{
   togglePostComments: [payload: { postId: string, hidden: boolean }]
   moderateCommunity: [payload: { action: 'suspend' | 'archive', reason: string }]
   uploadCover: [file: File]
-  saveCommunity: [payload: { name: string, description: string }]
+  saveCommunity: [payload: { name?: string, description?: string | null, tagIds?: number[] }]
   deleteCommunity: []
   saveSettings: [payload: { allowComments: boolean, autoPrayerSchedule?: boolean }]
   saveSchedule: [payload: WeeklySchedulePayload]
@@ -127,7 +127,7 @@ const scheduleForm = reactive<{
 }>({ timezone: 'Europe/Moscow', autoPrayerSchedule: false, windows: [] })
 const postForm = reactive({ title: '', body: '' })
 const editingPostId = ref('')
-const communityForm = reactive({ name: '', description: '' })
+const communityForm = reactive({ name: '', description: '', tagIds: [] as number[] })
 const settingsForm = reactive({ allowComments: true })
 const memberSearch = ref('')
 const memberPermissionPending = computed(() => Boolean(
@@ -251,6 +251,7 @@ const openCommunityEditor = () => {
   if (!props.isOwner) return
   communityForm.name = props.community.title
   communityForm.description = props.community.description
+  communityForm.tagIds = props.community.tagIds ?? []
   communityDialog.value?.showModal()
 }
 
@@ -280,7 +281,14 @@ const closeCommunityEditor = () => {
 const submitCommunity = () => {
   const name = communityForm.name.trim()
   if (!props.isOwner || props.communityPending || !name) return
-  emit('saveCommunity', { name, description: communityForm.description.trim() })
+  const description = communityForm.description.trim()
+  const changes = {
+    ...(name === props.community.title.trim() ? {} : { name }),
+    ...(description === props.community.description.trim() ? {} : { description: description || null }),
+    ...(communityForm.tagIds.join() === (props.community.tagIds ?? []).join() ? {} : { tagIds: communityForm.tagIds }),
+  }
+  if (!Object.keys(changes).length) return closeCommunityEditor()
+  emit('saveCommunity', changes)
 }
 
 const openDeleteCommunityConfirm = () => {
@@ -523,12 +531,14 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <div class="legacy-community-profile__info">
           <h2>{{ props.community.title }}</h2>
           <p>{{ props.community.description }}</p>
+          <CatalogTagLabels :ids="props.community.tagIds" />
           <div class="community-meta">Основатель сообщества</div>
           <div class="community-profile__actions">
           <AppButton v-if="!props.authenticated" variant="secondary" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы подписаться на сообщество.', action: 'community-join' })">Войти, чтобы подписаться</AppButton>
           <AppButton v-else-if="!props.isMember" :disabled="props.actionPending" @click="emit('join')">Подписаться</AppButton>
           <AppButton v-else-if="!props.isOwner" :disabled="props.actionPending" variant="secondary" @click="emit('leave')">Вы подписаны</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" @click="emit('requestPrayer')">Запрос на молитву</AppButton>
+          <AppButton v-if="props.isOwner" variant="secondary" @click="openCommunityEditor">Описание и теги</AppButton>
           <AppButton v-if="props.isOwner" @click="openPostEditor">Добавить пост</AppButton>
           <AppButton v-if="props.isMember" variant="secondary" :disabled="invitePending" @click="openInvitation">Пригласить</AppButton>
           <ShareLinkButton :path="`/communities/${props.community.id}`" :title="props.community.title" />
@@ -562,7 +572,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <header>
             <div>
               <p>настройки сообщества</p>
-              <h2 id="community-dialog-title">Название и описание</h2>
+              <h2 id="community-dialog-title">Описание и теги</h2>
             </div>
             <button type="button" aria-label="Закрыть" :disabled="props.communityPending" @click="closeCommunityEditor">×</button>
           </header>
@@ -574,6 +584,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
             <span>Описание</span>
             <textarea id="community-description" v-model="communityForm.description" maxlength="5000" rows="7" placeholder="Расскажите о сообществе" />
           </label>
+          <CatalogTagPicker v-model="communityForm.tagIds" :disabled="props.communityPending" />
           <p class="product-message">Фото сообщества можно изменить кнопкой на обложке.</p>
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <footer>

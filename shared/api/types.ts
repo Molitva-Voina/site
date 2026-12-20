@@ -50,6 +50,7 @@ export class ApiError extends Error implements ApiErrorShape {
 }
 
 export interface CommunityDto {
+  tagIds?: number[]
   id: string
   name: string
   description: string | null
@@ -271,6 +272,7 @@ export interface PrayerCategoryDto {
 }
 
 export interface PrayerCatalogItemDto {
+  tagIds?: number[]
   id: string
   name: string
   body: string
@@ -316,6 +318,7 @@ export interface PrayerMediaAccessDto {
 }
 
 export interface LibraryBookDto {
+  tagIds?: number[]
   id: string
   name: string
   description: string | null

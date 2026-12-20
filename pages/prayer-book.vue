@@ -2,7 +2,9 @@
 import { getPrayerById, getPrayerCategories, getPrayersByCategory } from '~/shared/api/prayer-catalog'
 import type { PrayerCatalogItemDto, PrayerCategoryDto } from '~/shared/api/types'
 
+definePageMeta({ key: route => String(route.query.prayer || 'catalog') })
 const route = useRoute()
+const selectedTag = ref(0)
 const { canManagePrayerCatalog } = useProductAccess()
 const { openPrayerRequest } = usePrayerRequestDialog()
 const categories = ref<PrayerCategoryDto[]>([])
@@ -187,9 +189,12 @@ useSeoMeta({
       <section v-if="canManagePrayerCatalog && adminEditorOpen" class="legacy-prayerbook-editor" aria-label="Редактор молитвослова">
         <PrayerCatalogAdmin />
       </section>
+      <CatalogTagSearch v-if="!route.query.prayer" v-model="selectedTag" section="prayers" />
+      <template v-if="!selectedTag">
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <div v-if="categoriesPending" class="legacy-loading">Загрузка…</div>
       <article v-else-if="requestedPrayer" class="legacy-prayer-view">
+        <CatalogTagLabels :ids="requestedPrayer.tagIds" />
         <div v-if="requestedPrayer.bodyHtml" class="prayer-rich-text" v-html="requestedPrayer.bodyHtml" />
         <p v-else>{{ requestedPrayer.body }}</p>
         <AppButton @click="openPrayerRequest">Запросить молитву</AppButton>
@@ -206,6 +211,7 @@ useSeoMeta({
             <article v-for="prayer in visiblePrayers" v-else :key="prayer.id" class="legacy-prayer-item">
               <button type="button" :class="{ open: openPrayerId === prayer.id }" @click="togglePrayer(prayer.id)"><span>{{ prayer.name }}</span><span>⌄</span></button>
               <div v-if="openPrayerId === prayer.id" class="legacy-prayer-item__body">
+                <CatalogTagLabels :ids="prayer.tagIds" />
                 <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
                 <p v-else>{{ prayer.body }}</p>
                 <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton @click="openPrayerRequest">Запросить молитву</AppButton></footer>
@@ -214,6 +220,7 @@ useSeoMeta({
           </div>
         </section>
       </div>
+      </template>
     </section>
   </AppShell>
 </template>

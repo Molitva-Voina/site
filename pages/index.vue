@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { authenticated } = useAuth()
+const { authenticated, awaitingModeration } = useAuth()
 
 useSeoMeta({
   title: () => authenticated.value ? 'Главная — Молитва Воина' : 'Молитва Воина - онлайн сервис совместных молитв',
@@ -10,6 +10,9 @@ useSeoMeta({
 </script>
 
 <template>
-  <HomeFeed v-if="authenticated" />
+  <AppShell v-if="authenticated" title="Главная" active="home">
+    <section v-if="awaitingModeration" class="legacy-card legacy-empty">Ваш аккаунт ожидает проверки администратором.</section>
+    <HomeSections v-else />
+  </AppShell>
   <LandingPage v-else />
 </template>

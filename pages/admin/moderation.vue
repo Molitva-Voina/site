@@ -37,7 +37,7 @@ const {
 } = useProductAccess()
 const hasAdministrativeWorkspace = computed(() => canReadUsers.value || canReviewAccounts.value || canManagePrayerCatalog.value || canManageLibrary.value)
 
-const activeSection = ref<'users' | 'reviews' | 'prayers' | 'library'>('users')
+const activeSection = ref<'users' | 'reviews' | 'prayers' | 'library' | 'tags'>('users')
 const users = ref<AdminUserDto[]>([])
 const reviews = ref<AccountReviewDto[]>([])
 const roles = ref<AdminRoleDto[]>([])
@@ -67,7 +67,7 @@ const syncActiveSection = () => {
   const available = [
     ...(canReadUsers.value ? ['users' as const] : []),
     ...(canReviewAccounts.value ? ['reviews' as const] : []),
-    ...(canManagePrayerCatalog.value ? ['prayers' as const] : []),
+    ...(canManagePrayerCatalog.value ? ['prayers' as const, 'tags' as const] : []),
     ...(canManageLibrary.value ? ['library' as const] : []),
   ]
   activeSection.value = available.includes(requested as typeof available[number])
@@ -458,6 +458,7 @@ useSeoMeta({ title: 'Администрирование — Молитва Во�
         </div>
       </section>
       <PrayerCatalogAdmin v-else-if="activeSection === 'prayers' && canManagePrayerCatalog" />
+      <CatalogTagsAdmin v-else-if="activeSection === 'tags' && canManagePrayerCatalog" />
       <LibraryAdmin v-else-if="activeSection === 'library' && canManageLibrary" />
     </ModerationWorkspace>
   </AppShell>

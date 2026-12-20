@@ -8,6 +8,7 @@ const { canCreateCommunities, hasPermission } = useProductAccess()
 const { requireAuth } = useAuthRequired()
 const route = useRoute()
 const search = ref('')
+const selectedTag = ref(0)
 const scope = ref<'all' | 'mine'>(route.query.mine === '1' ? 'mine' : 'all')
 const pageTitle = computed(() => scope.value === 'mine' ? 'Мои сообщества' : 'Сообщества')
 const pageBreadcrumb = computed(() => scope.value === 'mine' ? 'Список моих сообществ' : 'Список сообществ')
@@ -32,7 +33,7 @@ const inviteCommunity = ref<CommunityDto | null>(null)
 const inviteToken = ref('')
 const inviteError = ref('')
 const routeInviteHandled = ref(false)
-const createForm = reactive({ name: '', description: '', website: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
+const createForm = reactive({ tagIds: [] as number[], name: '', description: '', website: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
 const canModerateGroups = computed(() => hasPermission('community.groups.moderate'))
 
 const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }, accessToken.value), {
@@ -119,6 +120,7 @@ const submitCreate = async () => {
       groupType: createForm.groupType,
       allowComments: createForm.allowComments,
       website: createForm.website,
+      tagIds: createForm.tagIds,
     })
     let coverWarning = ''
     if (createCover.value) {
@@ -135,6 +137,7 @@ const submitCreate = async () => {
     createForm.name = ''
     createForm.description = ''
     createForm.website = ''
+    createForm.tagIds = []
     clearCreateCover()
     closeCreate()
     createNotice.value = coverWarning
@@ -229,6 +232,8 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
 <template>
   <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="scope === 'mine' ? 'my-communities' : 'communities'">
     <section class="product-page">
+      <CatalogTagSearch v-if="scope === 'all' || authenticated" v-model="selectedTag" :section="scope === 'mine' ? 'mine' : 'groups'" />
+      <template v-if="!selectedTag || (scope === 'mine' && !authenticated)">
       <header class="legacy-list-actions">
         <AppButton v-if="canCreateCommunities" @click="openCreate">Создать сообщество</AppButton>
         <label class="product-search"><input v-model="search" type="search" placeholder="Найти..." aria-label="Поиск сообщества"></label>
@@ -265,7 +270,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           <NuxtLink :to="scope === 'mine' ? `/communities/${community.id}?from=mine` : `/communities/${community.id}`">
             <img v-if="community.coverUrl" :src="community.coverUrl" alt="" loading="lazy">
             <span v-else class="legacy-community-card__logo">{{ community.name.slice(0, 1).toUpperCase() }}</span>
-            <div><h2>{{ community.name }}</h2><p>{{ community.description }}</p></div>
+            <div><h2>{{ community.name }}</h2><p>{{ community.description }}</p><CatalogTagLabels :ids="community.tagIds" /></div>
           </NuxtLink>
           <footer>
             <button v-if="authenticated && community.membership?.role !== 'OWNER'" type="button" :class="community.membership?.status === 'ACTIVE' ? 'legacy-btn legacy-btn--success' : community.groupType === 'INVITE_ONLY' ? 'legacy-btn legacy-btn--primary' : 'legacy-btn legacy-btn--info'" :disabled="membershipPendingId === community.id" @click="toggleMembership(community)">{{ community.membership?.status === 'ACTIVE' ? 'Вы подписаны' : community.groupType === 'INVITE_ONLY' ? 'Войти' : 'Подписаться' }}</button>
@@ -277,6 +282,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           </div>
         </article>
       </div>
+      </template>
     </section>
 
     <dialog ref="createDialog" class="product-dialog" aria-labelledby="create-community-title">
@@ -293,6 +299,7 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           <span>Описание сообщества</span>
           <textarea v-model="createForm.description" required maxlength="100" rows="5" />
         </label>
+        <CatalogTagPicker v-model="createForm.tagIds" :disabled="createPending" />
         <label class="form-honeypot" aria-hidden="true"><span>Сайт</span><input v-model="createForm.website" name="website_url" tabindex="-1" autocomplete="off"></label>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.allowComments" type="radio" :value="true"> Комментарии разрешены</label><label><input v-model="createForm.allowComments" type="radio" :value="false"> Комментарии запрещены</label></fieldset>
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.groupType" type="radio" value="PUBLIC"> Открытое сообщество</label><label><input v-model="createForm.groupType" type="radio" value="INVITE_ONLY"> Закрытое сообщество</label></fieldset>
