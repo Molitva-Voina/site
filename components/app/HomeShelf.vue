@@ -13,6 +13,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ retry: [], choose: [item: HomeCard], joined: [id: string] }>()
 const { accessToken } = useAuth()
+const { requireAuth } = useAuthRequired()
 const current = computed(() => kinds.find(k => k.id === props.section)!)
 const rail = ref<HTMLDivElement>()
 const atStart = ref(true)
@@ -58,7 +59,11 @@ function metric(item: HomeCard) {
   return item.readerCount ? plural(item.readerCount, 'читатель', 'читателя', 'читателей') : ''
 }
 async function join(item: HomeCard) {
-  if (!accessToken.value || joining.value) return
+  if (!accessToken.value) {
+    requireAuth({ reason: 'Войдите, чтобы подписаться на сообщество.', action: 'community-join' })
+    return
+  }
+  if (joining.value) return
   error.value = ''
   joining.value = item.id
   try {

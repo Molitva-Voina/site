@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findBroadcasts, makeFilter, rankGroups, selectCards, when } from '../shared/home-discovery.ts'
+import { linkedHomeMode, findBroadcasts, makeFilter, rankGroups, selectCards, when } from '../shared/home-discovery.ts'
+
+test('links can open the three public layouts while unsupported and absent values preserve the landing page', () => {
+  for (const mode of ['popular', 'guide', 'situation']) assert.equal(linkedHomeMode(mode), mode)
+  for (const value of [undefined, '', null, 'home', 'profile', ['popular', 'guide']]) {
+    assert.equal(linkedHomeMode(value), undefined)
+  }
+})
 
 const tags = [{id:15, name:'О здравии'}, {id:24, name:'О детях'}, {id:34, name:'Новая тема'}]
 const cards = [

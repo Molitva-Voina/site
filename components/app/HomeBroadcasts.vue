@@ -13,7 +13,8 @@ const props = defineProps<{
   now: number
 }>()
 const emit = defineEmits<{ retry: [], clear: [], interested: [id: string, value: boolean] }>()
-const { accessToken } = useAuth()
+const { accessToken, authenticated } = useAuth()
+const { requireAuth } = useAuthRequired()
 const { canCreateBroadcasts } = useProductAccess()
 const { requestPrayerText, openPrayerRequest } = usePrayerRequestDialog()
 const changing = ref('')
@@ -32,7 +33,11 @@ const rows = computed(() => live.value ? props.broadcasts.live.slice(0, 6)
 const heading = computed(() => live.value ? 'Сейчас в эфире' : rows.value.length ? (props.popular ? 'Ближайшие трансляции' : 'Ближайшая трансляция') : 'Совместная молитва')
 
 async function interest(session: HomeSession) {
-  if (!accessToken.value || changing.value) return
+  if (!accessToken.value) {
+    requireAuth({ reason: 'Войдите, чтобы отметить участие в трансляции.', action: 'session-interest' })
+    return
+  }
+  if (changing.value) return
   changing.value = session.id
   error.value = ''
   try {
@@ -43,6 +48,10 @@ async function interest(session: HomeSession) {
   finally { changing.value = '' }
 }
 function request() {
+  if (!authenticated.value) {
+    requireAuth({ reason: 'Войдите, чтобы запросить совместную молитву.', action: 'prayer-session-create' })
+    return
+  }
   if (props.requesting) requestPrayerText(props.requesting, props.requesting.category)
   else openPrayerRequest()
 }
@@ -87,7 +96,7 @@ function request() {
         <strong>{{ requesting?.name || 'Сейчас нет подходящих трансляций' }}</strong>
         <span>{{ requesting ? 'По этой молитве пока нет прямых и запланированных эфиров.' : popular ? 'Расписание появится, когда будет назначена следующая молитва.' : 'По вашему запросу нет и предстоящих эфиров.' }}</span>
       </div>
-      <button v-if="canCreateBroadcasts" type="button" class="home-action" @click="request"><HomeIcon name="plus"/>Запросить молитву</button>
+      <button v-if="!authenticated || canCreateBroadcasts" type="button" class="home-action" @click="request"><HomeIcon name="plus"/>Запросить молитву</button>
     </div>
   </section>
 </template>

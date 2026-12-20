@@ -3,8 +3,14 @@ import { modes, kinds, situations, normalize, makeFilter, type HomeMode, type Ho
 import '~/assets/css/home.css'
 
 const { tags, failed: tagsFailed, reload: reloadTags } = useCatalogTags()
-const { user } = useAuth()
-const mode = ref<HomeMode>('situation')
+const { user, authenticated } = useAuth()
+const props = defineProps<{ linkedMode?: HomeMode }>()
+const route = useRoute()
+const router = useRouter()
+const mode = ref<HomeMode>(props.linkedMode ?? 'situation')
+watch(() => props.linkedMode, value => {
+  if (value) mode.value = value
+})
 const topic = ref('')
 const inlinePopular = ref(false)
 const text = ref('')
@@ -36,6 +42,7 @@ const title = computed(() => {
 })
 
 onMounted(() => {
+  if (props.linkedMode) return
   try {
     const saved = localStorage.getItem(storageKey.value)
     const match = modes.find(item => item.id === saved)
@@ -46,6 +53,10 @@ onMounted(() => {
 function selectMode(id: HomeMode) {
   mode.value = id
   if (id === 'situation') inlinePopular.value = false
+  if (props.linkedMode) {
+    if (props.linkedMode !== id) void router.replace({ query: { ...route.query, home: id } })
+    return
+  }
   try { localStorage.setItem(storageKey.value, id) }
   catch { /* Keep selection in memory for this page. */ }
 }
@@ -101,7 +112,7 @@ function resetGuide() {
           <HomeIcon :name="item.icon" />{{ item.label }}
         </button>
       </div>
-      <NuxtLink class="home-feed-link" to="/feed"><HomeIcon name="feed" />Лента</NuxtLink>
+      <NuxtLink v-if="authenticated" class="home-feed-link" to="/feed"><HomeIcon name="feed" />Лента</NuxtLink>
     </div>
 
     <section class="home-hero" :class="{ 'home-hero--compact': mode === 'popular' }">

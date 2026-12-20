@@ -12,7 +12,7 @@ export function useHomeDiscovery() {
 
   async function load<K extends HomeResource>(key: K, refresh = false) {
     const token = accessToken.value
-    if (!token || requests.has(key)) return
+    if (requests.has(key)) return
     const request = new AbortController()
     requests.set(key, request)
     if (!refresh) {

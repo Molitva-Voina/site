@@ -17,7 +17,7 @@ const options = {
   sessions: { path: '/api/v1/sessions', query: { status: 'live,scheduled', visibility: 'public' } },
 } as const
 
-export async function fetchHomeData<K extends HomeResource>(key: K, token: string, signal: AbortSignal): Promise<HomeData[K]> {
+export async function fetchHomeData<K extends HomeResource>(key: K, token: string | null, signal: AbortSignal): Promise<HomeData[K]> {
   if (key === 'counts') {
     const result = await apiRequest<HomeData['counts']>('/api/v1/sessions/popular-prayers', { headers: authHeaders(token), signal })
     return result.data as HomeData[K]
