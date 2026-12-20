@@ -6,6 +6,8 @@ const props = defineProps<{
   title: string
 }>()
 
+const emit = defineEmits<{ viewed: [] }>()
+let viewed = false
 const host = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const document = shallowRef<PDFDocumentProxy | null>(null)
@@ -57,6 +59,10 @@ const renderPage = async () => {
       transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0],
     })
     await renderTask.promise
+    if (!destroyed && !viewed) {
+      viewed = true
+      emit('viewed')
+    }
   }
   catch (error) {
     if (error instanceof Error && error.name === 'RenderingCancelledException') return

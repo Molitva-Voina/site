@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import { apiRequest, authHeaders } from '~/shared/api/client'
 import { getLibraryBook } from '~/shared/api/library'
 import type { LibraryBookDto } from '~/shared/api/types'
 
 const route = useRoute()
+const { accessToken } = useAuth()
+const recordView = (id: string) => {
+  if (!accessToken.value) return
+  // Statistics must never block the reader.
+  void apiRequest('/api/v1/library/books/' + encodeURIComponent(id) + '/read', {
+    method: 'POST', headers: authHeaders(accessToken.value),
+  }).catch(() => {})
+}
 const book = ref<LibraryBookDto | null>(null)
 const pending = ref(true)
 const errorMessage = ref('')
@@ -58,7 +67,7 @@ useSeoMeta({
 
         <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
         <ClientOnly>
-          <PdfDocumentReader :src="readUrl" :title="book.name" />
+          <PdfDocumentReader :key="book.id" :src="readUrl" :title="book.name" @viewed="recordView(book.id)" />
           <template #fallback><div class="product-state"><span class="product-spinner" /> Подготавливаем просмотрщик…</div></template>
         </ClientOnly>
         <p class="library-reader__hint">Переключайте страницы стрелками на панели, клавишами ← и → или свайпами на мобильном устройстве.</p>

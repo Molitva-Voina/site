@@ -6,7 +6,7 @@ definePageMeta({ key: route => String(route.query.prayer || 'catalog') })
 const route = useRoute()
 const selectedTag = ref(0)
 const { canManagePrayerCatalog } = useProductAccess()
-const { openPrayerRequest } = usePrayerRequestDialog()
+const { requestPrayerText } = usePrayerRequestDialog()
 const categories = ref<PrayerCategoryDto[]>([])
 const selectedCategoryId = ref('')
 const prayers = ref<PrayerCatalogItemDto[]>([])
@@ -197,7 +197,7 @@ useSeoMeta({
         <CatalogTagLabels :ids="requestedPrayer.tagIds" />
         <div v-if="requestedPrayer.bodyHtml" class="prayer-rich-text" v-html="requestedPrayer.bodyHtml" />
         <p v-else>{{ requestedPrayer.body }}</p>
-        <AppButton @click="openPrayerRequest">Запросить молитву</AppButton>
+        <AppButton @click="requestPrayerText(requestedPrayer, requestedPrayer.category)">Запросить молитву</AppButton>
       </article>
       <div v-else-if="!categories.length" class="legacy-alert">Категории молитв не найдены</div>
       <div v-else class="legacy-prayer-accordion">
@@ -214,7 +214,7 @@ useSeoMeta({
                 <CatalogTagLabels :ids="prayer.tagIds" />
                 <div v-if="prayer.bodyHtml" class="prayer-rich-text" v-html="prayer.bodyHtml" />
                 <p v-else>{{ prayer.body }}</p>
-                <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton @click="openPrayerRequest">Запросить молитву</AppButton></footer>
+                <footer><a class="legacy-btn legacy-btn--secondary" :href="fullPrayerLink(prayer)">Смотреть полностью</a><AppButton @click="requestPrayerText(prayer, selectedCategory)">Запросить молитву</AppButton></footer>
               </div>
             </article>
           </div>

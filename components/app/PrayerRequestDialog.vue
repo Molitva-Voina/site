@@ -59,8 +59,10 @@ const minimumPlannedAt = computed(() => {
   return local.toISOString().slice(0, 16)
 })
 
+let targetPrayer: typeof requestContext.value.prayer
 const loadPrayers = async (slug: string) => {
   categoryRequest?.abort()
+  if (targetPrayer?.categorySlug !== slug) targetPrayer = undefined
   form.prayerTextId = ''
   prayers.value = []
   prayersError.value = ''
@@ -70,7 +72,13 @@ const loadPrayers = async (slug: string) => {
   const { signal } = categoryRequest
   try {
     const result = await getPrayersByCategory(slug, signal)
-    if (!signal.aborted) prayers.value = result
+    if (signal.aborted) return
+    prayers.value = result
+    if (targetPrayer?.categorySlug === slug) {
+      if (result.some(p => p.id === targetPrayer?.id)) form.prayerTextId = targetPrayer.id
+      else prayersError.value = 'Эта молитва уже недоступна. Выберите другую.'
+      targetPrayer = undefined
+    }
   }
   catch (error) {
     if (!signal.aborted) {
@@ -82,7 +90,7 @@ const loadPrayers = async (slug: string) => {
   }
 }
 
-watch(() => form.categorySlug, loadPrayers)
+watch(() => form.categorySlug, loadPrayers, { flush: 'sync' })
 
 const close = () => {
   if (pending.value) return
@@ -117,6 +125,15 @@ watch(openRequest, async () => {
     requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы создать запрос на молитву.', action: 'prayer-session-create' })
     return
   }
+  const prayer = requestContext.value.prayer
+  if (prayer && prayer.id !== form.prayerTextId) {
+    const hasDraft = form.name || form.description || form.plannedAt || form.prayerTextId
+    if (hasDraft && !window.confirm('Заменить незавершённый запрос новой молитвой?')) return
+    reset()
+    targetPrayer = prayer
+    if (form.categorySlug === prayer.categorySlug) void loadPrayers(prayer.categorySlug)
+    else form.categorySlug = prayer.categorySlug
+  }
   errorMessage.value = ''
   form.communityId = requestContext.value.communityId || ''
   void loadCommunities()
@@ -135,6 +152,8 @@ const clientRequestKey = () => {
 }
 
 const reset = () => {
+  categoryRequest?.abort()
+  targetPrayer = undefined
   form.communityId = ''
   form.website = ''
   form.name = ''
