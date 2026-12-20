@@ -13,6 +13,8 @@ test('the members feed has its own navigation and guest access state', () => {
   const feed = source('pages/feed.vue')
   assert.match(feed, /<HomeFeed v-if="authenticated"/)
   assert.match(feed, /<AuthRequiredState/)
+  assert.match(feed, /v-else-if="bootstrapError"/)
+  assert.match(feed, /@click="bootstrap"/)
   assert.match(source('components/app/AppShell.vue'), /label: 'Лента', to: '\/feed'/)
 })
 
