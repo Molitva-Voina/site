@@ -14,8 +14,9 @@ export const listLibraryCategories = async () => {
   return response.data
 }
 
-export const listLibraryBooks = async (query = '', page = 1, limit = 12, category = '') => {
+export const listLibraryBooks = async (query = '', page = 1, limit = 12, category = '', signal?: AbortSignal, tagId?: number) => {
   const response = await apiRequest<LibraryBookDto[]>('/api/v1/library/books', {
+    signal,
     query: {
       page,
       limit,
@@ -23,6 +24,7 @@ export const listLibraryBooks = async (query = '', page = 1, limit = 12, categor
       order: 'desc',
       ...(query.trim() ? { q: query.trim() } : {}),
       ...(category ? { category } : {}),
+      ...(tagId ? { tagId } : {}),
     },
   })
   return { items: response.data, meta: response.meta as ApiMeta | undefined }

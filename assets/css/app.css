@@ -206,11 +206,6 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
 .product-access-link { min-height: 44px; display: inline-flex; align-items: center; flex: none; color: var(--accent); font-size: 13px; font-weight: 600; }
 .product-access-note { max-width: 260px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; text-align: right; }
 .product-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.broadcast-prayer-filter { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 18px; border: 1px solid var(--border-accent); border-radius: 11px; background: rgba(197,165,90,.08); }
-.broadcast-prayer-filter > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.broadcast-prayer-filter span { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.broadcast-prayer-filter strong { overflow-wrap: anywhere; font-size: 16px; }
-.broadcast-prayer-filter button { min-height: 40px; flex: none; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .product-tabs { min-height: 44px; display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
 .product-tabs button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .product-tabs button.active { background: var(--bg-interactive); color: var(--accent); font-weight: 600; }
@@ -898,8 +893,6 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .product-page__hero .app-button, .product-access-link { width: 100%; justify-content: center; }
   .product-access-note { max-width: none; text-align: left; }
   .product-toolbar { align-items: stretch; flex-direction: column; }
-  .broadcast-prayer-filter { align-items: stretch; flex-direction: column; }
-  .broadcast-prayer-filter button { width: 100%; }
   .product-tabs { width: 100%; overflow-x: auto; }
   .product-tabs button { flex: 1; white-space: nowrap; }
   .product-search { width: 100%; }
@@ -957,7 +950,6 @@ dialog.schedule-dialog { width: min(1040px, calc(100vw - 32px)); height: min(900
   .prayerbook-content { padding: 17px; }
   .prayerbook-content__header { align-items: stretch; flex-direction: column; }
   .prayerbook-content__header .product-search { width: 100%; }
-  html.prayer-reader-open, html.prayer-reader-open body { overflow: hidden; }
   .prayerbook-prayer { padding: 0; }
   .prayerbook-prayer__header { min-height: 80px; gap: 12px; padding: 15px 16px; }
   .prayerbook-prayer h3 { font-size: 22px; }

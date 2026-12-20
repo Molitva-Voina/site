@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { listLibraryBooks, listLibraryCategories } from '~/shared/api/library'
-import type { LibraryBookDto, LibraryCategoryDto } from '~/shared/api/types'
+import type { LibraryBookDto } from '~/shared/api/types'
 
-const books = ref<LibraryBookDto[]>([])
-const search = ref('')
 const selectedTag = ref(0)
 const selectedCategory = ref('')
-const categories = ref<LibraryCategoryDto[]>([])
+const { data: categories, error: categoriesError, refresh: retryCategories } =
+  useAsyncData('library-categories', listLibraryCategories, { server: false, default: () => [] })
 const categoryOptions = computed(() => [
   { value: '', label: 'Все книги' },
   ...categories.value.map(category => ({ value: category.slug, label: category.name })),
 ])
-const pending = ref(true)
-const errorMessage = ref('')
-const page = ref(1)
 const pageSize = 12
-const total = ref(0)
-const totalPages = ref(1)
+const { search, items: books, pending, error: errorMessage, page, total, totalPages, goToPage, refresh } =
+  useSectionSearch<LibraryBookDto>(async ({ q, page, signal }) => {
+    const { items, meta } = await listLibraryBooks(q, page, pageSize, selectedCategory.value, signal, selectedTag.value)
+    return { items, total: meta?.total, totalPages: meta?.totalPages }
+  }, { filters: [selectedCategory, selectedTag] })
 const config = useRuntimeConfig()
 const coverUrl = (bookId: string) => `${String(config.public.apiBase || '').replace(/\/$/, '')}/api/v1/library/books/${encodeURIComponent(bookId)}/cover`
 
@@ -33,37 +32,11 @@ const formatBytes = (value?: number) => {
   return `${(bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`
 }
 
-const loadBooks = async (targetPage = page.value) => {
-  pending.value = true
-  errorMessage.value = ''
-  try {
-    const result = await listLibraryBooks(search.value, targetPage, pageSize, selectedCategory.value)
-    books.value = result.items
-    page.value = Number(result.meta?.page || targetPage)
-    total.value = Number(result.meta?.total || 0)
-    totalPages.value = Math.max(1, Number(result.meta?.totalPages || 1))
-  }
-  catch (error) {
-    books.value = []
-    total.value = 0
-    totalPages.value = 1
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось открыть библиотеку'
-  }
-  finally {
-    pending.value = false
-  }
-}
-
 const changePage = async (targetPage: number) => {
   if (pending.value || targetPage === page.value || targetPage < 1 || targetPage > totalPages.value) return
-  await loadBooks(targetPage)
+  await goToPage(targetPage)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-
-onMounted(async () => {
-  const [categoryResult] = await Promise.allSettled([listLibraryCategories(), loadBooks()])
-  if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value
-})
 
 useSeoMeta({
   title: 'Библиотека — Молитва Воина',
@@ -74,21 +47,26 @@ useSeoMeta({
 <template>
   <AppShell title="Библиотека" breadcrumb="Список книг" active="library">
     <section class="legacy-library">
-      <CatalogTagSearch v-model="selectedTag" section="books" />
-      <template v-if="!selectedTag">
-      <AppSelect
-        v-if="categories.length"
-        v-model="selectedCategory"
-        class="legacy-library__categories"
-        label="Категории библиотеки"
-        :options="categoryOptions"
-        :disabled="pending"
-        hide-label
-        @change="loadBooks(1)"
-      />
+      <div class="section-filters">
+        <SectionSearch v-model="search" label="Поиск в библиотеке" placeholder="Название или описание книги" />
+        <CatalogTagSearch v-model="selectedTag" section="books" filter-only />
+        <AppSelect
+          v-if="categories.length"
+          v-model="selectedCategory"
+          label="Категории библиотеки"
+          :options="categoryOptions"
+          hide-label
+        />
+      </div>
 
-      <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
-      <div v-if="pending" class="legacy-loading">Загрузка…</div>
+      <div v-if="categoriesError" class="product-message product-message--error" role="alert">
+        Не удалось загрузить категории. <AppButton variant="secondary" @click="retryCategories()">Повторить</AppButton>
+      </div>
+      <div v-if="errorMessage" class="product-message product-message--error" role="alert">
+        {{ errorMessage }}
+        <AppButton variant="secondary" @click="refresh">Повторить</AppButton>
+      </div>
+      <div v-else-if="pending" class="legacy-loading" role="status">Загрузка…</div>
       <div v-else-if="!books.length" class="legacy-alert">Книг не найдено</div>
 
       <template v-else>
@@ -120,16 +98,11 @@ useSeoMeta({
           <small>Показано {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, total) }} из {{ total }}</small>
         </nav>
       </template>
-      </template>
     </section>
   </AppShell>
 </template>
 
 <style scoped>
-.legacy-library__categories { width: min(100%, 420px); margin-bottom: 22px; }
-.library-hero { align-items: flex-end; }
-.library-search { display: flex; align-items: center; gap: 10px; }
-.library-search .product-search { width: min(340px, 42vw); }
 .library-grid-page { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .library-book-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-raised); transition: transform .2s ease, border-color .2s ease; }
 .library-book-card:hover { transform: translateY(-3px); border-color: var(--border-accent); }
@@ -148,9 +121,6 @@ useSeoMeta({
 .library-pagination small { flex-basis: 100%; color: var(--text-secondary); text-align: center; }
 @media (max-width: 1100px) { .library-grid-page { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
-  .library-hero, .library-search { align-items: stretch; }
-  .library-search { width: 100%; flex-direction: column; }
-  .library-search .product-search, .library-search :deep(.app-button) { width: 100%; }
   .library-grid-page { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) { .library-book-card footer { grid-template-columns: 1fr; } }

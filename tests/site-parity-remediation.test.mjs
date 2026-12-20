@@ -94,7 +94,7 @@ test('community catalog keeps all and mine separate and exposes group moderation
 
   assert.doesNotMatch(catalog, /role="tablist" aria-label="Список сообществ"/)
   assert.match(catalog, /scope === 'mine' \? 'my-communities' : 'communities'/)
-  assert.match(catalog, /scope\.value === 'mine' \? myCommunities\.value : catalog\.data\.value/)
+  assert.match(catalog, /searchCommunities\(scope\.value === 'mine', q, cursor, accessToken\.value, signal, selectedTag\.value\)/)
   assert.match(catalog, /scope === 'mine' && bootstrapped && !authenticated/)
   assert.match(catalog, />Войдите, чтобы увидеть свои сообщества</)
   assert.match(catalog, />Заблокировать</)
@@ -125,7 +125,7 @@ test('prayerbook is shared with visitors and exposes the editor to content admin
   assert.match(page, /:href="fullPrayerLink\(prayer\)"[^>]*>Смотреть полностью<\/a>/)
   assert.doesNotMatch(page, /@click="togglePrayer\(prayer\.id\)"[^>]*>Смотреть полностью/)
   assert.match(page, /@click="requestPrayerText\(requestedPrayer, requestedPrayer\.category\)"/)
-  assert.match(page, /@click="requestPrayerText\(prayer, selectedCategory\)"/)
+  assert.match(page, /@click="requestPrayerText\(prayer, row\.category\)"/)
   assert.doesNotMatch(page, /`\/prayer-requests\?prayer=/)
   assert.doesNotMatch(page, /`\/broadcasts\?create=/)
 })

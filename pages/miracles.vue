@@ -5,11 +5,10 @@ import { createMiracle, deleteMiracle, getMiracles, getMyMiracles } from '~/shar
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const { hasApprovedReligiousAccount } = useProductAccess()
 const { requireAuth } = useAuthRequired()
-const miracles = ref<MiracleDto[]>([])
 const mine = ref<MiracleDto[]>([])
-const nextCursor = ref<string | null>(null)
-const loading = ref(true)
-const loadingMore = ref(false)
+const { search, term, items: miracles, pending: loading, loadingMore, hasMore, error, refresh, loadMore } =
+  useSectionSearch<MiracleDto>(({ q, cursor, signal }) =>
+    getMiracles({ ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) }, signal))
 const sending = ref(false)
 const deletingId = ref('')
 const createDialog = ref<HTMLDialogElement | null>(null)
@@ -50,35 +49,19 @@ const openMiracle = (miracle: MiracleDto) => {
 
 const closeReader = () => readerDialog.value?.close()
 
-const load = async () => {
-  loading.value = true
-  errorMessage.value = ''
+watch(accessToken, async (token, _, cleanup) => {
+  mine.value = []
+  if (!token) return
+  let cancelled = false
+  cleanup(() => { cancelled = true })
   try {
-    const [published, own] = await Promise.all([
-      getMiracles(),
-      accessToken.value ? getMyMiracles(accessToken.value) : Promise.resolve([]),
-    ])
-    miracles.value = published.items
-    nextCursor.value = published.nextCursor
-    mine.value = own
+    const items = await getMyMiracles(token)
+    if (!cancelled) mine.value = items
   }
-  catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить свидетельства' }
-  finally { loading.value = false }
-}
-
-const loadMore = async () => {
-  if (!nextCursor.value || loadingMore.value) return
-  loadingMore.value = true
-  errorMessage.value = ''
-  try {
-    const page = await getMiracles({ cursor: nextCursor.value })
-    const known = new Set(miracles.value.map(item => item.id))
-    miracles.value.push(...page.items.filter(item => !known.has(item.id)))
-    nextCursor.value = page.nextCursor
+  catch {
+    if (!cancelled) errorMessage.value = 'Не удалось загрузить ваши свидетельства.'
   }
-  catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить следующие свидетельства' }
-  finally { loadingMore.value = false }
-}
+}, { immediate: true })
 
 const submit = async () => {
   const title = form.title.trim()
@@ -90,11 +73,7 @@ const submit = async () => {
   try {
     const created = await createMiracle(accessToken.value, { title, body })
     mine.value.unshift(created)
-    if (created.status === 'PUBLISHED') {
-      const firstPage = await getMiracles()
-      miracles.value = firstPage.items
-      nextCursor.value = firstPage.nextCursor
-    }
+    if (created.status === 'PUBLISHED') await refresh()
     form.title = ''
     form.body = ''
     notice.value = created.status === 'PUBLISHED'
@@ -132,7 +111,6 @@ const confirmDelete = async () => {
   finally { deletingId.value = '' }
 }
 
-watch(accessToken, load, { immediate: true })
 useSeoMeta({
   title: 'Чудеса — Молитва Воина',
   description: 'Свидетельства людей о помощи Божией и совершившихся чудесах.',
@@ -159,19 +137,23 @@ useSeoMeta({
       <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
       <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
 
-      <section v-if="authenticated && unpublishedMine.length" class="miracle-own" aria-labelledby="my-miracles-title">
-        <header><div><p>ваши публикации</p><h3 id="my-miracles-title">На рассмотрении</h3></div><span>{{ unpublishedMine.length }}</span></header>
+      <details v-if="authenticated && unpublishedMine.length" class="miracle-own">
+        <summary>Мои неопубликованные истории <span>{{ unpublishedMine.length }}</span></summary>
         <article v-for="item in unpublishedMine" :key="item.id">
           <div><span>{{ statusLabel(item.status) }}</span><strong>{{ item.title }}</strong><small v-if="item.moderationReason">Причина: {{ item.moderationReason }}</small></div>
           <AppButton variant="danger" :disabled="Boolean(deletingId)" @click="openDeleteConfirm(item)">Удалить</AppButton>
         </article>
-      </section>
+      </details>
 
       <header class="miracle-catalog-header">
         <div><p>свидетельства людей</p><h3>Опубликованные чудеса</h3></div>
-        <span v-if="miracles.length">Показано {{ miracles.length }}</span>
+        <span role="status">{{ miracles.length ? 'Показано ' + miracles.length : '' }}</span>
       </header>
-      <div v-if="loading" class="product-state"><span class="product-spinner" /> Загружаем свидетельства…</div>
+      <SectionSearch v-model="search" label="Поиск по чудесам" placeholder="Заголовок или текст свидетельства" />
+      <p v-if="error" class="product-message product-message--error" role="alert">
+        {{ error }} <AppButton v-if="!hasMore" variant="secondary" @click="refresh">Повторить</AppButton>
+      </p>
+      <div v-if="loading" class="product-state" role="status"><span class="product-spinner" /> Загружаем свидетельства…</div>
       <section v-else-if="miracles.length" class="miracle-grid" aria-label="Опубликованные чудеса">
         <article v-for="miracle in miracles" :key="miracle.id">
           <header><span aria-hidden="true">✧</span><time :datetime="miracle.publishedAt || miracle.createdAt">{{ formatDate(miracle.publishedAt || miracle.createdAt) }}</time></header>
@@ -180,8 +162,9 @@ useSeoMeta({
           <footer><div><strong>{{ miracle.author.displayName }}</strong><span>{{ authorLabel(miracle) }}</span></div><AppButton v-if="mineIds.has(miracle.id)" variant="danger" :disabled="Boolean(deletingId)" @click="openDeleteConfirm(miracle)">Удалить</AppButton></footer>
         </article>
       </section>
-      <div v-else class="product-empty-state"><span aria-hidden="true">✧</span><h2>Первое свидетельство ещё впереди</h2><p>Здесь появятся подтверждённые истории о помощи Божией.</p></div>
-      <div v-if="!loading && nextCursor" class="miracle-pagination">
+      <div v-else-if="term && !error" class="legacy-empty-row">По вашему запросу чудес не найдено.</div>
+      <div v-else-if="!error" class="product-empty-state"><span aria-hidden="true">✧</span><h2>Первое свидетельство ещё впереди</h2><p>Здесь появятся подтверждённые истории о помощи Божией.</p></div>
+      <div v-if="!loading && hasMore" class="miracle-pagination">
         <AppButton variant="secondary" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Загружаем…' : 'Показать ещё 20' }}</AppButton>
         <span>Свидетельства открываются по 20, от новых к более ранним</span>
       </div>
@@ -223,7 +206,7 @@ useSeoMeta({
 .miracles-page { max-width: 1180px; margin: 0 auto; }
 .miracles-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .38fr); gap: clamp(2rem, 5vw, 5rem); overflow: hidden; padding: clamp(1.75rem, 5vw, 4.25rem); border: 1px solid var(--border-accent); border-radius: 1.75rem; background: radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 30%), linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, var(--bg-surface)), var(--bg-surface) 62%); }
 .miracles-hero::after { content: ''; width: 260px; height: 260px; position: absolute; right: -150px; bottom: -165px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; }
-.miracles-hero p, .miracle-form header p, .miracle-own header p, .miracle-catalog-header p, .miracle-reader header p { margin: 0; color: var(--accent); font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.miracles-hero p, .miracle-form header p, .miracle-catalog-header p, .miracle-reader header p { margin: 0; color: var(--accent); font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .miracles-hero h2 { max-width: 760px; margin: .55rem 0 1rem; overflow-wrap: anywhere; font-size: clamp(2.5rem, 6vw, 5.2rem); line-height: .93; }
 .miracles-hero__copy > span { max-width: 690px; display: block; color: var(--text-secondary); font-size: 1rem; line-height: 1.7; }
 .miracles-hero__actions { display: flex; align-items: center; gap: 1rem; margin-top: 1.65rem; }
@@ -236,10 +219,9 @@ useSeoMeta({
 .miracle-publication-note { display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; border: 1px solid var(--border-default); border-radius: .85rem; background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); }
 .miracle-publication-note > span { flex: none; color: var(--accent); font-size: 1.5rem; }
 .miracle-publication-note p { margin: 0; color: var(--text-secondary); font-size: .8rem; line-height: 1.5; }
-.miracle-own { display: grid; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--border-default); border-radius: 1.4rem; background: var(--bg-surface); }
-.miracle-own > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.miracle-own h3 { margin: .3rem 0 0; font-size: 1.7rem; }
-.miracle-own > header > span { min-width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: .8rem; font-weight: 800; }
+.miracle-own { padding: 0 1rem; border: 1px solid var(--border-default); border-radius: 1rem; background: var(--bg-surface); }
+.miracle-own summary { padding: 1rem 0; color: var(--accent); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.miracle-own summary span { margin-left: .35rem; padding: .2rem .55rem; background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 1rem; }
 .miracle-own article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--border-default); }
 .miracle-own article > div { display: grid; gap: .3rem; }
 .miracle-own article span { color: var(--accent); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
@@ -276,5 +258,14 @@ useSeoMeta({
 .miracle-reader footer > div { display: grid; gap: .25rem; }
 .miracle-reader footer span { color: var(--accent); font-size: .75rem; }
 @media (max-width: 760px) { .miracles-hero { grid-template-columns: 1fr; } .miracles-hero__mark { display: none; } .miracles-hero__actions { align-items: stretch; flex-direction: column; } .miracle-grid { grid-template-columns: 1fr; } .miracle-reader > article > footer { align-items: stretch; flex-direction: column; } }
-@media (max-width: 520px) { .miracles-hero { padding: 1.4rem; } .miracles-hero h2 { font-size: 2.55rem; } .miracle-own article { align-items: stretch; flex-direction: column; } .miracle-catalog-header { align-items: start; flex-direction: column; } }
+@media (max-width: 520px) {
+  .miracles-hero { padding: 1.15rem; }
+  .miracles-hero h2 { font-size: 1.8rem; line-height: 1.07; margin-bottom: .65rem; }
+  .miracles-hero__copy > span { font-size: .9rem; line-height: 1.45; }
+  .miracles-hero__actions { gap: .55rem; margin-top: 1rem; }
+  .miracle-own article { align-items: stretch; flex-direction: column; }
+  .miracle-catalog-header { align-items: start; flex-direction: column; gap: .35rem; padding-bottom: .6rem; }
+  .miracle-catalog-header h3 { font-size: 1.35rem; }
+  .miracle-catalog-header > span { min-height: 1.2em; }
+}
 </style>

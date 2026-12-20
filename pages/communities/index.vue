@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { acceptCommunityInvitation, createCommunity, getCommunities, getMyCommunities, joinCommunity, leaveCommunity, moderateCommunity } from '~/shared/api/community'
+import { acceptCommunityInvitation, createCommunity, searchCommunities, joinCommunity, leaveCommunity, moderateCommunity } from '~/shared/api/community'
 import { ApiError, type CommunityDto } from '~/shared/api/types'
 import { uploadCommunityCover } from '~/shared/api/media'
 
@@ -7,14 +7,10 @@ const { accessToken, authenticated, bootstrapped } = useAuth()
 const { canCreateCommunities, hasPermission } = useProductAccess()
 const { requireAuth } = useAuthRequired()
 const route = useRoute()
-const search = ref('')
 const selectedTag = ref(0)
-const scope = ref<'all' | 'mine'>(route.query.mine === '1' ? 'mine' : 'all')
+const scope = computed(() => route.query.mine === '1' ? 'mine' : 'all')
 const pageTitle = computed(() => scope.value === 'mine' ? 'Мои сообщества' : 'Сообщества')
 const pageBreadcrumb = computed(() => scope.value === 'mine' ? 'Список моих сообществ' : 'Список сообществ')
-const myCommunities = ref<CommunityDto[]>([])
-const myPending = ref(false)
-const myError = ref('')
 const createDialog = ref<HTMLDialogElement | null>(null)
 const createPending = ref(false)
 const createError = ref('')
@@ -36,32 +32,11 @@ const routeInviteHandled = ref(false)
 const createForm = reactive({ tagIds: [] as number[], name: '', description: '', website: '', allowComments: true, groupType: 'PUBLIC' as 'PUBLIC' | 'INVITE_ONLY' })
 const canModerateGroups = computed(() => hasPermission('community.groups.moderate'))
 
-const catalog = await useAsyncData('communities-catalog', () => getCommunities({ limit: 50 }, accessToken.value), {
-  server: false,
-  default: () => [],
-  watch: [accessToken],
-})
-
-const loadMine = async () => {
-  if (!accessToken.value) {
-    myCommunities.value = []
-    return
-  }
-  myPending.value = true
-  myError.value = ''
-  try {
-    myCommunities.value = await getMyCommunities(accessToken.value)
-  }
-  catch (error) {
-    myError.value = error instanceof Error ? error.message : 'Не удалось загрузить ваши сообщества'
-  }
-  finally {
-    myPending.value = false
-  }
-}
-
-watch(accessToken, loadMine, { immediate: true })
-watch(() => route.query.mine, value => { scope.value = value === '1' ? 'mine' : 'all' })
+const { search, term, items: visibleCommunities, pending, loadingMore, error, warning, refresh, loadMore, hasMore } =
+  useSectionSearch<CommunityDto>(
+    ({ q, cursor, signal }) => searchCommunities(scope.value === 'mine', q, cursor, accessToken.value, signal, selectedTag.value),
+    { filters: [scope, accessToken, selectedTag], enabled: computed(() => scope.value === 'all' || Boolean(accessToken.value)) },
+  )
 
 watch([bootstrapped, accessToken, () => route.query.invite], async ([ready, token, invitation]) => {
   if (!ready || routeInviteHandled.value || typeof invitation !== 'string') return
@@ -78,13 +53,6 @@ watch([bootstrapped, accessToken, () => route.query.invite], async ([ready, toke
     inviteError.value = error instanceof Error ? error.message : 'Не удалось принять приглашение'
   }
 }, { immediate: true })
-
-const visibleCommunities = computed(() => {
-  const source = scope.value === 'mine' ? myCommunities.value : catalog.data.value
-  const query = search.value.trim().toLocaleLowerCase('ru')
-  if (!query) return source
-  return source.filter(item => `${item.name} ${item.description || ''}`.toLocaleLowerCase('ru').includes(query))
-})
 
 const openCreate = () => {
   createError.value = ''
@@ -114,7 +82,7 @@ const submitCreate = async () => {
   createError.value = ''
   createNotice.value = ''
   try {
-    let created = await createCommunity(accessToken.value, {
+    const created = await createCommunity(accessToken.value, {
       name: createForm.name.trim(),
       description: createForm.description.trim() || undefined,
       groupType: createForm.groupType,
@@ -125,14 +93,15 @@ const submitCreate = async () => {
     let coverWarning = ''
     if (createCover.value) {
       try {
-        const uploaded = await uploadCommunityCover(accessToken.value, created.id, createCover.value)
-        created = { ...created, coverUrl: uploaded.url }
+        await uploadCommunityCover(accessToken.value, created.id, createCover.value)
       }
       catch (error) {
         coverWarning = error instanceof Error ? error.message : 'обложку загрузить не удалось'
       }
     }
-    myCommunities.value = [created, ...myCommunities.value.filter(community => community.id !== created.id)]
+    if (scope.value === 'mine' && !term.value && !selectedTag.value) await refresh()
+    selectedTag.value = 0
+    search.value = ''
     await navigateTo({ path: '/communities', query: { mine: '1' } })
     createForm.name = ''
     createForm.description = ''
@@ -171,7 +140,7 @@ const toggleMembership = async (community: CommunityDto) => {
   try {
     if (community.membership?.status === 'ACTIVE') await leaveCommunity(accessToken.value, community.id)
     else await joinCommunity(accessToken.value, community.id)
-    await Promise.all([catalog.refresh(), loadMine()])
+    await refresh()
   }
   finally { membershipPendingId.value = '' }
 }
@@ -183,7 +152,7 @@ const enterByInvite = async () => {
   try {
     await acceptCommunityInvitation(accessToken.value, inviteToken.value.trim())
     inviteDialog.value?.close()
-    await Promise.all([catalog.refresh(), loadMine()])
+    await refresh()
   }
   catch (error) { inviteError.value = error instanceof Error ? error.message : 'Не удалось войти в сообщество' }
   finally { membershipPendingId.value = '' }
@@ -216,7 +185,7 @@ const submitCommunityModeration = async () => {
     )
     moderationDialog.value?.close()
     moderationTarget.value = null
-    await Promise.all([catalog.refresh(), loadMine()])
+    await refresh()
   }
   catch (error) {
     moderationError.value = error instanceof Error ? error.message : 'Не удалось изменить доступность сообщества'
@@ -232,28 +201,25 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
 <template>
   <AppShell :title="pageTitle" :breadcrumb="pageBreadcrumb" :active="scope === 'mine' ? 'my-communities' : 'communities'">
     <section class="product-page">
-      <CatalogTagSearch v-if="scope === 'all' || authenticated" v-model="selectedTag" :section="scope === 'mine' ? 'mine' : 'groups'" />
-      <template v-if="!selectedTag || (scope === 'mine' && !authenticated)">
-      <header class="legacy-list-actions">
+      <header v-if="scope === 'all' || authenticated" class="section-filters">
+        <SectionSearch v-model="search" label="Поиск сообщества" placeholder="Название, храм или имя основателя" :maxlength="100" />
+        <CatalogTagSearch v-model="selectedTag" :section="scope === 'mine' ? 'mine' : 'groups'" filter-only />
         <AppButton v-if="canCreateCommunities" @click="openCreate">Создать сообщество</AppButton>
-        <label class="product-search"><input v-model="search" type="search" placeholder="Найти..." aria-label="Поиск сообщества"></label>
       </header>
 
       <p v-if="createNotice" class="product-message" :class="{ 'product-message--error': createNotice.includes('но обложка') }" role="status">{{ createNotice }}</p>
       <p v-if="moderationError" class="product-message product-message--error" role="alert">{{ moderationError }}</p>
 
-      <div v-if="(scope === 'all' && catalog.pending.value) || (scope === 'mine' && myPending)" class="product-state" aria-live="polite">
+      <div v-if="warning" class="product-message" role="status">
+        {{ warning }} <AppButton variant="secondary" @click="refresh">Повторить</AppButton>
+      </div>
+      <div v-if="pending || (scope === 'mine' && !bootstrapped)" class="product-state" aria-live="polite">
         <span class="product-spinner" /> Загружаем сообщества…
       </div>
-      <div v-else-if="scope === 'all' && catalog.error.value" class="product-state product-state--error">
-        <strong>Не удалось загрузить каталог</strong>
-        <span>{{ catalog.error.value.message }}</span>
-        <AppButton variant="secondary" @click="catalog.refresh">Повторить</AppButton>
-      </div>
-      <div v-else-if="scope === 'mine' && myError" class="product-state product-state--error">
-        <strong>Не удалось загрузить ваши сообщества</strong>
-        <span>{{ myError }}</span>
-        <AppButton variant="secondary" @click="loadMine">Повторить</AppButton>
+      <div v-else-if="error && !visibleCommunities.length" class="product-state product-state--error" role="alert">
+        <strong>Не удалось загрузить сообщества</strong>
+        <span>{{ error }}</span>
+        <AppButton variant="secondary" @click="refresh">Повторить</AppButton>
       </div>
       <div v-else-if="scope === 'mine' && bootstrapped && !authenticated" class="product-state">
         <strong>Войдите, чтобы увидеть свои сообщества</strong>
@@ -261,8 +227,8 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
         <AppButton @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы увидеть свои сообщества.', action: 'my-communities' })">Войти или зарегистрироваться</AppButton>
       </div>
       <div v-else-if="!visibleCommunities.length" class="product-state">
-        <strong>{{ search ? 'Ничего не найдено' : scope === 'mine' ? 'У вас пока нет сообществ' : 'Каталог пока пуст' }}</strong>
-        <span>{{ search ? 'Попробуйте изменить поисковый запрос.' : canCreateCommunities ? 'Ваши права позволяют создать первое сообщество.' : 'Новые сообщества появятся здесь после публикации.' }}</span>
+        <strong>{{ term || selectedTag ? 'Ничего не найдено' : scope === 'mine' ? 'У вас пока нет сообществ' : 'Каталог пока пуст' }}</strong>
+        <span>{{ term || selectedTag ? 'Измените поисковый запрос или выберите другой тег.' : canCreateCommunities ? 'Ваши права позволяют создать первое сообщество.' : 'Новые сообщества появятся здесь после публикации.' }}</span>
       </div>
 
       <div v-else class="legacy-community-grid">
@@ -270,7 +236,12 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           <NuxtLink :to="scope === 'mine' ? `/communities/${community.id}?from=mine` : `/communities/${community.id}`">
             <img v-if="community.coverUrl" :src="community.coverUrl" alt="" loading="lazy">
             <span v-else class="legacy-community-card__logo">{{ community.name.slice(0, 1).toUpperCase() }}</span>
-            <div><h2>{{ community.name }}</h2><p>{{ community.description }}</p><CatalogTagLabels :ids="community.tagIds" /></div>
+            <div>
+              <h2>{{ community.name }}</h2>
+              <small v-if="community.founderName">Основатель — {{ community.founderName }}</small>
+              <p>{{ community.description }}</p>
+              <CatalogTagLabels :ids="community.tagIds" />
+            </div>
           </NuxtLink>
           <footer>
             <button v-if="authenticated && community.membership?.role !== 'OWNER'" type="button" :class="community.membership?.status === 'ACTIVE' ? 'legacy-btn legacy-btn--success' : community.groupType === 'INVITE_ONLY' ? 'legacy-btn legacy-btn--primary' : 'legacy-btn legacy-btn--info'" :disabled="membershipPendingId === community.id" @click="toggleMembership(community)">{{ community.membership?.status === 'ACTIVE' ? 'Вы подписаны' : community.groupType === 'INVITE_ONLY' ? 'Войти' : 'Подписаться' }}</button>
@@ -282,7 +253,10 @@ useSeoMeta({ title: 'Сообщества — Молитва Воина' })
           </div>
         </article>
       </div>
-      </template>
+      <div v-if="hasMore" class="section-more">
+        <span v-if="error" role="alert">{{ error }}</span>
+        <AppButton variant="secondary" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Загрузка…' : 'Показать ещё' }}</AppButton>
+      </div>
     </section>
 
     <dialog ref="createDialog" class="product-dialog" aria-labelledby="create-community-title">
