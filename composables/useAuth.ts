@@ -48,10 +48,10 @@ export const useAuth = () => {
     }
   }
 
-  const hydrateSession = async (token: string) => {
+  const hydrateSession = async (token: string, recoverAuth = true) => {
     const [currentUser, registration] = await Promise.all([
-      currentUserRequest(token),
-      registrationStatusRequest(token),
+      currentUserRequest(token, recoverAuth),
+      registrationStatusRequest(token, recoverAuth),
     ])
     user.value = currentUser
     registrationStatus.value = registration
@@ -69,7 +69,8 @@ export const useAuth = () => {
     try {
       const token = await refreshRequest()
       accessToken.value = token.accessToken
-      await hydrateSession(token.accessToken)
+      // Do not wait on the current refresh promise if a fresh token is rejected.
+      await hydrateSession(token.accessToken, false)
       return token.accessToken
     }
     catch (error) {
@@ -77,12 +78,16 @@ export const useAuth = () => {
         clearAuth()
         setGuest(true)
         bootstrapped.value = true
+        return null
       }
-      return null
+      // A network outage is not a rejected refresh cookie.
+      throw error
     }
   })
 
-  configureAuthRequired(() => {
+  configureAuthRequired((anonymous) => {
+    // Landing cards, the public CMS and assets also make unauthenticated requests.
+    if (anonymous && (accessToken.value || !bootstrapped.value)) return
     clearAuth()
     setGuest(true)
     bootstrapped.value = true

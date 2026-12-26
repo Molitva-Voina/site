@@ -350,7 +350,7 @@ useSeoMeta({
             :can-send="joined || isHost"
             :members="members"
             :current-user-id="user?.id"
-            :free-text="canModerate"
+            :free-text="isHost || session?.me?.role === 'moderator'"
             :can-moderate="canModerate"
             :chat-enabled="session.chatSettings?.enabled !== false"
             :slow-mode-seconds="session.chatSettings?.slowModeSeconds || 0"

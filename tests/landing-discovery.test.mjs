@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apostle, verses, epistle, landingSection, projectName } from '../shared/landing/brand.ts'
+import { readSlides, quoteError, quoteIcon, apostle, verses, epistle, landingSection, projectName } from '../shared/landing/brand.ts'
 import { defaultHomeMode, showingPopular, kinds, makeFilter, selectCards } from '../shared/home-discovery.ts'
 
 test('existing published defaults show the new name and scripture without changing the saved revision', () => {
@@ -46,4 +46,31 @@ test('miracles can be found with a custom tag, with family topics and by title',
     assert.deepEqual(selectCards(stories, filter), [stories[0]])
   }
   assert.deepEqual(selectCards(stories, makeFilter(tags, '', '')), stories)
+})
+
+test('legacy scripture stays four full verses, while a custom heading becomes one slide', () => {
+  const slides = readSlides({ title: epistle, subtitle: apostle })
+  assert.deepEqual(slides.quotes.map(item => item.text), verses.map(v => v.text))
+  assert.deepEqual(slides.quotes.map(item => item.reference), ['Еф. 6:14', 'Еф. 6:15', 'Еф. 6:16', 'Еф. 6:17'])
+  const custom = readSlides({ title: 'Другой текст', subtitle: 'Подпись' })
+  assert.equal(custom.quotes.length, 1)
+  assert.equal(custom.quotes[0].text, 'Другой текст')
+  assert.equal(custom.quotes[0].author, 'Подпись')
+  assert.equal(custom.quotes[0].href, null)
+})
+
+test('custom slides keep their own icons, order and full text across shared mode', () => {
+  const quotes = [...readSlides().quotes, { id: 'slide-five', text: 'Текст. '.repeat(900), iconAssetId: '44', href: 'javascript:alert(1)' }]
+  const slides = readSlides({ quotes, sharedIcon: true, iconAssetId: '11' })
+  assert.equal(slides.quotes[4].text, quotes[4].text)
+  assert.equal(slides.quotes[4].href, null)
+  assert.equal(quoteIcon(slides, 4), '11')
+  slides.sharedIcon = false
+  slides.quotes.reverse()
+  assert.equal(quoteIcon(slides, 0), '44')
+  assert.equal(quoteIcon(slides, 1), '11')
+  assert.equal(quoteError(slides.quotes[0]), '')
+  assert.ok(quoteError({ ...slides.quotes[0], text: '  ' }))
+  assert.ok(quoteError({ ...slides.quotes[0], href: 'http://example.org' }))
+  assert.ok(quoteError({ ...slides.quotes[0], text: 'А'.repeat(10001) }))
 })

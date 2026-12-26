@@ -7,7 +7,7 @@ const apiBase = () => {
 }
 
 type AuthRecovery = () => Promise<string | null>
-type AuthRequiredHandler = () => void
+type AuthRequiredHandler = (anonymous?: boolean) => void
 type RateLimitHandler = (retryAfterSeconds: number) => void
 
 let authRecovery: AuthRecovery | null = null
@@ -100,7 +100,12 @@ const notifyRateLimit = (error: ApiError, anonymousRequest: boolean) => {
   if (!anonymousRequest || publicReadLimit) rateLimitHandler?.(retryAfterSeconds)
 }
 
-export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> = {}) => {
+type ApiOptions = FetchOptions<'json'> & { recoverAuth?: boolean }
+
+export const apiRequest = <T>(path: string, options: ApiOptions = {}) =>
+  requestJson<ApiEnvelope<T>>(path, options)
+
+export const requestJson = async <T>(path: string, { recoverAuth = true, ...options }: ApiOptions = {}) => {
   const headers = new Headers(options.headers)
   const isAuthEndpoint = path.startsWith('/api/v1/auth/')
   const publicReadRequest = isPublicReadMethod(options)
@@ -121,7 +126,7 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
     notifyRateLimit(error, true)
     throw error
   }
-  const request = () => $fetch<ApiEnvelope<T>>(path, {
+  const request = () => $fetch<T>(path, {
     baseURL: apiBase() || undefined,
     credentials: 'include',
     retry: 0,
@@ -139,11 +144,11 @@ export const apiRequest = async <T>(path: string, options: FetchOptions<'json'> 
     const pendingAccountToken = normalized.code === 'AUTH_INVALID'
       && /аккаунт находится на модерации/i.test(normalized.message)
     const isAuthRefresh = path === '/api/v1/auth/refresh'
-    if (normalized.status === 401 && !headers.has('authorization') && !isAuthRefresh) {
-      authRequiredHandler?.()
+    if (normalized.status === 401 && !headers.has('authorization') && !isAuthEndpoint) {
+      authRequiredHandler?.(true)
       throw normalized
     }
-    const mayRecover = normalized.status === 401
+    const mayRecover = recoverAuth && normalized.status === 401
       && headers.has('authorization')
       && !isAuthRefresh
       && !pendingAccountToken

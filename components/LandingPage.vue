@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apostle, epistle, projectName } from '~/shared/landing/brand'
+import { defaultIcon, projectName, quoteIcon, readSlides } from '~/shared/landing/brand'
 import { dioceseOptions } from '~/shared/user-options'
 import LandingInlineEditor from '~/components/landing/LandingInlineEditor.vue'
 import { ApiError } from '~/shared/api/types'
@@ -162,11 +162,17 @@ const spiritualItems = computed(() => cmsFeatures('spiritual'))
 const communityActions = computed(() => cmsLinks('community', 'actions'))
 const ctaActions = computed(() => cmsLinks('cta', 'actions').length ? cmsLinks('cta', 'actions') : defaultCtaActions)
 const footerNavigation = computed(() => cmsLinks('footer', 'navigation'))
+const slides = computed(() => readSlides(cmsContent.value.hero))
+const activeQuoteIndex = ref(0)
+const activeIcon = computed(() => quoteIcon(slides.value, activeQuoteIndex.value))
+const editingReady = computed(() => landingEditor.enabled.value && !landingEditor.loading.value && !!landingEditor.revision.value)
 const cmsAssetIds = computed(() => {
   const ids = new Set<string>()
   const add = (value: unknown) => { if (typeof value === 'string' && /^\d+$/.test(value)) ids.add(value) }
   add(cmsContent.value.header?.logoAssetId)
   add(cmsContent.value.hero?.backgroundAssetId)
+  add(slides.value.iconAssetId)
+  if (!slides.value.sharedIcon) slides.value.quotes.forEach(quote => add(quote.iconAssetId))
   add(cmsContent.value.about?.imageAssetId)
   add(cmsContent.value.community?.imageAssetId)
   add(cmsContent.value.cta?.backgroundAssetId)
@@ -194,6 +200,12 @@ const safeSetting = (field: string, fallback: string) => {
   return typeof value === 'string' && /^[a-z0-9-]{1,40}$/i.test(value) ? value : fallback
 }
 const handleCmsAction = (event: MouseEvent, href: string) => {
+  if (auth.authenticated.value && ['#login', '/login', '#register', '/register'].includes(href)) {
+    event.preventDefault()
+    closeMenu()
+    void backToCabinet()
+    return
+  }
   if (href === '#login' || href === '/login') {
     event.preventDefault()
     openModal('login')
@@ -204,15 +216,50 @@ const handleCmsAction = (event: MouseEvent, href: string) => {
   }
   closeMenu()
 }
-const publishLanding = async () => {
+const uploadingIcon = ref(false)
+const busy = computed(() => uploadingIcon.value || landingEditor.saving.value || landingEditor.publishing.value || landingEditor.loading.value)
+const editorStatus = computed(() => {
+  if (uploadingIcon.value) return 'Загружаем икону…'
+  if (landingEditor.loading.value) return 'Загружаем редактор…'
+  if (landingEditor.publishing.value) return 'Публикуем…'
+  if (landingEditor.saving.value) return 'Сохраняем…'
+  if (landingEditor.pendingChanges.value) return 'Есть несохранённые изменения'
+  if (landingEditor.hasDraftChanges.value) return 'Черновик сохранён'
+  return landingEditor.savedAt.value ? 'Опубликовано' : 'Редактирование лендинга'
+})
+async function saveLanding(publish = false) {
+  if (busy.value || !editingReady.value) return false
   inlineEditor.value?.stagePendingChanges()
   try {
-    await landingEditor.publish()
+    if (publish && landingEditor.hasDraftChanges.value) await landingEditor.publish()
+    else if (landingEditor.pendingChanges.value) await landingEditor.save()
     inlineEditor.value?.markPendingChangesSaved()
+    return true
   }
   catch {
-    // useLandingEditor exposes the localized error in the toolbar.
+    editorToolbarCollapsed.value = false
+    return false
   }
+}
+async function backToCabinet() {
+  if (busy.value) return
+  if (editingReady.value && !await saveLanding()) return
+  await navigateTo('/')
+}
+function confirmLeave() {
+  if (!landingEditor.enabled.value) return true
+  if (busy.value) return false
+  inlineEditor.value?.stagePendingChanges()
+  return !landingEditor.pendingChanges.value || window.confirm('Выйти из редактора без сохранения изменений?')
+}
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate(to => to.query.edit === '1' || confirmLeave())
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!landingEditor.enabled.value) return
+  inlineEditor.value?.stagePendingChanges()
+  if (!busy.value && !landingEditor.pendingChanges.value) return
+  event.preventDefault()
+  event.returnValue = true
 }
 const contactHref = (type: string, value: string) => type === 'EMAIL'
   ? `mailto:${value}`
@@ -469,8 +516,8 @@ watch(activeModal, (modal) => {
 })
 onMounted(() => {
   clientMounted.value = true
-  if (landingEditor.enabled.value) void landingEditor.bootstrap(true)
-  else void landingEditor.bootstrap()
+  void landingEditor.bootstrap()
+  window.addEventListener('beforeunload', warnBeforeUnload)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('keydown', handleModalKeydown)
   onScroll()
@@ -499,6 +546,8 @@ onMounted(() => {
 })
 watch(landingEditor.enabled, () => { if (clientMounted.value) void landingEditor.bootstrap(true) })
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', warnBeforeUnload)
+  landingEditor.closeEditor()
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('keydown', handleModalKeydown)
   revealObserver?.disconnect()
@@ -532,10 +581,12 @@ useHead({
           aria-expanded="true"
           @click="editorToolbarCollapsed = true"
         >›</button>
-        <span>{{ landingEditor.publishing.value ? 'Публикуем ревизию…' : landingEditor.hasDraftChanges.value ? 'Есть сохранённый черновик' : 'Редактирование лендинга включено' }}</span>
-        <p v-if="landingEditor.error.value">{{ landingEditor.error.value }}</p>
-        <button type="button" :disabled="landingEditor.publishing.value || !landingEditor.canPublish.value" @click="publishLanding">Опубликовать</button>
-        <NuxtLink to="/landing">Завершить</NuxtLink>
+        <span>{{ editorStatus }}</span>
+        <p v-if="landingEditor.error.value" role="alert" class="editor-toolbar__error">{{ landingEditor.error.value }}</p>
+        <button v-if="editingReady" class="editor-secondary" type="button" :disabled="busy" @click="saveLanding()">Сохранить черновик</button>
+        <button v-if="editingReady" type="button" :disabled="busy || !landingEditor.canPublish.value" @click="saveLanding(true)">Опубликовать</button>
+        <button v-if="landingEditor.error.value && !editingReady" type="button" :disabled="busy" @click="landingEditor.bootstrap(true)">Повторить</button>
+        <button type="button" class="editor-secondary" title="Сохранить изменения в черновик и вернуться в кабинет" :disabled="busy" @click="backToCabinet">В кабинет</button>
       </div>
     </Transition>
     <Transition name="editor-handle-slide">
@@ -564,29 +615,26 @@ useHead({
       <ul id="navLinks" class="nav-links" :class="{ active: menuOpen }">
         <li v-for="item in headerNavigation" :key="item.id"><a :href="item.href" @click="handleCmsAction($event, item.href)">{{ item.label }}</a></li>
         <li v-if="landingEditor.canManage.value && !landingEditor.enabled.value"><NuxtLink to="/landing?edit=1">Редактировать</NuxtLink></li>
-        <li><a href="#login" class="nav-cta" @click="handleCmsAction($event, '#login')">Присоединиться</a></li>
+        <li v-if="auth.authenticated.value"><a href="/" class="nav-cta" @click.prevent="backToCabinet">В кабинет</a></li>
+        <li v-else><a href="#login" class="nav-cta" @click="handleCmsAction($event, '#login')">Присоединиться</a></li>
       </ul>
       <button id="burger" class="burger" :class="{ active: menuOpen }" type="button" aria-label="Меню" @click="menuOpen = !menuOpen"><span /><span /><span /></button>
     </nav>
     <main>
       <section id="hero" class="hero">
         <div class="hero-bg" data-editor-background data-editor-key="content.hero.backgroundAssetId" :data-editor-current="sectionAssetUrl('hero', 'backgroundAssetId')" :style="assetBackgroundStyle('hero', 'backgroundAssetId')" />
-        <div class="hero-content">
+        <LandingQuoteEditor v-if="editingReady && cmsContent.hero" :hero="cmsContent.hero" :asset-url="assetUrl" @uploading="uploadingIcon = $event" />
+        <p v-else-if="landingEditor.enabled.value" class="editor-loading" data-editor-ui>{{ landingEditor.error.value || 'Загружаем цитаты…' }}</p>
+        <div v-else class="hero-content">
           <div class="epistle-copy">
-            <EpistleCarousel
-              v-if="!landingEditor.enabled.value && cmsText('hero', 'title', epistle) === epistle"
-              :author="cmsText('hero', 'subtitle', apostle)" data-editor-dynamic="scripture"
-            />
-            <template v-else>
-              <h1 class="hero-title" data-editor-key="content.hero.title">{{ cmsText('hero', 'title', epistle) }}</h1>
-              <p class="epistle-source" data-editor-key="content.hero.subtitle">{{ cmsText('hero', 'subtitle', apostle) }}</p>
-            </template>
+            <EpistleCarousel :quotes="slides.quotes" data-editor-dynamic="scripture" @change="activeQuoteIndex = $event" />
             <div class="hero-buttons"><a v-for="(action, index) in heroActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)"><span>{{ action.label }}</span><svg v-if="index === 0" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></a></div>
           </div>
           <div class="epistle-icon" data-editor-dynamic="apostle">
             <!-- Russian Orthodox icon, early 19th century, public domain.
                  https://commons.wikimedia.org/wiki/File:Apostle_Paul_-_icon.jpeg -->
-            <img src="/images/apostle-paul.jpeg" alt="Святой апостол Павел. Икона начала XIX века" width="564" height="843" fetchpriority="high">
+            <img :src="assetUrl(activeIcon) || defaultIcon" :alt="activeIcon ? 'Икона к цитате' : 'Святой апостол Павел. Икона начала XIX века'"
+              width="564" height="843" fetchpriority="high">
           </div>
         </div>
       </section>
@@ -606,7 +654,8 @@ useHead({
     <Teleport to="body">
       <PrayerRequestDialog v-if="clientMounted && auth.authenticated.value" />
     </Teleport>
-    <LandingInlineEditor v-if="clientMounted && landingEditor.ready.value" ref="inlineEditor" root-id="landing-cms-root" :editable="landingEditor.enabled.value" />
+    <LandingInlineEditor v-if="clientMounted && landingEditor.ready.value && (!landingEditor.enabled.value || editingReady)"
+      :key="String(editingReady)" ref="inlineEditor" root-id="landing-cms-root" :editable="landingEditor.enabled.value" />
 
     <div v-if="activeModal === 'login'" class="modal-overlay active" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="login-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="login-title" class="modal-title">Войти в свой аккаунт</h3><div v-if="enabledOAuthProviders.length" class="oauth-options"><button v-for="provider in enabledOAuthProviders" :key="provider.provider" type="button" class="oauth-button" :class="`oauth-button--${provider.provider}`" @click="startOAuth(provider.provider)"><span>{{ provider.provider === 'vk' ? 'VK' : 'Я' }}</span> Войти через {{ provider.provider === 'vk' ? 'ВКонтакте' : 'Яндекс' }}</button><div class="oauth-divider"><span>или по e-mail</span></div></div><form @submit.prevent="submitLogin"><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="loginEmail" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="form-group"><label class="form-label">Пароль <span class="required">*</span></label><input v-model="loginPassword" type="password" class="form-input" placeholder="Введите пароль" required maxlength="50"></div><div class="form-link-row"><a href="#" class="form-link" @click.prevent="openModal('recover')">Забыли пароль?</a></div><button type="submit" class="btn-submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Войти' }}</button><p class="form-footer">Если нет аккаунта, <a href="#" class="form-link" @click.prevent="openModal('register')">Зарегистрируйтесь</a></p></form></div></div></div>
     <div v-if="activeModal === 'recover'" class="modal-overlay active" @click.self="closeModal"><div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="recover-title"><button class="modal-close" type="button" aria-label="Закрыть" @click="closeModal">×</button><div class="modal-content"><h3 id="recover-title" class="modal-title">Восстановление доступа</h3><form @submit.prevent="submitRecover"><div class="form-group"><label class="form-label">E-mail <span class="required">*</span></label><input v-model="recoverEmail" type="email" class="form-input" placeholder="Введите e-mail" required maxlength="100"></div><div class="checkbox-group"><input id="agreeRecover" v-model="recoverAccepted" type="checkbox" required><label class="checkbox-label" for="agreeRecover">принимаю условия <a href="#" class="form-link" @click.prevent="openLegal('privacy')">политики конфиденциальности</a> и <a href="#" class="form-link" @click.prevent="openLegal('terms')">пользовательского соглашения</a> <span class="required">*</span></label></div><button type="submit" class="btn-submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Восстановить доступ' }}</button><p class="form-footer">Если нет аккаунта, <a href="#" class="form-link" @click.prevent="openModal('register')">Зарегистрируйтесь</a></p></form></div></div></div>

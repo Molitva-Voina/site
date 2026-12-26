@@ -1,4 +1,4 @@
-import { apiRequest, authHeaders } from './client'
+import { apiRequest, authHeaders, requestJson } from './client'
 import type {
   CmsAssetDto,
   CmsAssetPublicUrlDto,
@@ -108,7 +108,9 @@ export const getCmsAssetPublicUrl = async (assetId: string) => {
 export const uploadLandingImage = async (accessToken: string, file: File) => {
   const body = new FormData()
   body.append('file', file, file.name)
-  return await $fetch<CmsAssetDto>('/__landing-image-upload', {
+  return await requestJson<CmsAssetDto>('/__landing-image-upload', {
+    baseURL: '',
+    timeout: 80_000,
     method: 'POST',
     headers: authHeaders(accessToken),
     body,

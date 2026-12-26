@@ -9,7 +9,7 @@ import {
   submitLandingRevision,
   uploadLandingImage,
 } from '~/shared/api/cms'
-import { landingSection } from '~/shared/landing/brand'
+import { landingSection, quoteError, type LandingSlides, type LandingQuote } from '~/shared/landing/brand'
 import { ApiError } from '~/shared/api/types'
 import type {
   CmsPageDto,
@@ -199,6 +199,19 @@ export const useLandingEditor = () => {
     }).format(new Date())
   }
 
+  const closeEditor = () => {
+    if (!revision.value && !page.value) return
+    page.value = null
+    revision.value = null
+    content.value = parsePublishedContent(publishedPage.value)
+    dirtyKeys.value = []
+    error.value = null
+    savedAt.value = null
+    publishedChecksum.value = null
+    hasDraftChanges.value = false
+    ready.value = false
+  }
+
   const loadPublicContent = async () => {
     publishedPage.value = await getPublishedLandingPage(requestUrl.hostname).catch((requestError) => {
       if (requestError instanceof ApiError && requestError.status === 404) return null
@@ -250,7 +263,8 @@ export const useLandingEditor = () => {
   }
 
   const bootstrap = async (force = false) => {
-    if ((ready.value && !force) || loading.value) return
+    if (loading.value || (ready.value && !force && Boolean(revision.value) === enabled.value)) return
+    if (!enabled.value) closeEditor()
     const editorModeRequested = enabled.value
     loading.value = true
     error.value = null
@@ -280,6 +294,13 @@ export const useLandingEditor = () => {
     error.value = null
     const desiredContent = JSON.parse(JSON.stringify(content.value)) as LandingContentDocument
     try {
+      const quotes = isRevisionContent(desiredContent) && desiredContent.content?.hero?.quotes
+      if (Array.isArray(quotes)) {
+        for (const [index, quote] of quotes.entries()) {
+          const message = quoteError(quote as LandingQuote)
+          if (message) throw new Error('Слайд ' + (index + 1) + '. ' + message)
+        }
+      }
       if (!revision.value || !['DRAFT', 'REJECTED'].includes(revision.value.status)) {
         revision.value = await acquireEditableRevision()
       }
@@ -375,6 +396,19 @@ export const useLandingEditor = () => {
       return { ...section, props: { ...section.props, items } }
     })
     content.value = { ...content.value, sections }
+  }
+
+  const setSlides = (slides: LandingSlides) => {
+    if (!enabled.value || !isRevisionContent(content.value) || !content.value.content?.hero) return
+    const hero = content.value.content.hero
+    content.value.content.hero = {
+      ...hero,
+      sharedIcon: slides.sharedIcon,
+      iconAssetId: slides.iconAssetId,
+      quotes: slides.quotes.map(quote => ({ ...quote, href: quote.href?.trim() || null })),
+    }
+    error.value = null
+    markChanged('content.hero.quotes')
   }
 
   const setContentItems = (section: 'features' | 'community', items: Array<Record<string, unknown>>) => {
@@ -484,6 +518,8 @@ export const useLandingEditor = () => {
     setEntries,
     setRolePoints,
     setContentItems,
+    setSlides,
+    closeEditor,
     setItemEmoji,
     setImageAsset,
     uploadImage,

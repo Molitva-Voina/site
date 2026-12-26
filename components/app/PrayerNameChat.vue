@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { MAX_PRAYER_NAMES, queuePrayerNames } from '~/shared/prayer-names'
+import { ApiError } from '~/shared/api/types'
 import { mountDropdown, revealDropdownItem } from '~/shared/dropdown'
 import {
   banPrayerSessionMember,
@@ -47,6 +49,9 @@ const settingsPending = ref(false)
 const loading = ref(true)
 const errorMessage = ref('')
 const validationMessage = ref('')
+const invalidName = ref(-1)
+let lastAttempt: { key: string, id: string } | undefined
+const nameList = ref<HTMLElement | null>(null)
 const suggestionsOpen = ref(false)
 const suggestionsId = useId()
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -114,23 +119,37 @@ const chooseNameSuggestion = (name: string) => {
 }
 
 const addNamesFromDraft = () => {
-  const incoming = draft.value.split(/[\n,;]+/u).map(value => value.trim().replace(/\s+/gu, ' ')).filter(Boolean)
-  if (!incoming.length) return
-  const known = new Set(names.value.map(value => value.toLocaleLowerCase('ru-RU')))
-  for (const name of incoming) {
-    if (names.value.length >= 10) break
-    const key = name.toLocaleLowerCase('ru-RU')
-    if (!known.has(key)) {
-      names.value.push(name)
-      known.add(key)
-    }
-  }
+  if (pending.value || nameSubmissionLimitReached.value) return false
+  const result = queuePrayerNames(names.value, draft.value)
+  closeSuggestions()
+  validationMessage.value = result.error
+  if (result.error) return false
+  names.value = result.names
   draft.value = ''
-  suggestionsOpen.value = false
-  validationMessage.value = names.value.length > 10 ? 'Можно передать не более 10 имён' : ''
+  nextTick(() => {
+    if (nameList.value) nameList.value.scrollTop = nameList.value.scrollHeight
+    nameInput.value?.focus()
+  })
+  return true
 }
 
-const removeName = (index: number) => names.value.splice(index, 1)
+const pasteNames = (event: ClipboardEvent) => {
+  const text = event.clipboardData?.getData('text')
+  if (!text || !/[\n\r]/.test(text)) return
+  event.preventDefault()
+  const input = event.target as HTMLInputElement
+  input.setRangeText(text.trim().replace(/[\n\r]+/gu, ', '), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end')
+  draft.value = input.value
+  updateDraft()
+}
+
+const removeName = (index: number) => {
+  names.value.splice(index, 1)
+  if (index < invalidName.value) invalidName.value--
+  else if (index === invalidName.value) invalidName.value = -1
+  validationMessage.value = ''
+  nextTick(() => nameInput.value?.focus())
+}
 
 const mergeMessages = (incoming: PrayerMessageDto[]) => {
   const known = new Set(messages.value.map(message => message.id))
@@ -138,22 +157,25 @@ const mergeMessages = (incoming: PrayerMessageDto[]) => {
 }
 
 const loadMessages = async (initial = false) => {
+  const sessionId = props.sessionId
   try {
     const afterId = initial ? undefined : messages.value.at(-1)?.id
-    mergeMessages(await getPrayerSessionMessages(props.sessionId, props.accessToken, afterId))
+    const incoming = await getPrayerSessionMessages(sessionId, props.accessToken, afterId)
+    if (sessionId !== props.sessionId) return
+    mergeMessages(incoming)
     errorMessage.value = ''
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось обновить имена'
+    if (sessionId === props.sessionId) errorMessage.value = error instanceof Error ? error.message : 'Не удалось обновить имена'
   }
   finally {
-    loading.value = false
+    if (sessionId === props.sessionId) loading.value = false
   }
 }
 
 const send = async () => {
   if (!props.accessToken || !props.canSend || pending.value) return
-  if (!props.freeText && draft.value.trim()) addNamesFromDraft()
+  if (!props.freeText && (props.chatEnabled === false || (draft.value.trim() && !addNamesFromDraft()))) return
   const messageText = draft.value.trim().replace(/\s+/gu, ' ')
   validationMessage.value = props.freeText
     ? !messageText
@@ -169,21 +191,29 @@ const send = async () => {
   if (validationMessage.value) return
 
   pending.value = true
+  invalidName.value = -1
   errorMessage.value = ''
+  const sessionId = props.sessionId
+  const payload = props.freeText ? { text: messageText } : { names: [...names.value] }
+  const key = JSON.stringify([sessionId, props.currentUserId, payload])
   try {
-    const message = await sendPrayerSessionMessage(
-      props.accessToken,
-      props.sessionId,
-      props.freeText ? { text: messageText } : { names: [...names.value] },
-      crypto.randomUUID(),
-    )
+    if (lastAttempt?.key !== key) lastAttempt = { key, id: crypto.randomUUID() }
+    const message = await sendPrayerSessionMessage(props.accessToken, sessionId, payload, lastAttempt.id)
+    if (sessionId !== props.sessionId) return
+    lastAttempt = undefined
     mergeMessages([message])
     draft.value = ''
     names.value = []
     validationMessage.value = ''
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Не удалось передать имя'
+    if (sessionId !== props.sessionId) return
+    validationMessage.value = error instanceof Error ? error.message : 'Не удалось отправить сообщение'
+    const match = error instanceof ApiError && error.details[0]?.field?.match(/^names\[(\d+)\]$/)
+    if (match) {
+      invalidName.value = Number(match[1])
+      nextTick(() => nameList.value?.children[invalidName.value]?.scrollIntoView({ block: 'nearest' }))
+    }
   }
   finally {
     pending.value = false
@@ -245,6 +275,15 @@ const formatTime = (value: string) => new Intl.DateTimeFormat('ru-RU', {
 
 const authorName = (message: PrayerMessageDto) => props.members?.find(member => member.userId === message.authorUserId)?.profile?.displayName || 'Участник'
 const authorAvatar = (message: PrayerMessageDto) => props.members?.find(member => member.userId === message.authorUserId)?.profile?.avatarUrl || ''
+
+watch(() => [props.sessionId, props.currentUserId, props.freeText], () => {
+  draft.value = ''
+  names.value = []
+  lastAttempt = undefined
+  invalidName.value = -1
+  validationMessage.value = ''
+  closeSuggestions()
+})
 
 watch(() => props.sessionId, async () => {
   messages.value = []
@@ -308,6 +347,7 @@ onBeforeUnmount(() => {
         <input
           v-model="draft"
           :maxlength="MESSAGE_MAX_LENGTH"
+          :disabled="pending"
           autocomplete="off"
           placeholder="Введите Ваше сообщение..."
           :aria-invalid="Boolean(validationMessage)"
@@ -318,14 +358,26 @@ onBeforeUnmount(() => {
         </button>
       </template>
       <template v-else>
-        <header><div><strong>Поминовение о здравии</strong><small>До 10 имён за один раз · осталось отправок: {{ Math.max(0, 2 - ownSubmissionCount) }}</small></div></header>
-        <div v-if="names.length" class="legacy-prayer-name-list"><button v-for="(name, index) in names" :key="`${name}-${index}`" type="button" :disabled="pending" :aria-label="`Убрать имя ${name}`" @click="removeName(index)">{{ name }} <span aria-hidden="true">×</span></button></div>
+        <header>
+          <div>
+            <strong>Поминовение о здравии</strong>
+            <small>До 10 имён за один раз · осталось отправок {{ Math.max(0, 2 - ownSubmissionCount) }}</small>
+          </div>
+          <strong aria-live="polite">{{ names.length }} из {{ MAX_PRAYER_NAMES }}</strong>
+        </header>
+        <div v-if="names.length" ref="nameList" class="legacy-prayer-name-list">
+          <button v-for="(name, index) in names" :key="name" type="button" :disabled="pending"
+            :class="{ invalid: index === invalidName }" :aria-label="'Убрать имя ' + name" @click="removeName(index)">
+            {{ name }} <span aria-hidden="true">×</span>
+          </button>
+        </div>
         <div class="legacy-prayer-name-entry">
           <div class="legacy-prayer-name-autocomplete">
             <input
               ref="nameInput"
               v-model="draft"
-              maxlength="120"
+              enterkeyhint="next"
+              @paste="pasteNames"
               autocomplete="off"
               placeholder="Введите имя"
               role="combobox"
@@ -334,7 +386,7 @@ onBeforeUnmount(() => {
               :aria-expanded="showSuggestions"
               :aria-controls="showSuggestions ? suggestionsId : undefined"
               :aria-activedescendant="showSuggestions && activeSuggestion >= 0 ? `${suggestionsId}-${activeSuggestion}` : undefined"
-              :disabled="pending || nameSubmissionLimitReached || names.length >= 10"
+              :disabled="pending || nameSubmissionLimitReached || names.length >= MAX_PRAYER_NAMES"
               @keydown="onNameKeydown"
               @focus="suggestionsOpen = Boolean(draft.trim())"
               @input="updateDraft"
@@ -359,7 +411,7 @@ onBeforeUnmount(() => {
               >{{ suggestion }}</div>
             </div>
           </div>
-          <button type="button" :disabled="pending || !draft.trim() || names.length >= 10" @click="addNamesFromDraft">+</button>
+          <button type="button" :disabled="pending || !draft.trim() || names.length >= MAX_PRAYER_NAMES" @click="addNamesFromDraft">Добавить</button>
         </div>
         <button class="legacy-prayer-name-submit" type="submit" :disabled="pending || nameSubmissionLimitReached || (!names.length && !draft.trim())">{{ pending ? 'Проверяем…' : 'Передать имена' }}</button>
       </template>
@@ -379,7 +431,7 @@ onBeforeUnmount(() => {
       <span>{{ messages.length }}</span>
     </header>
 
-    <p class="prayer-name-chat__hint">Отправьте только имя одного человека. Просьбы и комментарии сюда не проходят.</p>
+    <p v-if="!freeText" class="prayer-name-chat__hint">Добавьте до 10 имён. Просьбы и комментарии сюда не проходят.</p>
 
     <div class="prayer-name-chat__messages" role="log" aria-live="polite" aria-relevant="additions">
       <div v-if="loading" class="prayer-name-chat__state"><span class="product-spinner" /> Загружаем имена…</div>
@@ -390,26 +442,24 @@ onBeforeUnmount(() => {
       </article>
     </div>
 
-    <form v-if="authenticated && canSend" @submit.prevent="send">
-      <label for="prayer-person-name">Имя человека</label>
-      <div>
-        <input
-          id="prayer-person-name"
-          v-model="draft"
-          :maxlength="MESSAGE_MAX_LENGTH"
-          autocomplete="off"
-          placeholder="Например, Анна Петрова"
-          :aria-invalid="Boolean(validationMessage)"
-          :aria-describedby="validationMessage ? 'prayer-name-error' : 'prayer-name-help'"
-          @input="validationMessage = ''"
-        >
-        <AppButton type="submit" :disabled="pending || !draft.trim()">
-          {{ pending ? 'Проверяем…' : 'Передать' }}
-        </AppButton>
+    <form v-if="authenticated && canSend && (freeText || chatEnabled !== false)" @submit.prevent="send">
+      <label for="prayer-person-name">{{ freeText ? 'Сообщение' : 'Имена (' + names.length + ' из 10)' }}</label>
+      <div v-if="!freeText && names.length" ref="nameList" class="legacy-prayer-name-list">
+        <button v-for="(name, index) in names" :key="name" type="button" :disabled="pending"
+          :class="{ invalid: index === invalidName }" :aria-label="'Убрать имя ' + name" @click="removeName(index)">{{ name }} ×</button>
       </div>
-      <small id="prayer-name-help">До четырёх частей имени; допустимы дефис и апостроф.</small>
-      <small v-if="validationMessage" id="prayer-name-error" class="prayer-name-chat__error" role="alert">{{ validationMessage }}</small>
+      <div>
+        <input id="prayer-person-name" ref="nameInput" v-model="draft" :disabled="pending || nameSubmissionLimitReached || names.length >= MAX_PRAYER_NAMES"
+          :maxlength="freeText ? MESSAGE_MAX_LENGTH : undefined" autocomplete="off" :aria-invalid="Boolean(validationMessage)"
+          @input="updateDraft" @keydown="!freeText && onNameKeydown($event)" @paste="!freeText && pasteNames($event)">
+        <AppButton v-if="!freeText" type="button" :disabled="pending || !draft.trim()" @click="addNamesFromDraft">Добавить</AppButton>
+      </div>
+      <AppButton type="submit" :disabled="pending || nameSubmissionLimitReached || (!names.length && !draft.trim())">
+        {{ pending ? 'Отправляем…' : freeText ? 'Отправить' : 'Передать имена' }}
+      </AppButton>
+      <small v-if="validationMessage" class="prayer-name-chat__error" role="alert">{{ validationMessage }}</small>
     </form>
+    <p v-else-if="authenticated && canSend" class="prayer-name-chat__notice">Ведущий временно закрыл приём имён.</p>
     <p v-else-if="authenticated" class="prayer-name-chat__notice">Подключитесь к трансляции, чтобы передать имя.</p>
     <p v-else class="prayer-name-chat__notice"><button type="button" class="translation-auth-link" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы передать имя для молитвы.', action: 'live-message' })">Войдите</button>, чтобы передать имя.</p>
 
@@ -431,14 +481,16 @@ onBeforeUnmount(() => {
 .legacy-translation-chat__input--names > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .legacy-translation-chat__input--names > header div { display: grid; gap: 2px; }
 .legacy-translation-chat__input--names > header strong { color: #495057; font-size: 12px; }
-.legacy-translation-chat__input--names > header small { color: #878a99; font-size: 9px; }
-.legacy-prayer-name-list { display: flex; flex-wrap: wrap; gap: 5px; }
-.legacy-prayer-name-list button { width: auto !important; height: auto !important; min-height: 26px; display: inline-flex !important; gap: 5px; padding: 4px 8px !important; border-radius: 13px !important; background: #e2e5f1 !important; color: #405189 !important; font-size: 10px; }
-.legacy-prayer-name-entry { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 8px; }
+.legacy-translation-chat__input--names > header small { color: #626879; font-size: 11px; }
+.legacy-translation-chat__input--names > header > strong { white-space: nowrap; }
+.legacy-prayer-name-list { max-height: 114px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 5px; }
+.legacy-prayer-name-list button.invalid { outline: 2px solid #b52e28; outline-offset: -2px; }
+.legacy-prayer-name-list button { max-width: 100%; overflow-wrap: anywhere; border: 0; cursor: pointer; width: auto !important; height: auto !important; min-height: 32px; align-items: center; display: inline-flex !important; gap: 5px; padding: 4px 8px !important; border-radius: 13px !important; background: #e2e5f1 !important; color: #405189 !important; font-size: 12px; }
+.legacy-prayer-name-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .legacy-prayer-name-autocomplete { position: relative; min-width: 0; }
 .legacy-prayer-name-autocomplete > input { width: 100%; }
-.legacy-prayer-name-entry button { width: 38px; height: 38px; border: 0; border-radius: 4px; background: #405189; color: #fff; cursor: pointer; }
-.legacy-prayer-name-submit { width: 100% !important; min-height: 36px; height: auto !important; padding: 7px 12px !important; background: #0ab39c !important; font-size: 11px; }
+.legacy-prayer-name-entry button { width: auto; padding: 0 12px; font-size: 12px; height: 38px; border: 0; border-radius: 4px; background: #405189; color: #fff; cursor: pointer; }
+.legacy-prayer-name-submit { width: 100% !important; min-height: 36px; height: auto !important; padding: 7px 12px !important; background: #0ab39c !important; font-size: 13px; }
 .prayer-name-chat { min-width: 0; padding: 22px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); }
 .prayer-name-chat > header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .prayer-name-chat header p { color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
@@ -452,7 +504,7 @@ onBeforeUnmount(() => {
 .prayer-name-chat__state { min-height: 72px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-secondary); font-size: 12px; text-align: center; }
 .prayer-name-chat form { display: flex; flex-direction: column; gap: 7px; margin-top: 16px; }
 .prayer-name-chat label { font-size: 11px; font-weight: 800; }
-.prayer-name-chat form > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.prayer-name-chat form > div:not(.legacy-prayer-name-list) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .prayer-name-chat input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--bg-raised); color: var(--text-primary); font: inherit; }
 .prayer-name-chat input:focus { border-color: var(--border-accent); outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 .prayer-name-chat small { color: var(--text-secondary); font-size: 10px; line-height: 1.4; }
@@ -463,6 +515,6 @@ onBeforeUnmount(() => {
   .legacy-translation-chat__settings { align-items: stretch; flex-direction: column; padding-inline: 12px; }
   .legacy-translation-chat__settings .catalog-select { justify-content: space-between; }
   .prayer-name-chat { padding: 17px; border-radius: 14px; }
-  .prayer-name-chat form > div { grid-template-columns: 1fr; }
+  .prayer-name-chat form > div:not(.legacy-prayer-name-list) { grid-template-columns: 1fr; }
 }
 </style>

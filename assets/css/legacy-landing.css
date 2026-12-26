@@ -266,6 +266,9 @@
             display: block;
             width: 100%;
             height: auto;
+            aspect-ratio: 564 / 843;
+            object-fit: cover;
+            object-position: center top;
             border-radius: 115px 115px 6px 6px;
         }
         .hero-buttons {
@@ -1224,4 +1227,15 @@
 @media (max-width: 359px) {
     .hero .hero-buttons a { padding-inline: 8px; }
     .hero .btn-primary svg { display: none; }
+}
+
+.legacy-landing .editor-toolbar { flex-wrap: wrap; max-width: calc(100vw - 40px); }
+.legacy-landing .editor-toolbar .editor-secondary { background: white; color: var(--primary); border-color: var(--border-primary); }
+.legacy-landing .editor-toolbar .editor-secondary:hover:enabled { background: var(--bg-nav); color: var(--primary-dark); }
+.legacy-landing .editor-toolbar .editor-toolbar__error { display: block; color: #a22a28; }
+.editor-loading { position: relative; }
+@media (max-width: 700px) {
+    .legacy-landing .editor-toolbar { max-width: calc(100vw - 16px); }
+    .legacy-landing .editor-toolbar span { display: none; }
+    .legacy-landing .editor-toolbar .editor-toolbar__error { flex: 1 1 75%; }
 }

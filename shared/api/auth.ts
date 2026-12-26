@@ -78,9 +78,10 @@ export const refreshRequest = async () => {
   return response.data
 }
 
-export const currentUserRequest = async (accessToken: string) => {
+export const currentUserRequest = async (accessToken: string, recoverAuth = true) => {
   const response = await apiRequest<CurrentUserDto>('/api/v1/me', {
     headers: authHeaders(accessToken),
+    recoverAuth,
   })
   return response.data
 }
@@ -118,9 +119,10 @@ export const uploadAvatarRequest = async (accessToken: string, file: File) => {
   return committed.data
 }
 
-export const registrationStatusRequest = async (accessToken: string) => {
+export const registrationStatusRequest = async (accessToken: string, recoverAuth = true) => {
   const response = await apiRequest<RegistrationStatusDto>('/api/v1/auth/registration-status', {
     headers: authHeaders(accessToken),
+    recoverAuth,
   })
   return response.data
 }
