@@ -86,6 +86,12 @@ const communityOptions = computed(() => [
   { value: '', label: 'Все сообщества' },
   ...communities.data.value.map(item => ({ value: item.id, label: item.name })),
 ])
+const { tags, pending: tagsPending, failed: tagsFailed, reload: reloadTags } = useCatalogTags()
+const tagId = computed(() => typeof route.query.tag === 'string' && /^[1-9]\d{0,9}$/.test(route.query.tag) ? Number(route.query.tag) : 0)
+const tagOptions = computed(() => [
+  { value: 0, label: 'Все теги' },
+  ...tags.value.map(tag => ({ value: tag.id, label: tag.name })),
+])
 const sources = [categories, prayers, communities]
 const choicesFailed = computed(() => sources.some(source => source.error.value))
 const retryChoices = () => sources.forEach(source => { if (source.error.value) void source.refresh() })
@@ -94,6 +100,7 @@ const { search, term, items: visibleSessions, pending, loadingMore, hasMore, err
   useSectionSearch<PrayerSessionDto>(({ q, cursor, signal }) => {
     const status = filter.value
     return searchBroadcasts(mineOnly.value, {
+      ...(tagId.value ? { tagId: tagId.value } : {}),
       ...(q ? { q } : {}),
       ...(cursor ? { cursor } : {}),
       ...(categoryId.value ? { categoryId: categoryId.value } : {}),
@@ -102,7 +109,7 @@ const { search, term, items: visibleSessions, pending, loadingMore, hasMore, err
       ...(status === 'declined' ? { approvalStatus: 'rejected' } : status === 'all' ? {} : { status }),
     }, accessToken.value, signal)
   }, {
-    filters: [accessToken, mineOnly, filter, categoryId, catalogPrayerFilterId, communityId],
+    filters: [accessToken, mineOnly, filter, categoryId, catalogPrayerFilterId, communityId, tagId],
     enabled: computed(() => !mineOnly.value || Boolean(accessToken.value)),
   })
 
@@ -129,7 +136,7 @@ const changeCategory = (id: string) => {
 
 const resetFilters = () => {
   search.value = ''
-  return updateFilters({ prayer: undefined, prayerName: undefined, category: undefined, categoryId: undefined, community: undefined })
+  return updateFilters({ tag: undefined, prayer: undefined, prayerName: undefined, category: undefined, categoryId: undefined, community: undefined })
 }
 
 const setFilter = async (status: BroadcastFilter) => {
@@ -266,13 +273,22 @@ useSeoMeta({ title: 'Трансляции — Молитва воина Хрис
             search-placeholder="Найти сообщество"
             @change="updateFilters({ community: $event || undefined })"
           />
+          <AppSelect
+            label="Тег"
+            :model-value="tagId"
+            :options="tagOptions"
+            :disabled="tagsPending"
+            search-placeholder="Найти тег"
+            @change="updateFilters({ tag: $event ? String($event) : undefined })"
+          />
           <button
             class="broadcast-tools__reset"
             type="button"
-            :disabled="!term && !categoryId && !catalogPrayerFilterId && !communityId"
+            :disabled="!term && !categoryId && !catalogPrayerFilterId && !communityId && !tagId"
             @click="resetFilters"
           >Сбросить</button>
         </div>
+        <p v-if="tagsFailed" role="alert">Не удалось загрузить теги. <AppButton variant="secondary" @click="reloadTags">Повторить</AppButton></p>
         <p v-if="choicesFailed" class="product-message product-message--error" role="alert">
           Часть фильтров недоступна. <AppButton variant="secondary" @click="retryChoices">Повторить</AppButton>
         </p>
@@ -305,6 +321,7 @@ useSeoMeta({ title: 'Трансляции — Молитва воина Хрис
           </div>
           <div class="legacy-translation-card__body">
             <h2>{{ session.name }}</h2>
+            <CatalogTagLabels :ids="session.tagIds" />
             <div v-if="session.prayer?.name && session.prayer.name !== session.name" class="broadcast-prayer">{{ session.prayer.name }}</div>
             <p v-if="session.description">{{ session.description }}</p>
             <div class="legacy-translation-card__actions">
@@ -334,7 +351,7 @@ useSeoMeta({ title: 'Трансляции — Молитва воина Хрис
 .broadcast-tools { display: grid; gap: 14px; min-width: 0; }
 .broadcast-tools__top { display: flex; align-items: center; gap: 12px; }
 .broadcast-tools__top .section-search { flex: 1; }
-.broadcast-tools__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.broadcast-tools__filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
 .broadcast-tools__reset { min-height: 40px; padding: 0 8px; border: 0; color: #405189; background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; }
 .broadcast-tools__reset:disabled { color: #878a99; cursor: default; }
 .broadcast-mobile-filters { display: flex; flex-wrap: wrap; gap: 4px; }

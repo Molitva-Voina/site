@@ -212,6 +212,7 @@ export interface MiracleDto {
 }
 
 export interface PrayerSessionDto {
+  tagIds?: number[]
   prayerCategoryId?: string | null
   id: string
   communityId: string | null

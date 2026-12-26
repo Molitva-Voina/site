@@ -77,7 +77,7 @@ const setCreateCover = (event: Event) => {
 }
 
 const submitCreate = async () => {
-  if (!accessToken.value || !canCreateCommunities.value) return
+  if (!accessToken.value || !canCreateCommunities.value || !validTags(createForm.tagIds)) return
   createPending.value = true
   createError.value = ''
   createNotice.value = ''
@@ -279,7 +279,7 @@ useSeoMeta({ title: 'Сообщества — Молитва воина Хрис
         <fieldset class="legacy-radio-group"><label><input v-model="createForm.groupType" type="radio" value="PUBLIC"> Открытое сообщество</label><label><input v-model="createForm.groupType" type="radio" value="INVITE_ONLY"> Закрытое сообщество</label></fieldset>
         <p v-if="createError" class="product-message product-message--error" role="alert">{{ createError }}</p>
         <footer>
-          <AppButton type="submit" :disabled="createPending || !createForm.name.trim() || !createForm.description.trim()">{{ createPending ? 'Создание…' : 'Создать сообщество' }}</AppButton>
+          <AppButton type="submit" :disabled="createPending || !validTags(createForm.tagIds) || !createForm.name.trim() || !createForm.description.trim()">{{ createPending ? 'Создание…' : 'Создать сообщество' }}</AppButton>
         </footer>
       </form>
     </dialog>

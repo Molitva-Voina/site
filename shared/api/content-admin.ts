@@ -141,7 +141,7 @@ export const getAdminPrayer = async (accessToken: string, prayerId: string) => {
 
 export const createAdminPrayer = async (
   accessToken: string,
-  payload: { tagIds?: number[], categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number },
+  payload: { tagIds: number[], categoryId: string, name: string, body: string, bodyHtml: string, sortOrder: number },
 ) => {
   const response = await apiRequest<AdminPrayerTextDto>('/api/v1/admin/prayers', {
     method: 'POST',
@@ -154,6 +154,7 @@ export const createAdminPrayer = async (
 export const importAdminPrayers = async (
   accessToken: string,
   payload: {
+    tagIds: number[]
     categoryId: string
     sourceFilename?: string
     items: Array<{ name: string, body: string, bodyHtml: string, sortOrder: number }>
@@ -225,7 +226,7 @@ export const createAdminLibraryCategory = async (
 
 export const createAdminLibraryBook = async (
   accessToken: string,
-  payload: { tagIds?: number[], name: string, description?: string, categoryId?: string | null, coverAssetId?: string | null, documentAssetId: string },
+  payload: { tagIds: number[], name: string, description?: string, categoryId?: string | null, coverAssetId?: string | null, documentAssetId: string },
 ) => {
   const response = await apiRequest<AdminLibraryBookDto>('/api/v1/admin/library/books', {
     method: 'POST',

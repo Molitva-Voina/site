@@ -1,0 +1,130 @@
+<script setup lang="ts">
+import { verses } from '~/shared/landing/brand'
+
+defineProps<{ author: string }>()
+const current = ref(0)
+const verse = computed(() => verses[current.value]!)
+const direction = ref(1)
+const paused = ref(false)
+const moving = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+let gesture: { id: number, x: number, y: number } | null = null
+
+function restart() {
+  clearTimeout(timer)
+  if (!paused.value && !document.hidden && !gesture) timer = setTimeout(() => step(1), 4000)
+}
+function step(delta: number) {
+  if (delta) {
+    direction.value = Math.sign(delta)
+    moving.value = true
+    current.value = (current.value + delta + verses.length) % verses.length
+  }
+  restart()
+}
+function toggle() {
+  paused.value = !paused.value
+  restart()
+}
+function start(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0) return
+  gesture = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  clearTimeout(timer)
+}
+function finish(event: PointerEvent) {
+  if (!gesture || event.pointerId !== gesture.id) return
+  const dx = event.clientX - gesture.x
+  const dy = event.clientY - gesture.y
+  gesture = null
+  if (event.type === 'pointerup' && Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.3) step(dx < 0 ? 1 : -1)
+  else restart()
+}
+onMounted(() => {
+  restart()
+  document.addEventListener('visibilitychange', restart)
+})
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  document.removeEventListener('visibilitychange', restart)
+})
+</script>
+
+<template>
+  <div class="scripture" role="region" aria-label="Послание к Ефесянам, глава 6, стихи 14–17"
+    aria-roledescription="Карусель" tabindex="0" @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+    <div :aria-live="paused ? 'polite' : 'off'" aria-atomic="true">
+      <h1 class="hero-title" :class="{ 'slide-back': direction < 0, moving }"
+        @pointerdown="start" @pointerup="finish" @pointercancel="finish" @lostpointercapture="finish">
+        <span v-for="(item, index) in verses" :key="item.number" :aria-hidden="index !== current"
+          :class="{ active: index === current }">{{ item.text }}</span>
+      </h1>
+      <p class="epistle-source">
+        <span>{{ author }}</span>
+        <a :href="'https://bible.by/syn/56/6/#' + verse.number" target="_blank" rel="noopener noreferrer"
+          :aria-label="'Послание к Ефесянам, глава 6, стих ' + verse.number">Еф. 6:{{ verse.number }}</a>
+      </p>
+    </div>
+    <div class="verse-controls">
+      <button type="button" aria-label="Предыдущий стих" @click="step(-1)">
+        <svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>
+      </button>
+      <button v-for="(item, index) in verses" :key="item.number" class="verse-marker" type="button"
+        :aria-current="index === current ? 'step' : undefined" :aria-label="'Стих ' + item.number" @click="step(index - current)" />
+      <button type="button" aria-label="Следующий стих" @click="step(1)">
+        <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      <button class="verse-pause" type="button" :aria-label="paused ? 'Продолжить смену стихов' : 'Приостановить смену стихов'" @click="toggle">
+        <svg viewBox="0 0 24 24"><path v-if="paused" d="M7 5v14l11-7z"/><path v-else d="M8 6v12m8-12v12"/></svg>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.scripture { min-width: 0; --shift: 42px; }
+.scripture:focus-visible { outline: 2px solid var(--primary); outline-offset: 6px; border-radius: 6px; }
+.scripture .hero-title {
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  padding: .08em 0;
+  margin: 0;
+  font: 600 clamp(29px, 3vw, 42px)/1.16 'Cormorant Garamond', Georgia, serif;
+  color: var(--primary-darkest);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+.hero-title:active { cursor: grabbing; }
+.hero-title.slide-back { --shift: -42px; }
+.hero-title span { grid-area: 1 / 1; visibility: hidden; opacity: 0; min-width: 0; }
+.hero-title .active { visibility: visible; opacity: 1; }
+.hero-title.moving span { transition: opacity .27s ease, transform .38s ease, visibility .38s; transform: translateX(calc(-1 * var(--shift))); }
+.hero-title.moving .active { transform: none; animation: verse-arrive .42s ease both; }
+@keyframes verse-arrive { from { opacity: 0; transform: translateX(var(--shift)); } to { opacity: 1; transform: none; } }
+.epistle-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 18px 0 0; color: var(--primary-dark); font-size: 15px; font-weight: 600; }
+.epistle-source::before { content: ''; width: 42px; height: 1px; background: var(--accent); }
+.epistle-source a { color: var(--primary); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-nav); text-underline-offset: 4px; }
+.epistle-source a:hover { text-decoration-color: currentColor; }
+.verse-controls { display: flex; align-items: center; margin: 10px 0 0 -7px; gap: 2px; }
+.verse-controls button { display: grid; place-items: center; width: 38px; height: 40px; padding: 0; border: 0; background: transparent; color: var(--primary); cursor: pointer; border-radius: 10px; }
+.verse-controls button:hover { background: #4051890d; }
+.verse-controls svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.verse-controls .verse-marker { width: 28px; }
+.verse-marker::after { content: ''; width: 20px; height: 4px; border-radius: 4px; background: var(--border-nav); }
+.verse-marker[aria-current]::after { background: var(--primary); }
+.verse-pause { margin-left: 6px; }
+@media (max-width: 690px) {
+  .scripture .hero-title { font-size: clamp(22px,5.6vw,28px); line-height: 1.18; text-wrap: balance; }
+  .epistle-source, .verse-controls { justify-content: center; margin: 10px 0 0; }
+  .epistle-source { font-size: 14px; }
+  .epistle-source::before { display: none; }
+  .verse-controls { margin-top: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-title.moving span { animation: none; transition: none; transform: none; }
+}
+</style>

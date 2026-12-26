@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const ids = defineModel<number[]>({ required: true })
-defineProps<{ disabled?: boolean }>()
+defineProps<{ disabled?: boolean, hideHint?: boolean }>()
 const { tags, failed, pending, reload } = useCatalogTags()
 const options = computed(() => [
   { value: 0, label: ids.value.length >= 5 ? 'Выбрано 5 тегов' : 'Добавить тег' },
@@ -14,7 +14,9 @@ function add(id: number) {
 
 <template>
   <div class="catalog-picker">
-    <strong>Теги · {{ ids.length }} из 5</strong>
+    <strong>Теги <span aria-hidden="true">*</span> · {{ ids.length }} из 5</strong>
+    <small v-if="!ids.length && !hideHint">Выберите от одного до пяти тегов.</small>
+    <div v-if="!pending && !failed && !tags.length" role="alert">Справочник тегов пуст. <AppButton variant="secondary" @click="reload">Обновить</AppButton></div>
     <div v-if="selected.length" class="catalog-picker__tokens" aria-live="polite">
       <button v-for="tag in selected" :key="tag.id" type="button" :disabled="disabled || !tag.name"
         :aria-label="'Убрать тег ' + tag.name" @click="ids = ids.filter(id => id !== tag.id)">
@@ -32,6 +34,8 @@ function add(id: number) {
 
 <style scoped>
 .catalog-picker { display: grid; min-width: 0; gap: 8px; }
+.catalog-picker small { color: #53617b; font-size: 13px; }
+.catalog-picker strong span { color: #a93131; }
 .catalog-picker strong { font-size: 14px; font-weight: 500; }
 .catalog-picker__tokens { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .catalog-picker__tokens button { cursor: pointer; border: 0; padding: 6px 12px; min-height: 36px; border-radius: 18px; background: #e9edf8; color: #36477e; max-width: 100%; overflow-wrap: anywhere; }

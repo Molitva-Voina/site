@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { validTags } from '../composables/useTagEditor.ts'
 import { linkedHomeMode, findBroadcasts, makeFilter, rankGroups, selectCards, when } from '../shared/home-discovery.ts'
 
 test('links can open the three public layouts while unsupported and absent values preserve the landing page', () => {
@@ -55,4 +56,21 @@ test('new communities are prioritised, then sorted by new members and posts', ()
   const data = [{id:'a',newMembers:30,membership:{status:'ACTIVE'}},{id:'b',newMembers:2},{id:'c',newMembers:1,recentPosts:4}]
   assert.deepEqual(rankGroups(data).map(c=>c.id),['c','b','a'])
   assert.equal(data[0].id,'a')
+})
+
+test('broadcast tags match independently, exact prayer and visibility filters take priority', () => {
+  const tagged = list.map(item => ({ ...item, tagIds: [34] }))
+  const filter = makeFilter(tags, 'Новая тема', '')
+  const { live, next } = findBroadcasts(tagged, now, filter, [])
+  assert.deepEqual(live.map(s => s.id), ['f', 'b', 'a'])
+  assert.deepEqual(next.map(s => s.id), ['d', 'c'])
+  assert.deepEqual(findBroadcasts(tagged, now, filter, [], '99'), { live: [], next: [] })
+})
+
+test('tag forms require one to five different positive catalog IDs', () => {
+  for (const ids of [undefined, '1', {}, [], [0], [-1], [1, 1], [1.5], ['2'], [2147483648], [1, 2, 3, 4, 5, 6]]) {
+    assert.equal(validTags(ids), false)
+  }
+  assert.equal(validTags([42]), true)
+  assert.equal(validTags([42, 3, 2, 17, 8]), true)
 })

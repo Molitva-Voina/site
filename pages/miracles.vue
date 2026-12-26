@@ -112,7 +112,7 @@ watch(accessToken, async (token, _, cleanup) => {
 const submit = async () => {
   const title = form.title.trim()
   const body = form.body.trim()
-  if (!accessToken.value || sending.value || title.length < 5 || body.length < 30) return
+  if (!accessToken.value || sending.value || !validTags(form.tagIds) || title.length < 5 || body.length < 30) return
   sending.value = true
   errorMessage.value = ''
   notice.value = ''
@@ -227,7 +227,7 @@ useSeoMeta({
           <label><span>Свидетельство</span><textarea v-model="form.body" required minlength="30" maxlength="10000" rows="9" placeholder="Расскажите, что произошло и за что вы благодарите Господа" /></label>
           <CatalogTagPicker v-model="form.tagIds" :disabled="sending" />
           <small class="miracle-form__counter">{{ form.body.trim().length }} / 10 000</small>
-          <footer><AppButton type="button" variant="secondary" :disabled="sending" @click="closeCreate">Отмена</AppButton><AppButton type="submit" :disabled="sending || form.title.trim().length < 5 || form.body.trim().length < 30">{{ sending ? 'Отправляем…' : 'Опубликовать свидетельство' }}</AppButton></footer>
+          <footer><AppButton type="button" variant="secondary" :disabled="sending" @click="closeCreate">Отмена</AppButton><AppButton type="submit" :disabled="sending || !validTags(form.tagIds) || form.title.trim().length < 5 || form.body.trim().length < 30">{{ sending ? 'Отправляем…' : 'Опубликовать свидетельство' }}</AppButton></footer>
         </form>
       </dialog>
 

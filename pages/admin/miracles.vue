@@ -123,7 +123,7 @@ const toggleAllImportItems = () => {
 }
 
 const submitImport = async () => {
-  if (!accessToken.value || !selectedImportItems.value.length || importPending.value) return
+  if (!accessToken.value || !validTags(importTags.value) || !selectedImportItems.value.length || importPending.value) return
   importPending.value = true
   importError.value = ''
   try {
@@ -203,7 +203,7 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва в
             <label v-for="item in importItems" :key="item.key"><input v-model="selectedImportKeys" type="checkbox" :value="item.key"><span><strong>{{ item.title }}</strong><small>{{ item.body.length.toLocaleString('ru-RU') }} знаков</small></span></label>
           </div>
         </template>
-        <footer><AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="importPending || !selectedImportItems.length">{{ importPending ? 'Импортируем…' : `Импортировать (${selectedImportItems.length})` }}</AppButton></footer>
+        <footer><AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="importPending || !validTags(importTags) || !selectedImportItems.length">{{ importPending ? 'Импортируем…' : `Импортировать (${selectedImportItems.length})` }}</AppButton></footer>
       </form>
     </dialog>
   </AppShell>

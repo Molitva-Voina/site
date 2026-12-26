@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apostle, epistle, landingSection, projectName } from '../shared/landing/brand.ts'
+import { apostle, verses, epistle, landingSection, projectName } from '../shared/landing/brand.ts'
 import { defaultHomeMode, showingPopular, kinds, makeFilter, selectCards } from '../shared/home-discovery.ts'
 
 test('existing published defaults show the new name and scripture without changing the saved revision', () => {
@@ -13,6 +13,10 @@ test('existing published defaults show the new name and scripture without changi
   assert.equal(landingSection('footer', { brand: 'Молитва Воина' }).brand, projectName)
   assert.deepEqual(landingSection('hero', stored), { title: epistle, subtitle: apostle, backgroundAssetId: 123 })
   assert.equal(apostle, 'Апостол Павел')
+  assert.deepEqual(verses.map(v => v.number), [14,15,16,17])
+  assert.equal(epistle, verses.map(v => v.text).join(' '))
+  assert.doesNotMatch(epistle, /…|\.{3}/)
+  assert.match(epistle, /истиною.*благовествовать мир.*стрелы лукавого.*Слово Божие\.$/)
   assert.match(epistle, /броню праведности.*щит веры.*меч духовный/)
 })
 

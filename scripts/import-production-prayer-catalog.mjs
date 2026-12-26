@@ -6,6 +6,12 @@ const password = process.env.MOLITVA_ADMIN_PASSWORD
 const library = process.env.MOLITVA_TEXT_LIBRARY || '/home/ilyaz/Проекты/MolitvaVoinaText'
 if (!email || !password) throw new Error('Задайте MOLITVA_ADMIN_EMAIL и MOLITVA_ADMIN_PASSWORD')
 
+const tagIds = String(process.env.MOLITVA_TAG_IDS || '').split(',').map(value => Number(value.trim()))
+if (tagIds.length > 5 || new Set(tagIds).size !== tagIds.length
+  || tagIds.some(id => !Number.isInteger(id) || id < 1 || id > 2147483647)) {
+  throw new Error('В MOLITVA_TAG_IDS укажите через запятую от одного до пяти разных ID тегов из справочника')
+}
+
 const request = async (path, options = {}) => {
   let response
   for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -179,7 +185,7 @@ const importItems = async (category, items, sourceFilename) => {
     if (!batch.length) return
     await request('/api/v1/admin/prayers/import', {
       method: 'POST',
-      body: JSON.stringify({ categoryId: category.id, sourceFilename, items: batch }),
+      body: JSON.stringify({ categoryId: category.id, sourceFilename, tagIds, items: batch }),
     })
     batch = []
     size = 0

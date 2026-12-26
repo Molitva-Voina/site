@@ -45,6 +45,9 @@ const categoryDialog = ref<HTMLDialogElement | null>(null)
 const prayerDialog = ref<HTMLDialogElement | null>(null)
 const importDialog = ref<HTMLDialogElement | null>(null)
 const categoryMode = ref<'create' | 'edit'>('create')
+const tagEditor = useTagEditor()
+const importTags = ref<number[]>([])
+const moveTags = ref<number[]>([])
 const prayerMode = ref<'create' | 'edit'>('create')
 const slugEdited = ref(false)
 const importPending = ref(false)
@@ -440,6 +443,7 @@ const resetImport = (preserveDocxOptions = false) => {
 }
 
 const openImportPrayers = (atRoot = false) => {
+  importTags.value = []
   resetImport()
   importAtRoot.value = atRoot
   importRootPrayerDestinationId.value = atRoot ? '' : selectedCategory.value?.id || ''
@@ -583,7 +587,9 @@ const runBulkPrayerAction = async (action: 'submit' | 'publish' | 'archive' | 'r
   }
 }
 
+const movingUntagged = computed(() => selectedPrayers.value.some(p => !validTags(p.tagIds)))
 const openBulkMove = () => {
+  moveTags.value = []
   if (!selectedPrayers.value.length || !bulkMoveDestinations.value.length) return
   bulkMoveDestinationId.value = ''
   bulkMoveError.value = ''
@@ -591,6 +597,7 @@ const openBulkMove = () => {
 }
 
 const moveSelectedPrayers = async () => {
+  if (movingUntagged.value && !validTags(moveTags.value)) return
   if (!accessToken.value || bulkPending.value || !bulkMoveDestinationId.value || !selectedPrayers.value.length) return
   const sourceCategoryId = selectedCategoryId.value
   const selected = [...selectedPrayers.value]
@@ -613,6 +620,7 @@ const moveSelectedPrayers = async () => {
     let sortOrder = Math.max(-10, ...destinationPrayers.map(prayer => prayer.sortOrder)) + 10
     for (const prayer of selected) {
       await updateAdminPrayer(accessToken.value, prayer.id, {
+        ...(!validTags(prayer.tagIds) ? { tagIds: moveTags.value } : {}),
         categoryId: bulkMoveDestinationId.value,
         name: prayer.name,
         body: prayer.body,
@@ -645,7 +653,7 @@ const moveSelectedPrayers = async () => {
 }
 
 const importPrayers = async () => {
-  if (!accessToken.value || !importItemCount.value) return
+  if (!accessToken.value || !importItemCount.value || !validTags(importTags.value)) return
   if (importHasInvalidNames.value) {
     importError.value = 'Проверьте названия и тексты: молитва должна быть непустой и не превышать допустимый объём.'
     return
@@ -676,6 +684,7 @@ const importPrayers = async () => {
         })
         for (let offset = 0; offset < uniqueItems.length; offset += 200) {
           const result = await importAdminPrayers(accessToken.value!, {
+            tagIds: [...importTags.value],
             categoryId,
             sourceFilename: importFilename.value,
             items: uniqueItems.slice(offset, offset + 200),
@@ -750,6 +759,16 @@ const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
   errorMessage.value = ''
   try {
     const current = await getAdminPrayer(accessToken.value, prayer.id)
+    if (!validTags(current.tagIds)) {
+      const saved = await tagEditor.value?.open({
+        title: current.name,
+        save: async ids => {
+          const updated = await updateAdminPrayer(accessToken.value!, current.id, { tagIds: ids, expectedUpdatedAt: current.updatedAt })
+          for (const item of [current, prayer]) Object.assign(item, { tagIds: ids, updatedAt: updated.updatedAt })
+        },
+      })
+      if (!saved) return
+    }
     prayerMode.value = 'edit'
     Object.assign(prayerForm, {
       id: current.id,
@@ -773,7 +792,7 @@ const openEditPrayer = async (prayer: AdminPrayerTextDto) => {
 }
 
 const savePrayer = async () => {
-  if (!accessToken.value) return
+  if (!accessToken.value || !validTags(prayerForm.tagIds)) return
   saving.value = true
   try {
     const payload = {
@@ -1009,6 +1028,7 @@ const reject = async (
       </form>
     </dialog>
 
+    <CatalogTagDialog ref="tagEditor" />
     <dialog ref="prayerDialog" class="product-dialog prayer-editor-dialog" aria-labelledby="prayer-dialog-title">
       <form class="product-form" @submit.prevent="savePrayer">
         <header><div><p>текст молитвы</p><h2 id="prayer-dialog-title">{{ prayerMode === 'create' ? 'Новая молитва' : 'Редактирование' }}</h2></div><button type="button" aria-label="Закрыть" @click="prayerDialog?.close()">×</button></header>
@@ -1019,7 +1039,7 @@ const reject = async (
         <label><span>Название</span><input v-model="prayerForm.name" required maxlength="200"></label>
         <CatalogTagPicker v-model="prayerForm.tagIds" :disabled="saving" />
         <div class="product-form__field"><span>Текст молитвы</span><RichTextEditor v-model="prayerForm.bodyHtml" :disabled="saving" /></div>
-        <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
+        <footer><AppButton type="button" variant="secondary" @click="prayerDialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !validTags(prayerForm.tagIds) || !prayerForm.name.trim() || !prayerBodyText">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
 
@@ -1034,10 +1054,14 @@ const reject = async (
           v-model="bulkMoveDestinationId" label="Новая группа или подгруппа"
           :options="moveOptions" required :disabled="bulkPending" placeholder="Выберите место назначения"
         />
+        <template v-if="movingUntagged">
+          <span>Для выбранных записей без тегов</span>
+          <CatalogTagPicker v-model="moveTags" :disabled="bulkPending" />
+        </template>
         <p v-if="bulkMoveError" class="product-message product-message--error" role="alert">{{ bulkMoveError }}</p>
         <footer>
           <AppButton type="button" variant="secondary" :disabled="bulkPending" @click="bulkMoveDialog?.close()">Отмена</AppButton>
-          <AppButton type="submit" :disabled="bulkPending || !bulkMoveDestinationId">
+          <AppButton type="submit" :disabled="bulkPending || !bulkMoveDestinationId || (movingUntagged && !validTags(moveTags))">
             {{ bulkPending ? 'Перемещаем…' : `Переместить (${selectedPrayers.length})` }}
           </AppButton>
         </footer>
@@ -1099,6 +1123,7 @@ const reject = async (
         </ul>
 
         <template v-if="importJson && !importPending">
+          <CatalogTagPicker v-model="importTags" />
           <div class="prayer-import__settings">
             <div>
               <span>Результат разбора файла</span>
@@ -1155,7 +1180,7 @@ const reject = async (
 
         <footer>
           <AppButton type="button" variant="secondary" :disabled="importPending" @click="importDialog?.close()">Отмена</AppButton>
-          <AppButton type="submit" :disabled="importPending || !importItemCount || importHasInvalidNames || importNeedsRootPrayerDestination">
+          <AppButton type="submit" :disabled="importPending || !validTags(importTags) || !importItemCount || importHasInvalidNames || importNeedsRootPrayerDestination">
             {{ importPending ? 'Импортируем…' : `Импортировать (${importItemCount})` }}
           </AppButton>
         </footer>

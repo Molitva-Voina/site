@@ -573,11 +573,14 @@ useHead({
         <div class="hero-bg" data-editor-background data-editor-key="content.hero.backgroundAssetId" :data-editor-current="sectionAssetUrl('hero', 'backgroundAssetId')" :style="assetBackgroundStyle('hero', 'backgroundAssetId')" />
         <div class="hero-content">
           <div class="epistle-copy">
-            <h1 class="hero-title" data-editor-key="content.hero.title">{{ cmsText('hero', 'title', epistle) }}</h1>
-            <p class="epistle-source">
-              <span data-editor-key="content.hero.subtitle">{{ cmsText('hero', 'subtitle', apostle) }}</span>
-              <a v-if="cmsText('hero', 'title', epistle) === epistle" data-editor-dynamic="scripture" href="https://bible.by/syn/56/6/#14" target="_blank" rel="noopener noreferrer" aria-label="Послание к Ефесянам, глава 6, стихи с 14 по 17, полный текст">Еф. 6:14–17</a>
-            </p>
+            <EpistleCarousel
+              v-if="!landingEditor.enabled.value && cmsText('hero', 'title', epistle) === epistle"
+              :author="cmsText('hero', 'subtitle', apostle)" data-editor-dynamic="scripture"
+            />
+            <template v-else>
+              <h1 class="hero-title" data-editor-key="content.hero.title">{{ cmsText('hero', 'title', epistle) }}</h1>
+              <p class="epistle-source" data-editor-key="content.hero.subtitle">{{ cmsText('hero', 'subtitle', apostle) }}</p>
+            </template>
             <div class="hero-buttons"><a v-for="(action, index) in heroActions" :key="action.id" :href="action.href" :class="index === 0 ? 'btn-primary' : 'btn-secondary'" @click="handleCmsAction($event, action.href)"><span>{{ action.label }}</span><svg v-if="index === 0" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></a></div>
           </div>
           <div class="epistle-icon" data-editor-dynamic="apostle">

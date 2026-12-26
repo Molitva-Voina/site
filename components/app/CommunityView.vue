@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CommunityDetail } from '~/shared/types/community'
 import type { CommunityMemberDto, CommunityPermissions, CommunityPostDto, WeeklySchedulePayload } from '~/shared/api/types'
-import { createCommunityInvitation } from '~/shared/api/community'
+import { createCommunityInvitation, updateCommunity } from '~/shared/api/community'
 
 const props = withDefaults(defineProps<{
   community: CommunityDetail
@@ -93,6 +93,7 @@ const emit = defineEmits<{
   deletePost: [postId: string]
   togglePostComments: [payload: { postId: string, hidden: boolean }]
   moderateCommunity: [payload: { action: 'suspend' | 'archive', reason: string }]
+  assignedTags: [ids: number[]]
   uploadCover: [file: File]
   saveCommunity: [payload: { name?: string, description?: string | null, tagIds?: number[] }]
   deleteCommunity: []
@@ -227,8 +228,21 @@ const openScheduleEditor = () => {
   scheduleDialog.value?.showModal()
 }
 
-const openCommunityEditor = () => {
-  if (!props.isOwner) return
+const tagEditor = useTagEditor()
+async function ensureCommunityTags() {
+  if (validTags(props.community.tagIds)) return true
+  if (!props.isOwner || !props.accessToken) return false
+  return tagEditor.value?.open({
+    title: props.community.title,
+    save: async ids => {
+      await updateCommunity(props.accessToken!, props.community.id, { tagIds: ids })
+      emit('assignedTags', ids)
+      await nextTick()
+    },
+  })
+}
+const openCommunityEditor = async () => {
+  if (!props.isOwner || !(await ensureCommunityTags())) return
   communityForm.name = props.community.title
   communityForm.description = props.community.description
   communityForm.tagIds = props.community.tagIds ?? []
@@ -260,7 +274,7 @@ const closeCommunityEditor = () => {
 
 const submitCommunity = () => {
   const name = communityForm.name.trim()
-  if (!props.isOwner || props.communityPending || !name) return
+  if (!props.isOwner || props.communityPending || !name || !validTags(communityForm.tagIds)) return
   const description = communityForm.description.trim()
   const changes = {
     ...(name === props.community.title.trim() ? {} : { name }),
@@ -428,10 +442,10 @@ const announceShare = (message: string) => {
   shareMessageTimer = setTimeout(() => { shareMessage.value = '' }, 3500)
 }
 
-const setCoverImage = (event: Event) => {
+const setCoverImage = async (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (file) emit('uploadCover', file)
+  if (file && await ensureCommunityTags()) emit('uploadCover', file)
   input.value = ''
 }
 
@@ -537,6 +551,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
         <AppButton v-if="props.isOwner && props.saveMemberPermissions" variant="secondary" @click="publishingDialog?.open()">Права участников</AppButton>
       </section>
 
+      <CatalogTagDialog v-if="props.isOwner" ref="tagEditor" />
       <dialog v-if="props.isOwner" ref="communityDialog" class="product-dialog" aria-labelledby="community-dialog-title">
         <form class="product-form" @submit.prevent="submitCommunity">
           <header>
@@ -559,7 +574,7 @@ const postDate = (value: string) => new Intl.DateTimeFormat('ru-RU', {
           <p v-if="props.actionError" class="product-message product-message--error" role="alert">{{ props.actionError }}</p>
           <footer>
             <AppButton variant="secondary" :disabled="props.communityPending" @click="closeCommunityEditor">Отмена</AppButton>
-            <AppButton type="submit" :disabled="props.communityPending || !communityForm.name.trim()">{{ props.communityPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
+            <AppButton type="submit" :disabled="props.communityPending || !validTags(communityForm.tagIds) || !communityForm.name.trim()">{{ props.communityPending ? 'Сохраняем…' : 'Сохранить' }}</AppButton>
           </footer>
         </form>
       </dialog>

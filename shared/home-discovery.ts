@@ -19,6 +19,7 @@ export interface HomeCard {
 }
 
 export interface HomeSession {
+  tagIds?: number[]
   id: string
   name: string
   status: string
@@ -150,7 +151,7 @@ export function findBroadcasts(sessions: HomeSession[], now: number, filter: Hom
     if (session.status !== 'live' && (session.status !== 'scheduled' || !session.plannedAt || !(Date.parse(session.plannedAt) > now))) return false
     if (exact) return session.prayerTextId === exact
     return (session.prayerTextId && matchingIds.has(session.prayerTextId))
-      || relevance({ id: session.id, name: [session.name, session.prayer?.name, session.prayer?.categoryName].join(' ') }, filter) > 0
+      || relevance({ id: session.id, tagIds: session.tagIds, name: [session.name, session.prayer?.name, session.prayer?.categoryName].join(' ') }, filter) > 0
   })
   const live = visible.filter(s => s.status === 'live').sort((a, b) => online(b) - online(a))
   const next = visible.filter(s => s.status === 'scheduled').sort((a, b) => Date.parse(a.plannedAt!) - Date.parse(b.plannedAt!))

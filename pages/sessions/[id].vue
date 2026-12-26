@@ -6,6 +6,7 @@ import {
   joinPrayerSession,
   leavePrayerSession,
   schedulePrayerSession,
+  updatePrayerSession,
   setPrayerSessionInterest,
   startPrayerSession,
 } from '~/shared/api/prayer'
@@ -20,7 +21,7 @@ const actionError = ref('')
 const coverPending = ref(false)
 const interested = ref(false)
 const joined = ref(false)
-const schedule = reactive({ plannedAt: '', plannedEndAt: '' })
+const schedule = reactive({ tagIds: [] as number[], plannedAt: '', plannedEndAt: '' })
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteReason = ref('')
 const deletePending = ref(false)
@@ -37,8 +38,22 @@ const session = computed(() => request.data.value)
 const isHost = computed(() => Boolean(
   session.value
   && user.value
-  && (session.value.createdByUserId === user.value.id || session.value.me?.role === 'host'),
+  && (session.value.capabilities?.edit || session.value.createdByUserId === user.value.id || session.value.me?.role === 'host'),
 ))
+const tagEditor = useTagEditor()
+watch(() => session.value?.id, () => { schedule.tagIds = [...(session.value?.tagIds ?? [])] }, { immediate: true })
+async function editTags() {
+  const item = session.value
+  if (!isHost.value || !item || item.contentRevision == null || !accessToken.value) return false
+  return tagEditor.value?.open({
+    title: item.name, ids: item.tagIds,
+    save: async ids => {
+      const updated = await updatePrayerSession(accessToken.value!, item.id, { expectedRevision: item.contentRevision!, tagIds: ids })
+      request.data.value = { ...item, ...updated }
+      schedule.tagIds = [...ids]
+    },
+  })
+}
 const canDelete = computed(() => Boolean(session.value?.capabilities?.delete))
 const approvalReady = computed(() => ['approved', 'waived'].includes(session.value?.approval?.status || ''))
 const canStartNow = computed(() => session.value?.capabilities?.start === true)
@@ -80,8 +95,9 @@ const runAction = async (action: () => Promise<unknown>, options: { refreshOnErr
 }
 
 const submitSchedule = () => {
-  if (!accessToken.value || session.value?.contentRevision == null) return
+  if (!validTags(schedule.tagIds) || !accessToken.value || session.value?.contentRevision == null) return
   return runAction(() => schedulePrayerSession(accessToken.value!, id.value, {
+    tagIds: schedule.tagIds,
     expectedRevision: session.value!.contentRevision!,
     plannedAt: new Date(schedule.plannedAt).toISOString(),
     plannedEndAt: new Date(schedule.plannedEndAt).toISOString(),
@@ -135,6 +151,7 @@ const setCoverImage = async (event: Event) => {
   input.value = ''
   if (!file || !accessToken.value || !isHost.value || session.value?.contentRevision == null) return
 
+  if (!validTags(session.value.tagIds) && !(await editTags())) return
   coverPending.value = true
   actionError.value = ''
   try {
@@ -211,6 +228,7 @@ useSeoMeta({
 
 <template>
   <AppShell :title="session?.name || 'Трансляция'" active="broadcasts" mobile-back-to="/broadcasts">
+    <CatalogTagDialog ref="tagEditor" />
     <div v-if="request.pending.value" class="product-state"><span class="product-spinner" /> Загружаем трансляцию…</div>
     <div v-else-if="request.error.value || !session" class="product-state product-state--error">
       <strong>Не удалось открыть трансляцию</strong>
@@ -234,10 +252,14 @@ useSeoMeta({
         <div class="session-hero__content">
           <span class="status-badge" :class="{ 'status-badge--live': session.status === 'live' }"><i v-if="session.status === 'live'" /> {{ statusLabel }}</span>
           <h2>{{ session.name }}</h2>
+          <CatalogTagLabels :ids="session.tagIds" />
           <p>{{ session.description || 'Описание трансляции пока не заполнено.' }}</p>
           <strong>{{ plannedLabel }}</strong>
         </div>
         <div class="session-hero__actions">
+          <AppButton v-if="isHost && ['draft', 'scheduled'].includes(session.status)" variant="secondary" :disabled="actionPending || coverPending" @click="editTags">
+            {{ session.tagIds?.length ? 'Изменить теги' : 'Назначить теги' }}
+          </AppButton>
           <ShareLinkButton :path="`/sessions/${id}`" :title="session.name" />
           <AppButton v-if="!authenticated && session.status === 'scheduled'" @click="requireAuth({ reason: 'Войдите или зарегистрируйтесь, чтобы отметить участие в предстоящей молитве.', action: 'session-interest' })">Войти для участия</AppButton>
           <template v-else-if="!isHost">
@@ -254,11 +276,12 @@ useSeoMeta({
 
       <form v-if="isHost && session.status === 'draft'" class="session-panel product-form" @submit.prevent="submitSchedule">
         <header><p>управление</p><h3>Запланировать трансляцию</h3></header>
+        <CatalogTagPicker v-model="schedule.tagIds" :disabled="actionPending" />
         <div class="product-form__row">
           <label><span>Начало</span><input v-model="schedule.plannedAt" type="datetime-local" required></label>
           <label><span>Окончание</span><input v-model="schedule.plannedEndAt" type="datetime-local" required></label>
         </div>
-        <div class="product-form__actions"><AppButton type="submit" :disabled="actionPending || !schedule.plannedAt || !schedule.plannedEndAt">{{ actionPending ? 'Сохраняем…' : 'Опубликовать расписание' }}</AppButton></div>
+        <div class="product-form__actions"><AppButton type="submit" :disabled="actionPending || !validTags(schedule.tagIds) || !schedule.plannedAt || !schedule.plannedEndAt">{{ actionPending ? 'Сохраняем…' : 'Опубликовать расписание' }}</AppButton></div>
       </form>
 
       <section class="session-panel">

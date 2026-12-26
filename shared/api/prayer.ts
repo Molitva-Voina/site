@@ -10,6 +10,7 @@ import type {
 } from './types'
 
 export interface CreatePrayerSessionPayload {
+  tagIds: number[]
   communityId?: string | null
   website?: string
   name: string
@@ -63,7 +64,7 @@ export const searchBroadcasts = async (
   mine: boolean,
   query: {
     status?: string, approvalStatus?: string, q?: string, categoryId?: string,
-    communityId?: string, prayerTextId?: string, cursor?: string,
+    communityId?: string, prayerTextId?: string, tagId?: number, cursor?: string,
   },
   accessToken: string | null,
   signal: AbortSignal,
@@ -154,10 +155,11 @@ export const updatePrayerSession = async (
   id: string,
   payload: {
     expectedRevision: number
-    name: string
+    tagIds: number[]
+    name?: string
     description?: string
-    plannedAt: string
-    plannedEndAt: string
+    plannedAt?: string
+    plannedEndAt?: string
   },
 ) => {
   const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}`, {
@@ -171,7 +173,7 @@ export const updatePrayerSession = async (
 export const schedulePrayerSession = async (
   accessToken: string,
   id: string,
-  payload: { expectedRevision: number, plannedAt: string, plannedEndAt: string },
+  payload: { expectedRevision: number, plannedAt: string, plannedEndAt: string, tagIds: number[] },
 ) => {
   const response = await apiRequest<PrayerSessionDto>(`/api/v1/sessions/${id}/schedule`, {
     method: 'POST',

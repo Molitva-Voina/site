@@ -27,7 +27,7 @@ async function submit() {
 <template>
   <section class="legacy-card catalog-tags-admin">
     <h3>Теги</h3>
-    <p>Общий список для сообществ, молитв и книг. Каждому можно назначить до пяти тегов.</p>
+    <p>Сообщества, трансляции, молитвы, книги и чудеса используют общий список. При создании и редактировании выберите от одного до пяти тегов.</p>
     <form class="product-form" @submit.prevent="submit">
       <label><span>Новый тег</span><input v-model="name" required maxlength="60" placeholder="Например, О родителях" :disabled="saving"></label>
       <AppButton type="submit" :disabled="pending || saving || failed || !name.trim()">{{ saving ? 'Добавляем…' : 'Добавить тег' }}</AppButton>

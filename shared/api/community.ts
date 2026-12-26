@@ -33,7 +33,7 @@ const retryNetworkOnce = async (request: () => Promise<void>) => {
 }
 
 export interface CreateCommunityPayload {
-  tagIds?: number[]
+  tagIds: number[]
   name: string
   description?: string
   groupType: 'PUBLIC' | 'INVITE_ONLY'
@@ -320,7 +320,7 @@ export const getMyMiracles = async (accessToken: string) => {
   return response.data
 }
 
-export const createMiracle = async (accessToken: string, payload: { title: string, body: string, tagIds?: number[] }) => {
+export const createMiracle = async (accessToken: string, payload: { title: string, body: string, tagIds: number[] }) => {
   const response = await apiRequest<MiracleDto>('/v1/miracles', {
     method: 'POST',
     headers: authHeaders(accessToken),
@@ -348,7 +348,7 @@ export const getMiracleModerationQueue = async (accessToken: string) => {
 
 export const importMiracles = async (
   accessToken: string,
-  payload: { sourceFilename?: string, tagIds?: number[], items: Array<{ title: string, body: string }> },
+  payload: { sourceFilename?: string, tagIds: number[], items: Array<{ title: string, body: string }> },
 ) => {
   const response = await apiRequest<{ imported: number, skipped: number }>('/v1/admin/miracles/import', {
     method: 'POST',

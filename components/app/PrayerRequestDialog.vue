@@ -29,6 +29,7 @@ let categoryRequest: AbortController | undefined
 let successTimer: ReturnType<typeof setTimeout> | undefined
 
 const form = reactive({
+  tagIds: [] as number[],
   communityId: '',
   website: '',
   name: '',
@@ -127,7 +128,7 @@ watch(openRequest, async () => {
   }
   const prayer = requestContext.value.prayer
   if (prayer && prayer.id !== form.prayerTextId) {
-    const hasDraft = form.name || form.description || form.plannedAt || form.prayerTextId
+    const hasDraft = form.tagIds.length || form.name || form.description || form.plannedAt || form.prayerTextId
     if (hasDraft && !window.confirm('Заменить незавершённый запрос новой молитвой?')) return
     reset()
     targetPrayer = prayer
@@ -154,6 +155,7 @@ const clientRequestKey = () => {
 const reset = () => {
   categoryRequest?.abort()
   targetPrayer = undefined
+  form.tagIds = []
   form.communityId = ''
   form.website = ''
   form.name = ''
@@ -177,6 +179,10 @@ const submit = async () => {
     prayerPicker.value?.focus()
     return
   }
+  if (!validTags(form.tagIds)) {
+    errorMessage.value = 'Выберите от одного до пяти тегов трансляции.'
+    return
+  }
   if (!form.plannedAt) {
     errorMessage.value = 'Укажите дату и время молитвы'
     return
@@ -185,6 +191,7 @@ const submit = async () => {
   errorMessage.value = ''
   try {
     const created = await createPrayerSession(accessToken.value, {
+      tagIds: [...form.tagIds],
       ...(form.communityId ? { communityId: form.communityId } : {}),
       website: form.website,
       name: form.name.trim(),
@@ -291,6 +298,8 @@ onBeforeUnmount(() => {
           <small v-else-if="form.categorySlug && !prayersPending && !prayers.length">В этой категории пока нет молитв.</small>
         </div>
 
+        <CatalogTagPicker v-model="form.tagIds" :disabled="pending" />
+
         <label>
           <span>Предпросмотр молитвы</span>
           <textarea :value="selectedPrayer?.body || ''" rows="4" readonly />
@@ -313,7 +322,7 @@ onBeforeUnmount(() => {
       </div>
 
       <footer>
-        <button type="submit" :disabled="pending">
+        <button type="submit" :disabled="pending || !validTags(form.tagIds)">
           {{ pending ? 'Отправляем…' : 'Отправить заявку' }}
         </button>
       </footer>

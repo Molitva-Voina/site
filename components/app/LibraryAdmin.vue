@@ -98,7 +98,9 @@ const normalizedFileKey = (value: string) => value
 const missingLocalRows = computed(() => importRows.value.filter(row => row.source === 'local' && !importFiles.value.has(row.fileKey)))
 const localImportCount = computed(() => importRows.value.filter(row => row.source === 'local').length)
 const remoteImportCount = computed(() => importRows.value.filter(row => row.source === 'remote').length)
-const importReady = computed(() => Boolean(importRows.value.length && !importParseError.value && !missingLocalRows.value.length))
+const tagEditor = useTagEditor()
+const importTags = ref<number[]>([])
+const importReady = computed(() => Boolean(validTags(importTags.value) && importRows.value.length && !importParseError.value && !missingLocalRows.value.length))
 
 const statusLabel = (status: ContentStatus) => ({
   DRAFT: 'Черновик',
@@ -208,6 +210,7 @@ const openCreate = () => {
 }
 
 const resetImport = () => {
+  importTags.value = []
   importRows.value = []
   importFiles.value = new Map()
   importJsonName.value = ''
@@ -389,6 +392,7 @@ const importBooks = async () => {
           ? uploadLibraryAssetFromUrl(accessToken.value!, row.path)
           : uploadLibraryAsset(accessToken.value!, importFiles.value.get(row.fileKey)!, 'BOOK_DOCUMENT'))
         const created = await withRateLimitRetry(() => createAdminLibraryBook(accessToken.value!, {
+          tagIds: [...importTags.value],
           name: row.name,
           description: row.description || undefined,
           documentAssetId: asset.id,
@@ -430,7 +434,18 @@ const importBooks = async () => {
 }
 
 let originalBook: typeof form
-const openEdit = (book: AdminLibraryBookDto) => {
+const openEdit = async (book: AdminLibraryBookDto) => {
+  if (!accessToken.value) return
+  if (!validTags(book.tagIds)) {
+    const saved = await tagEditor.value?.open({
+      title: book.name,
+      save: async ids => {
+        const updated = await updateAdminLibraryBook(accessToken.value!, book.id, { tagIds: ids, expectedUpdatedAt: book.updatedAt })
+        Object.assign(book, { tagIds: ids, updatedAt: updated.updatedAt })
+      },
+    })
+    if (!saved) return
+  }
   mode.value = 'edit'
   Object.assign(form, {
     id: book.id,
@@ -468,7 +483,7 @@ const removeCover = () => {
 }
 
 const save = async () => {
-  if (!accessToken.value || !form.name.trim()) return
+  if (!accessToken.value || !form.name.trim() || !validTags(form.tagIds)) return
   if (!documentFile.value && !form.documentAssetId) {
     showMessage('Выберите PDF-файл книги.', true)
     return
@@ -629,6 +644,7 @@ const remove = async (book: AdminLibraryBookDto) => {
       </article>
     </div>
 
+    <CatalogTagDialog ref="tagEditor" />
     <dialog ref="dialog" class="product-dialog library-editor-dialog" aria-labelledby="library-dialog-title">
       <form class="product-form" @submit.prevent="save">
         <header><div><p>книга библиотеки</p><h2 id="library-dialog-title">{{ mode === 'create' ? 'Новая книга' : 'Редактирование книги' }}</h2></div><button type="button" aria-label="Закрыть" @click="dialog?.close()">×</button></header>
@@ -648,7 +664,7 @@ const remove = async (book: AdminLibraryBookDto) => {
         </label>
         <button v-if="form.coverName" type="button" class="library-remove-cover" @click="removeCover">Убрать обложку</button>
         <p v-if="uploadStage" class="library-upload-stage"><span class="product-spinner" /> {{ uploadStage }}</p>
-        <footer><AppButton type="button" variant="secondary" :disabled="saving" @click="dialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !form.name.trim() || (!documentFile && !form.documentAssetId)">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
+        <footer><AppButton type="button" variant="secondary" :disabled="saving" @click="dialog?.close()">Отмена</AppButton><AppButton type="submit" :disabled="saving || !validTags(form.tagIds) || !form.name.trim() || (!documentFile && !form.documentAssetId)">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</AppButton></footer>
       </form>
     </dialog>
 
@@ -710,6 +726,7 @@ const remove = async (book: AdminLibraryBookDto) => {
           </details>
         </section>
 
+        <CatalogTagPicker v-if="importRows.length && !importFinished" v-model="importTags" :disabled="importing" />
         <div v-if="importRows.length" class="library-import-options">
           <label><input v-model="importOptions.skipExistingNames" type="checkbox" :disabled="importing"><span>Пропускать книги, название которых уже есть в библиотеке</span></label>
           <label :class="{ 'library-import-option--disabled': !canAutoPublish }"><input v-model="importOptions.publish" type="checkbox" :disabled="importing || !canAutoPublish"><span>Сразу отправлять на проверку и публиковать</span></label>

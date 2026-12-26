@@ -344,6 +344,11 @@ const uploadCover = async (file: File) => {
   }
 }
 
+function assignedTags(ids: number[]) {
+  const page = details.data.value
+  if (page) details.data.value = { ...page, community: { ...page.community, tagIds: ids } }
+}
+
 const saveCommunity = async (payload: { name?: string, description?: string | null, tagIds?: number[] }) => {
   if (!accessToken.value || !isOwner.value) return
   communityPending.value = true
@@ -485,6 +490,7 @@ useSeoMeta({
     @toggle-post-comments="togglePostComments"
     @moderate-community="moderateGroup"
     @upload-cover="uploadCover"
+    @assigned-tags="assignedTags"
     @save-community="saveCommunity"
     @delete-community="removeCommunity"
     @save-settings="saveSettings"

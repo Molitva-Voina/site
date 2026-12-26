@@ -80,6 +80,7 @@ function request() {
             <small v-if="live" class="home-live">В эфире · {{ plural(online(session), 'участник', 'участника', 'участников') }}</small>
             <small v-else>{{ when(session.plannedAt!, now) }}</small>
             <NuxtLink :to="'/sessions/' + session.id">{{ session.name }}</NuxtLink>
+            <CatalogTagLabels :ids="session.tagIds" />
             <span v-if="session.prayer?.name && session.name !== session.prayer.name">{{ session.prayer.name }}</span>
           </div>
           <NuxtLink v-if="live" class="home-action" :to="'/translations?id=' + session.id">Присоединиться</NuxtLink>
