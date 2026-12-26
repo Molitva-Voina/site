@@ -138,13 +138,13 @@ const toggleComments = async (hidden: boolean) => {
 }
 
 const canonicalUrl = computed(() => `https://molitvavoina.ru/posts/${id.value}`)
-const description = computed(() => post.value?.body.slice(0, 180) || 'Публикация сообщества «Молитва Воина»')
+const description = computed(() => post.value?.body.slice(0, 180) || 'Публикация сообщества «Молитва воина Христова»')
 const image = computed(() => post.value?.attachments?.some(attachment => attachment.url)
   ? `${canonicalUrl.value}/og-image`
   : undefined)
 
 useSeoMeta({
-  title: () => post.value ? `${post.value.title} — Молитва Воина` : 'Публикация — Молитва Воина',
+  title: () => post.value ? `${post.value.title} — Молитва воина Христова` : 'Публикация — Молитва воина Христова',
   description,
   ogTitle: () => post.value?.title || 'Публикация сообщества',
   ogDescription: description,

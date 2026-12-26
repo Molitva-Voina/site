@@ -136,7 +136,7 @@ const changeStatus = async () => {
 }
 
 watch(accessToken, () => { void load(1) }, { immediate: true })
-useSeoMeta({ title: 'Пользователи — Молитва Воина' })
+useSeoMeta({ title: 'Пользователи — Молитва воина Христова' })
 </script>
 
 <template>

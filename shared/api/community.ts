@@ -289,7 +289,7 @@ export const closePrayerRequest = async (accessToken: string, groupId: string, r
   return response.data
 }
 
-export const getMiracles = async (query: { limit?: number, cursor?: string, q?: string } = {}, signal?: AbortSignal) => {
+export const getMiracles = async (query: { tagId?: number, limit?: number, cursor?: string, q?: string } = {}, signal?: AbortSignal) => {
   const response = await apiRequest<MiracleDto[]>('/v1/miracles', {
     signal,
     query: { limit: 20, ...query },
@@ -300,6 +300,18 @@ export const getMiracles = async (query: { limit?: number, cursor?: string, q?: 
   }
 }
 
+export const getMiracle = async (id: string, signal?: AbortSignal) =>
+  (await apiRequest<MiracleDto>(`/v1/miracles/${id}`, { signal })).data
+
+export const saveMiracleTags = async (token: string, id: string, tagIds: number[]) =>
+  (await apiRequest<{ id: string, tagIds: number[] }>(`/v1/admin/miracles/${id}/tags`, {
+    method: 'PATCH', headers: authHeaders(token), body: { tagIds },
+  })).data
+
+// Only opening a story counts. Do not retain a reading history after leaving the page.
+export const recordMiracleRead = (id: string) =>
+  apiRequest(`/v1/miracles/${id}/read`, { method: 'POST', retry: 0 })
+
 export const getMyMiracles = async (accessToken: string) => {
   const response = await apiRequest<MiracleDto[]>('/v1/miracles/my', {
     query: { limit: 100 },
@@ -308,7 +320,7 @@ export const getMyMiracles = async (accessToken: string) => {
   return response.data
 }
 
-export const createMiracle = async (accessToken: string, payload: { title: string, body: string }) => {
+export const createMiracle = async (accessToken: string, payload: { title: string, body: string, tagIds?: number[] }) => {
   const response = await apiRequest<MiracleDto>('/v1/miracles', {
     method: 'POST',
     headers: authHeaders(accessToken),
@@ -336,7 +348,7 @@ export const getMiracleModerationQueue = async (accessToken: string) => {
 
 export const importMiracles = async (
   accessToken: string,
-  payload: { sourceFilename?: string, items: Array<{ title: string, body: string }> },
+  payload: { sourceFilename?: string, tagIds?: number[], items: Array<{ title: string, body: string }> },
 ) => {
   const response = await apiRequest<{ imported: number, skipped: number }>('/v1/admin/miracles/import', {
     method: 'POST',

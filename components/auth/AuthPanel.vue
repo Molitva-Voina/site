@@ -220,9 +220,9 @@ watch(verificationRequired, (required) => {
 <template>
   <main class="auth-page">
     <section class="auth-aside" aria-label="О платформе">
-      <NuxtLink class="brand auth-brand" to="/" aria-label="Молитва Воина — на главную">
+      <NuxtLink class="brand auth-brand" to="/" aria-label="Молитва воина Христова — на главную">
         <span class="brand__mark"><img src="/icons/logo-cross.svg" alt="" width="21" height="28"></span>
-        <span class="brand__copy"><strong>Молитва Воина</strong><small>соборное цифровое пространство</small></span>
+        <span class="brand__copy"><strong>Молитва воина Христова</strong><small>соборное цифровое пространство</small></span>
       </NuxtLink>
       <div>
         <p>Молитва объединяет</p>
@@ -335,7 +335,7 @@ watch(verificationRequired, (required) => {
           <div class="auth-verification-intro">
             <strong>Письмо уже в пути</strong>
             <span v-if="email">Откройте письмо, отправленное на {{ email }}, и перейдите по кнопке подтверждения.</span>
-            <span v-else>Откройте письмо от «Молитвы Воина» и перейдите по кнопке подтверждения.</span>
+            <span v-else>Откройте письмо от «Молитвы воина Христова» и перейдите по кнопке подтверждения.</span>
           </div>
         </section>
 

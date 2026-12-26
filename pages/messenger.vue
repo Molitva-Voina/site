@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
 })
 
-useSeoMeta({ title: 'Чат с пользователем — Молитва Воина' })
+useSeoMeta({ title: 'Чат с пользователем — Молитва воина Христова' })
 </script>
 
 <template>

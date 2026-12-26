@@ -8,8 +8,8 @@ const showHome = computed(() => Boolean(authenticated.value || linkedMode.value)
 
 useSeoMeta({
   robots: () => linkedMode.value ? 'noindex,follow' : undefined,
-  title: () => showHome.value ? 'Главная — Молитва Воина' : 'Молитва Воина - онлайн сервис совместных молитв',
-  ogTitle: 'Молитва Воина',
+  title: () => showHome.value ? 'Главная — Молитва воина Христова' : 'Молитва воина Христова - онлайн сервис совместных молитв',
+  ogTitle: 'Молитва воина Христова',
   description: 'Присоединяйтесь к прямым трансляциям богослужений и молитесь вместе.',
   ogDescription: 'Соборная молитва, трансляции и духовные сообщества в одном цифровом пространстве.',
 })

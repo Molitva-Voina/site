@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import { modes, kinds, situations, normalize, makeFilter, type HomeMode, type HomeKind } from '~/shared/home-discovery'
+import { defaultHomeMode, showingPopular, modes, kinds, situations, normalize, makeFilter, type HomeMode, type HomeKind } from '~/shared/home-discovery'
 import '~/assets/css/home.css'
 
 const { tags, failed: tagsFailed, reload: reloadTags } = useCatalogTags()
-const { user, authenticated } = useAuth()
-const props = defineProps<{ linkedMode?: HomeMode }>()
+const { authenticated } = useAuth()
+const props = defineProps<{ linkedMode?: HomeMode, embedded?: boolean }>()
 const route = useRoute()
 const router = useRouter()
-const mode = ref<HomeMode>(props.linkedMode ?? 'situation')
+const mode = ref<HomeMode>(props.linkedMode ?? defaultHomeMode)
 watch(() => props.linkedMode, value => {
-  if (value) mode.value = value
+  mode.value = value ?? defaultHomeMode
 })
 const topic = ref('')
-const inlinePopular = ref(false)
 const text = ref('')
 const showTags = ref(false)
 const guideKind = ref<HomeKind | ''>('')
 const guideTopic = ref('')
 const results = ref<HTMLElement>()
 const input = ref<HTMLInputElement>()
-const storageKey = computed(() => 'molitva.home.mode.' + user.value?.id)
 const guideKinds = kinds.map(k => ({ value: k.id, label: k.label }))
 const guideTopics = computed(() => [
   { value: '*', label: 'Все темы' },
@@ -28,7 +26,7 @@ const guideTopics = computed(() => [
 const selectedTopic = computed(() => mode.value === 'situation' ? topic.value
   : mode.value === 'guide' && guideTopic.value !== '*' ? guideTopic.value : '')
 const query = computed(() => mode.value === 'situation' ? text.value.trim() : '')
-const popular = computed(() => mode.value === 'popular' || (mode.value === 'situation' && inlinePopular.value))
+const popular = computed(() => showingPopular(mode.value, topic.value, query.value))
 const kind = computed(() => mode.value === 'guide' ? guideKind.value : '')
 const showing = computed(() => popular.value || Boolean(selectedTopic.value)
   || normalize(query.value).length >= 2 || (kind.value && guideTopic.value === '*'))
@@ -41,24 +39,11 @@ const title = computed(() => {
   return 'О чём вы хотите помолиться сегодня?'
 })
 
-onMounted(() => {
-  if (props.linkedMode) return
-  try {
-    const saved = localStorage.getItem(storageKey.value)
-    const match = modes.find(item => item.id === saved)
-    if (match) mode.value = match.id
-  }
-  catch { /* A private browser can disable local storage. */ }
-})
 function selectMode(id: HomeMode) {
+  if (mode.value === id) return
   mode.value = id
-  if (id === 'situation') inlinePopular.value = false
-  if (props.linkedMode) {
-    if (props.linkedMode !== id) void router.replace({ query: { ...route.query, home: id } })
-    return
-  }
-  try { localStorage.setItem(storageKey.value, id) }
-  catch { /* Keep selection in memory for this page. */ }
+  if (id === 'situation') clearSituation()
+  if (props.linkedMode && props.linkedMode !== id) void router.replace({ query: { ...route.query, home: id } })
 }
 
 function reveal() {
@@ -71,7 +56,6 @@ function reveal() {
   })
 }
 function clearSituation() {
-  inlinePopular.value = false
   topic.value = ''
   text.value = ''
 }
@@ -84,10 +68,8 @@ function chooseTopic(value: string) {
   }
 }
 function browsePopular() {
-  const toggled = inlinePopular.value
   clearSituation()
-  inlinePopular.value = !toggled
-  if (!toggled) reveal()
+  reveal()
 }
 function submitSearch() {
   if (normalize(query.value).length < 2) { input.value?.focus(); return }
@@ -106,7 +88,7 @@ function resetGuide() {
 
 <template>
   <div class="discovery" :data-mode="mode">
-    <div class="home-toolbar">
+    <div v-if="!embedded" class="home-toolbar">
       <div class="home-switch" role="group" aria-label="Вариант главной">
         <button v-for="item in modes" :key="item.id" type="button" :aria-pressed="mode === item.id" @click="selectMode(item.id)">
           <HomeIcon :name="item.icon" />{{ item.label }}
@@ -123,7 +105,7 @@ function resetGuide() {
           <form class="home-searchbox" role="search" @submit.prevent="submitSearch">
             <HomeIcon name="search" />
             <input ref="input" v-model="text" type="text" aria-label="Поиск по теме или названию" maxlength="150"
-              placeholder="Тема или молитва" @input="topic = ''; inlinePopular = false" @keydown.esc="clearSituation">
+              placeholder="Тема или молитва" @input="topic = ''" @keydown.esc="clearSituation">
             <button v-if="text" type="button" class="home-clear" aria-label="Очистить поиск" @click="clearSituation(); input?.focus()"><HomeIcon name="close"/></button>
             <button class="home-action" type="submit" :disabled="normalize(text).length < 2">Найти</button>
           </form>
@@ -142,7 +124,7 @@ function resetGuide() {
         </button>
       </div>
       <div class="home-topic-actions">
-        <button class="home-browse" type="button" :aria-pressed="inlinePopular" @click="browsePopular">
+        <button class="home-browse" type="button" :aria-pressed="popular" @click="browsePopular">
           <HomeIcon name="popular"/>Посмотреть популярное<HomeIcon name="arrow"/>
         </button>
         <button type="button" class="home-more-topics" :aria-expanded="showTags" @click="showTags = !showTags">
@@ -173,9 +155,9 @@ function resetGuide() {
     <div ref="results" class="home-results">
       <div v-if="showing && mode === 'situation'" class="home-result-title">
         <h2>{{ popular ? 'Популярное' : selectedTopic || 'Поиск по запросу «' + query + '»' }}</h2>
-        <button type="button" class="home-reset" @click="clearSituation">Сбросить <HomeIcon name="close" /></button>
+        <button v-if="!popular" type="button" class="home-reset" @click="clearSituation">Сбросить <HomeIcon name="close" /></button>
       </div>
-      <HomeResults :visible="Boolean(showing)" :filter="filter" :kind="kind" :popular="popular" />
+      <HomeResults :embedded="embedded" :visible="Boolean(showing)" :filter="filter" :kind="kind" :popular="popular" />
     </div>
   </div>
 </template>

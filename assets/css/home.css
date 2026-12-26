@@ -100,6 +100,8 @@
 .home-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .home-tags button { padding: 7px 14px; font-size: 14px; background: white; border: 1px solid var(--edge); border-radius: 18px; }
 .home-tags button:hover { border-color: var(--blue); }
+.discovery .home-tags button[aria-pressed=true] { border-color: var(--blue); background: #e6ebf9; }
+.home-card--miracles .home-card-copy .catalog-tag-labels { margin-block: 2px; }
 .home-guide, .home-exact {
   background: white; margin-top: 18px; border-radius: 16px; border: 1px solid var(--edge); padding: 24px;
   display: flex; align-items: center; flex-wrap: wrap; gap: 22px;

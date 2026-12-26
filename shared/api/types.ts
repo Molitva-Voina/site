@@ -196,6 +196,7 @@ export interface PrayerRequestDto {
 }
 
 export interface MiracleDto {
+  tagIds: number[]
   id: string
   title: string
   body: string

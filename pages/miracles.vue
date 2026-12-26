@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import type { MiracleDto } from '~/shared/api/types'
-import { createMiracle, deleteMiracle, getMiracles, getMyMiracles } from '~/shared/api/community'
+import { createMiracle, deleteMiracle, getMiracle, getMiracles, getMyMiracles, recordMiracleRead } from '~/shared/api/community'
 
 const { accessToken, authenticated, bootstrapped } = useAuth()
 const { hasApprovedReligiousAccount } = useProductAccess()
 const { requireAuth } = useAuthRequired()
+const route = useRoute()
+const router = useRouter()
+const tagId = ref(0)
+const opened = new Set<string>()
 const mine = ref<MiracleDto[]>([])
 const { search, term, items: miracles, pending: loading, loadingMore, hasMore, error, refresh, loadMore } =
   useSectionSearch<MiracleDto>(({ q, cursor, signal }) =>
-    getMiracles({ ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) }, signal))
+    getMiracles({ ...(q ? { q } : {}), ...(cursor ? { cursor } : {}), ...(tagId.value ? { tagId: tagId.value } : {}) }, signal),
+  { filters: [tagId] })
 const sending = ref(false)
 const deletingId = ref('')
 const createDialog = ref<HTMLDialogElement | null>(null)
@@ -18,7 +23,7 @@ const selectedMiracle = ref<MiracleDto | null>(null)
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const errorMessage = ref('')
 const notice = ref('')
-const form = reactive({ title: '', body: '' })
+const form = reactive({ title: '', body: '', tagIds: [] as number[] })
 const mineIds = computed(() => new Set(mine.value.map(item => item.id)))
 const unpublishedMine = computed(() => mine.value.filter(item => item.status !== 'PUBLISHED'))
 
@@ -44,10 +49,51 @@ const closeCreate = () => {
 
 const openMiracle = (miracle: MiracleDto) => {
   selectedMiracle.value = miracle
-  nextTick(() => readerDialog.value?.showModal())
+  nextTick(() => {
+    if (!readerDialog.value) return
+    if (!readerDialog.value.open) readerDialog.value.showModal()
+    if (opened.has(miracle.id)) return
+    opened.add(miracle.id)
+    void recordMiracleRead(miracle.id).catch(() => opened.delete(miracle.id))
+  })
 }
 
 const closeReader = () => readerDialog.value?.close()
+function onReaderClosed() {
+  selectedMiracle.value = null
+  if (route.query.story) {
+    const query = { ...route.query }
+    delete query.story
+    void router.replace({ query })
+  }
+}
+function tagsSaved(tagIds: number[]) {
+  const story = selectedMiracle.value
+  if (!story) return
+  story.tagIds = tagIds
+  miracles.value = miracles.value.map(m => m.id === story.id ? { ...m, tagIds } : m)
+  if (tagId.value) void refresh()
+  notice.value = 'Теги сохранены.'
+}
+
+onMounted(() => {
+  watch(() => route.query.story, async (id, _, cleanup) => {
+    if (!id) { closeReader(); return }
+    if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) {
+      errorMessage.value = 'Некорректная ссылка на историю.'
+      return
+    }
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    try {
+      const story = await getMiracle(id, controller.signal)
+      if (!controller.signal.aborted) openMiracle(story)
+    }
+    catch {
+      if (!controller.signal.aborted) errorMessage.value = 'Не удалось открыть историю. Выберите другую из списка.'
+    }
+  }, { immediate: true })
+})
 
 watch(accessToken, async (token, _, cleanup) => {
   mine.value = []
@@ -71,11 +117,12 @@ const submit = async () => {
   errorMessage.value = ''
   notice.value = ''
   try {
-    const created = await createMiracle(accessToken.value, { title, body })
+    const created = await createMiracle(accessToken.value, { title, body, tagIds: [...form.tagIds] })
     mine.value.unshift(created)
     if (created.status === 'PUBLISHED') await refresh()
     form.title = ''
     form.body = ''
+    form.tagIds = []
     notice.value = created.status === 'PUBLISHED'
       ? 'Свидетельство опубликовано как совершившееся чудо с Божией помощью.'
       : 'Свидетельство отправлено на подтверждение модератору.'
@@ -112,7 +159,7 @@ const confirmDelete = async () => {
 }
 
 useSeoMeta({
-  title: 'Чудеса — Молитва Воина',
+  title: 'Чудеса — Молитва воина Христова',
   description: 'Свидетельства людей о помощи Божией и совершившихся чудесах.',
 })
 </script>
@@ -149,7 +196,10 @@ useSeoMeta({
         <div><p>свидетельства людей</p><h3>Опубликованные чудеса</h3></div>
         <span role="status">{{ miracles.length ? 'Показано ' + miracles.length : '' }}</span>
       </header>
-      <SectionSearch v-model="search" label="Поиск по чудесам" placeholder="Заголовок или текст свидетельства" />
+      <div class="section-filters">
+        <SectionSearch v-model="search" label="Поиск по чудесам" placeholder="Заголовок или текст свидетельства" />
+        <CatalogTagSearch v-model="tagId" section="miracles" filter-only />
+      </div>
       <p v-if="error" class="product-message product-message--error" role="alert">
         {{ error }} <AppButton v-if="!hasMore" variant="secondary" @click="refresh">Повторить</AppButton>
       </p>
@@ -157,12 +207,12 @@ useSeoMeta({
       <section v-else-if="miracles.length" class="miracle-grid" aria-label="Опубликованные чудеса">
         <article v-for="miracle in miracles" :key="miracle.id">
           <header><span aria-hidden="true">✧</span><time :datetime="miracle.publishedAt || miracle.createdAt">{{ formatDate(miracle.publishedAt || miracle.createdAt) }}</time></header>
-          <div class="miracle-card__body"><h3>{{ miracle.title }}</h3><p>{{ miracle.body }}</p></div>
+          <div class="miracle-card__body"><h3>{{ miracle.title }}</h3><CatalogTagLabels :ids="miracle.tagIds"/><p>{{ miracle.body }}</p></div>
           <button type="button" class="miracle-card__read" :aria-label="`Прочитать свидетельство «${miracle.title}»`" @click="openMiracle(miracle)">Читать историю <span aria-hidden="true">→</span></button>
           <footer><div><strong>{{ miracle.author.displayName }}</strong><span>{{ authorLabel(miracle) }}</span></div><AppButton v-if="mineIds.has(miracle.id)" variant="danger" :disabled="Boolean(deletingId)" @click="openDeleteConfirm(miracle)">Удалить</AppButton></footer>
         </article>
       </section>
-      <div v-else-if="term && !error" class="legacy-empty-row">По вашему запросу чудес не найдено.</div>
+      <div v-else-if="(term || tagId) && !error" class="legacy-empty-row">По вашему запросу чудес не найдено.</div>
       <div v-else-if="!error" class="product-empty-state"><span aria-hidden="true">✧</span><h2>Первое свидетельство ещё впереди</h2><p>Здесь появятся подтверждённые истории о помощи Божией.</p></div>
       <div v-if="!loading && hasMore" class="miracle-pagination">
         <AppButton variant="secondary" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Загружаем…' : 'Показать ещё 20' }}</AppButton>
@@ -175,15 +225,16 @@ useSeoMeta({
           <div class="miracle-publication-note"><span aria-hidden="true">✧</span><p>{{ hasApprovedReligiousAccount ? 'Как подтверждённый храм или священнослужитель, вы публикуете свидетельство сразу.' : 'После отправки история попадёт на бережную проверку и станет публичной после подтверждения.' }}</p></div>
           <label><span>Заголовок</span><input v-model="form.title" required minlength="5" maxlength="180" placeholder="Например, Помощь пришла в самый нужный момент"></label>
           <label><span>Свидетельство</span><textarea v-model="form.body" required minlength="30" maxlength="10000" rows="9" placeholder="Расскажите, что произошло и за что вы благодарите Господа" /></label>
+          <CatalogTagPicker v-model="form.tagIds" :disabled="sending" />
           <small class="miracle-form__counter">{{ form.body.trim().length }} / 10 000</small>
           <footer><AppButton type="button" variant="secondary" :disabled="sending" @click="closeCreate">Отмена</AppButton><AppButton type="submit" :disabled="sending || form.title.trim().length < 5 || form.body.trim().length < 30">{{ sending ? 'Отправляем…' : 'Опубликовать свидетельство' }}</AppButton></footer>
         </form>
       </dialog>
 
-      <dialog ref="readerDialog" class="product-dialog miracle-reader" aria-labelledby="reader-miracle-title" @cancel.prevent="closeReader" @close="selectedMiracle = null">
+      <dialog ref="readerDialog" class="product-dialog miracle-reader" aria-labelledby="reader-miracle-title" @cancel.prevent="closeReader" @close="onReaderClosed">
         <article v-if="selectedMiracle">
           <header><div><p>свидетельство о чуде</p><time :datetime="selectedMiracle.publishedAt || selectedMiracle.createdAt">{{ formatDate(selectedMiracle.publishedAt || selectedMiracle.createdAt) }}</time></div><button type="button" aria-label="Закрыть" @click="closeReader">×</button></header>
-          <div class="miracle-reader__content"><span aria-hidden="true">✧</span><h2 id="reader-miracle-title">{{ selectedMiracle.title }}</h2><p>{{ selectedMiracle.body }}</p></div>
+          <div class="miracle-reader__content"><span aria-hidden="true">✧</span><h2 id="reader-miracle-title">{{ selectedMiracle.title }}</h2><MiracleTags :key="selectedMiracle.id" :story="selectedMiracle" @saved="tagsSaved"/><p>{{ selectedMiracle.body }}</p></div>
           <footer><div><strong>{{ selectedMiracle.author.displayName }}</strong><span>{{ authorLabel(selectedMiracle) }}</span></div><AppButton variant="secondary" @click="closeReader">Закрыть</AppButton></footer>
         </article>
       </dialog>

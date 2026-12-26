@@ -195,7 +195,7 @@ const submitCommunityModeration = async () => {
   }
 }
 
-useSeoMeta({ title: 'Сообщества — Молитва Воина' })
+useSeoMeta({ title: 'Сообщества — Молитва воина Христова' })
 </script>
 
 <template>

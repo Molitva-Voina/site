@@ -143,7 +143,7 @@ watch(accessToken, (token, _, cleanup) => {
 }, { immediate: true })
 
 useSeoMeta({
-  title: 'Попросить о молитве — Молитва Воина',
+  title: 'Попросить о молитве — Молитва воина Христова',
   description: 'Оставьте готовое или личное молитвенное прошение выбранному сообществу.',
 })
 watch([() => route.hash, loading, authenticated], ([hash, busy, signedIn]) => {

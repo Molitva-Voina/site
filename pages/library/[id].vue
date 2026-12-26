@@ -40,8 +40,8 @@ const loadBook = async () => {
 watch(bookId, loadBook, { immediate: true })
 
 useSeoMeta({
-  title: computed(() => book.value ? `${book.value.name} — Библиотека` : 'Книга — Молитва Воина'),
-  description: computed(() => book.value?.description || 'Чтение книги в библиотеке Молитвы Воина.'),
+  title: computed(() => book.value ? `${book.value.name} — Библиотека` : 'Книга — Молитва воина Христова'),
+  description: computed(() => book.value?.description || 'Чтение книги в библиотеке Молитвы воина Христова.'),
 })
 </script>
 

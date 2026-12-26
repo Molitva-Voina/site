@@ -41,10 +41,10 @@ const logout = async () => {
 
 <template>
   <header class="site-header">
-    <a class="brand" href="#top" aria-label="Молитва Воина — на главную">
+    <a class="brand" href="#top" aria-label="Молитва воина Христова — на главную">
       <span class="brand__mark"><img src="/icons/logo-cross.svg" alt="" width="21" height="28"></span>
       <span class="brand__copy">
-        <strong data-editor-dynamic="brand">Молитва Воина</strong>
+        <strong data-editor-dynamic="brand">Молитва воина Христова</strong>
         <small>соборное цифровое пространство</small>
       </span>
     </a>

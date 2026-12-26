@@ -145,7 +145,7 @@ const removeTopic = async () => {
 
 watch([accessToken, canManagePrayerRequestTopics], load, { immediate: true })
 
-useSeoMeta({ title: 'Готовые прошения — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Готовые прошения — Молитва воина Христова', robots: 'noindex,follow' })
 </script>
 
 <template>

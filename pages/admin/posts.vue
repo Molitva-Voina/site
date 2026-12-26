@@ -47,7 +47,7 @@ const restore = async (post: ModeratedCommunityPostDto) => {
 }
 
 watch([accessToken, canModerateContent], load, { immediate: true })
-useSeoMeta({ title: 'Скрытые публикации — Молитва Воина' })
+useSeoMeta({ title: 'Скрытые публикации — Молитва воина Христова' })
 </script>
 
 <template>

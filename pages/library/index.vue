@@ -39,7 +39,7 @@ const changePage = async (targetPage: number) => {
 }
 
 useSeoMeta({
-  title: 'Библиотека — Молитва Воина',
+  title: 'Библиотека — Молитва воина Христова',
   description: 'Библиотека Православной литературы.',
 })
 </script>

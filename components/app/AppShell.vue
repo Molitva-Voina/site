@@ -5,7 +5,7 @@ const props = withDefaults(defineProps<{
   active?: 'home' | 'feed' | 'prayers' | 'prayer-requests' | 'miracles' | 'prayerbook' | 'broadcasts' | 'my-broadcasts' | 'communities' | 'my-communities' | 'library' | 'landing-editor' | 'profile' | 'moderation' | 'prayer-approvals' | 'support' | 'help' | 'more'
   mobileBackTo?: string
 }>(), {
-  title: 'Молитва Воина',
+  title: 'Молитва воина Христова',
   breadcrumb: '',
   active: 'communities',
   mobileBackTo: undefined,
@@ -202,7 +202,7 @@ watch(isMobileViewport, (mobile) => {
       </button>
       <NuxtLink class="legacy-mobile-logo" to="/">
         <img src="/icons/logo-cross.svg" alt="" width="17" height="23">
-        <span>Молитва Воина</span>
+        <span>Молитва воина Христова</span>
       </NuxtLink>
       <div class="legacy-topbar-actions">
         <NotificationCenter v-if="authenticated" />
@@ -230,7 +230,7 @@ watch(isMobileViewport, (mobile) => {
 
     <aside class="app-sidebar legacy-sidebar" :class="{ 'legacy-sidebar--open': sidebarOpen }" aria-label="Главное меню">
       <NuxtLink class="app-brand legacy-brand" to="/">
-        <span class="legacy-brand-mark">☦</span><strong>Молитва Воина</strong>
+        <span class="legacy-brand-mark">☦</span><strong>Молитва воина Христова</strong>
       </NuxtLink>
       <nav class="app-sidebar__nav legacy-nav">
         <button
@@ -271,7 +271,7 @@ watch(isMobileViewport, (mobile) => {
         <div class="legacy-page-title"><h1>{{ title }}</h1><span>{{ breadcrumb || title }}</span></div>
         <slot />
       </main>
-      <footer class="legacy-cabinet-footer"><span>Молитва Воина</span><span>Сервис совместных молитв</span></footer>
+      <footer class="legacy-cabinet-footer"><span>Молитва воина Христова</span><span>Сервис совместных молитв</span></footer>
     </section>
 
     <nav class="app-bottom-nav legacy-mobile-bottom-nav" aria-label="Мобильная навигация">

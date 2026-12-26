@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
 })
 
 useSeoMeta({
-  title: () => `${session.value?.name || 'Молитвенная трансляция'} — Молитва Воина`,
+  title: () => `${session.value?.name || 'Молитвенная трансляция'} — Молитва воина Христова`,
   description: () => session.value?.description || undefined,
 })
 </script>

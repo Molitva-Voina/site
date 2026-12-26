@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useSeoMeta({ title: 'Категории молитв — Молитва Воина' })
+useSeoMeta({ title: 'Категории молитв — Молитва воина Христова' })
 </script>
 
 <template>

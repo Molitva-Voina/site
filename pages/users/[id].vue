@@ -15,7 +15,7 @@ const kindLabel = computed(() => profile.data.value?.accountKind === 'CHURCH'
     ? 'Священнослужитель'
     : 'Мирянин')
 
-useSeoMeta({ title: () => `${profile.data.value?.displayName || 'Профиль'} — Молитва Воина` })
+useSeoMeta({ title: () => `${profile.data.value?.displayName || 'Профиль'} — Молитва воина Христова` })
 </script>
 
 <template>

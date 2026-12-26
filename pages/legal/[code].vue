@@ -12,7 +12,7 @@ const { data: document, pending, error, refresh } = await useAsyncData(
   () => getLegalDocument(code.value),
 )
 
-useSeoMeta({ title: () => document.value ? `${document.value.name} — Молитва Воина` : 'Юридический документ — Молитва Воина' })
+useSeoMeta({ title: () => document.value ? `${document.value.name} — Молитва воина Христова` : 'Юридический документ — Молитва воина Христова' })
 </script>
 
 <template>

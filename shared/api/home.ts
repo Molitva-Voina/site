@@ -1,8 +1,9 @@
 import { apiRequest, authHeaders } from './client'
 import type { HomeCard, HomeSession } from '../home-discovery'
 
-export type HomeResource = 'groups' | 'books' | 'prayers' | 'sessions' | 'counts'
+export type HomeResource = 'groups' | 'books' | 'prayers' | 'sessions' | 'counts' | 'miracles'
 export interface HomeData {
+  miracles: HomeCard[]
   groups: HomeCard[]
   books: HomeCard[]
   prayers: HomeCard[]
@@ -11,6 +12,7 @@ export interface HomeData {
 }
 
 const options = {
+  miracles: { path: '/v1/miracles/cards', query: {} },
   groups: { path: '/v1/groups', query: { type: 'PUBLIC', activity: '30d' } },
   books: { path: '/api/v1/library/books', query: { readers: '30d', sort: 'publishedAt', order: 'desc' } },
   prayers: { path: '/api/v1/prayers/cards', query: {} },

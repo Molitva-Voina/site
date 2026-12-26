@@ -223,7 +223,7 @@ onMounted(() => {
   else loadRegistrationContext()
 })
 
-useSeoMeta({ title: () => `${flowMode.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва Воина` })
+useSeoMeta({ title: () => `${flowMode.value === 'login' ? 'Вход' : 'Регистрация'} через ${providerLabel.value} — Молитва воина Христова` })
 useHead({
   htmlAttrs: { class: 'oauth-flow-active' },
   bodyAttrs: { class: 'oauth-flow-body' },
@@ -237,9 +237,9 @@ useHead({
 <template>
   <main class="oauth-flow">
     <header class="oauth-flow__header">
-      <NuxtLink class="oauth-flow__brand" to="/" aria-label="Молитва Воина — на главную">
+      <NuxtLink class="oauth-flow__brand" to="/" aria-label="Молитва воина Христова — на главную">
         <span class="oauth-flow__brand-mark"><img src="/icons/logo-cross.svg" alt="" width="20" height="26"></span>
-        <span><strong>Молитва Воина</strong><small>место общей молитвы</small></span>
+        <span><strong>Молитва воина Христова</strong><small>место общей молитвы</small></span>
       </NuxtLink>
       <div class="oauth-flow__provider" :class="`oauth-flow__provider--${provider}`">
         <span aria-hidden="true">{{ provider === 'vk' ? 'VK' : 'Я' }}</span>

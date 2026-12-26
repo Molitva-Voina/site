@@ -173,7 +173,7 @@ const setStatus = async (status: string) => {
 }
 
 watch([accessToken, inSupportWorkspace], load, { immediate: true })
-useSeoMeta({ title: 'Поддержка — Молитва Воина' })
+useSeoMeta({ title: 'Поддержка — Молитва воина Христова' })
 </script>
 
 <template>

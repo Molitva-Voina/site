@@ -25,7 +25,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      title: 'Молитва Воина - онлайн сервис совместных молитв',
+      title: 'Молитва воина Христова - онлайн сервис совместных молитв',
       meta: [
         {
           name: 'description',

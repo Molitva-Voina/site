@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { findBroadcasts, selectCards, type HomeCard, type HomeFilter, type HomeKind } from '~/shared/home-discovery'
 const props = defineProps<{
+  embedded?: boolean
   visible: boolean
   filter: HomeFilter
   popular: boolean
   kind: HomeKind | ''
 }>()
-const { data, groups, books, prayers, pending, failed, now, retry } = useHomeDiscovery()
+const { data, groups, books, prayers, miracles, pending, failed, now, retry } = useHomeDiscovery()
 const top = ref<HTMLElement>()
 const exactId = ref('')
 const whileSearching = computed(() => Boolean(props.filter.topics.length || props.filter.text))
 const matches = computed(() => ({
+  miracles: selectCards(miracles.value, props.filter),
   prayers: selectCards(prayers.value, props.filter),
   books: selectCards(books.value, props.filter),
   groups: selectCards(groups.value, props.filter),
@@ -19,13 +21,16 @@ const matchedPrayers = computed(() => matches.value.prayers)
 const chosen = computed(() => exactId.value ? matchedPrayers.value.find(p => p.id === exactId.value)
   : whileSearching.value && !props.popular ? matchedPrayers.value[0] : undefined)
 const broadcasts = computed(() => findBroadcasts(data.sessions, now.value, props.filter, matchedPrayers.value, exactId.value))
-const order = computed(() => props.popular ? (['groups', 'books', 'prayers'] as const) : (['prayers', 'groups', 'books'] as const))
+const order = computed(() => props.popular && !props.embedded
+  ? (['groups', 'books', 'prayers', 'miracles'] as const)
+  : (['prayers', 'books', 'miracles', 'groups'] as const))
 const shelves = computed(() => order.value.filter(section => !props.kind || section === props.kind))
 const headings = computed(() => props.popular ? {
+  miracles: miracles.value.some(item => item.reads) ? 'Чудеса · чаще всего читают' : 'Чудеса',
   groups: 'Популярные сообщества',
-  books: books.value.some(b => b.readerCount) ? 'Чаще всего читают' : 'Из библиотеки',
-  prayers: prayers.value.some(p => p.uses) ? 'Популярные молитвы' : 'Из молитвослова',
-} : { groups: 'Сообщества', books: 'Книги по теме', prayers: 'Молитвы' })
+  books: books.value.some(b => b.readerCount) ? 'Библиотека · чаще всего читают' : 'Библиотека',
+  prayers: prayers.value.some(p => p.uses) ? 'Молитвослов · популярные молитвы' : 'Молитвослов',
+} : { groups: 'Сообщества', books: 'Библиотека', prayers: 'Молитвослов', miracles: 'Чудеса' })
 const showBroadcast = computed(() => !props.kind || props.kind === 'sessions' || Boolean(exactId.value))
 const options = computed(() => [
   { value: '', label: 'Любая подходящая молитва' },

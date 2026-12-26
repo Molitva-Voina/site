@@ -3,7 +3,7 @@ import { joinCommunity } from '~/shared/api/community'
 import { kinds, plural, type HomeCard } from '~/shared/home-discovery'
 
 const props = defineProps<{
-  section: 'groups' | 'prayers' | 'books'
+  section: 'groups' | 'prayers' | 'books' | 'miracles'
   items: HomeCard[]
   title: string
   pending: boolean
@@ -51,9 +51,11 @@ watch(() => props.items, () => {
   nextTick(checkScroll)
 })
 function href(item: HomeCard) {
+  if (props.section === 'miracles') return '/miracles?story=' + item.id
   return props.section === 'prayers' ? '/prayer-book?prayer=' + item.id : current.value.link + '/' + item.id
 }
 function metric(item: HomeCard) {
+  if (props.section === 'miracles') return item.reads ? plural(item.reads, 'просмотр', 'просмотра', 'просмотров') : ''
   if (props.section === 'groups') return plural(item.memberCount ?? 0, 'участник', 'участника', 'участников')
   if (props.section === 'prayers') return item.uses ? plural(item.uses, 'совместная молитва', 'совместные молитвы', 'совместных молитв') : ''
   return item.readerCount ? plural(item.readerCount, 'читатель', 'читателя', 'читателей') : ''
@@ -108,6 +110,7 @@ async function more() {
           <span class="home-card-copy">
             <small v-if="item.category">{{ item.category.name }}</small>
             <strong>{{ item.name }}</strong>
+            <CatalogTagLabels v-if="section === 'miracles'" :ids="item.tagIds" />
             <span v-if="metric(item)">{{ metric(item) }}</span>
           </span>
         </NuxtLink>
@@ -118,7 +121,7 @@ async function more() {
               <HomeIcon name="plus"/>{{ joining === item.id ? 'Подписываем…' : 'Подписаться' }}
             </button>
           </template>
-          <NuxtLink v-else :to="href(item)">{{ section === 'books' ? 'Открыть книгу' : 'Читать молитву' }}<HomeIcon name="arrow"/></NuxtLink>
+          <NuxtLink v-else :to="href(item)">{{ section === 'books' ? 'Открыть книгу' : section === 'miracles' ? 'Читать историю' : 'Читать молитву' }}<HomeIcon name="arrow"/></NuxtLink>
           <button v-if="section === 'prayers'" type="button" :aria-pressed="exactId === item.id" @click="emit('choose', item)"><HomeIcon name="live"/>Вместе</button>
         </footer>
       </article>

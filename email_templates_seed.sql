@@ -36,7 +36,7 @@ template_data (
     'ru',
     'Подтверждение адреса электронной почты',
     'Подтвердите адрес электронной почты',
-    'Завершите регистрацию в «Молитве воина».',
+    'Завершите регистрацию в «Молитве воина Христова».',
     'Регистрация',
     'Подтвердите вашу почту',
     $content$
@@ -48,7 +48,7 @@ template_data (
       </td></tr></table>
       <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{verificationUrl}}" style="color:#465d9f;word-break:break-all;">{{verificationUrl}}</a></p>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Подтвердите вашу почту
 
@@ -78,7 +78,7 @@ template_data (
       </td></tr></table>
       <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Если кнопка не работает, скопируйте ссылку:<br><a href="{{resetUrl}}" style="color:#465d9f;word-break:break-all;">{{resetUrl}}</a></p>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Восстановление доступа
 
@@ -107,7 +107,7 @@ template_data (
       </td></tr></table>
       <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{confirmUrl}}" style="color:#465d9f;word-break:break-all;">{{confirmUrl}}</a></p>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Подтвердите новый адрес электронной почты:
 {{confirmUrl}}
@@ -121,7 +121,7 @@ template_data (
     'identity.account-invitation',
     'ru',
     'Приглашение пользователя в сервис',
-    'Вас пригласили в «Молитву воина»',
+    'Вас пригласили в «Молитву воина Христова»',
     'Примите приглашение и завершите создание аккаунта.',
     'Приглашение',
     'Добро пожаловать',
@@ -134,7 +134,7 @@ template_data (
       </td></tr></table>
       <p style="margin:0;color:#7a8497;font:13px/1.6 Arial,sans-serif;">Прямая ссылка:<br><a href="{{invitationUrl}}" style="color:#465d9f;word-break:break-all;">{{invitationUrl}}</a></p>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Вас пригласили в сервис совместных молитв.
 
@@ -162,7 +162,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть личный кабинет</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Статус вашего аккаунта изменён.
 
@@ -194,7 +194,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть личный кабинет</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Проверка регистрационных данных завершена.
 
@@ -222,7 +222,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Перейти к молитве</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Молитва начнётся через 5 минут.
 
@@ -250,7 +250,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:15px 28px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 16px/20px Arial,sans-serif;text-decoration:none;">Перейти к молитве</a></td></tr></table>
     $content$,
-    $text$Молитва Воина
+    $text$Молитва воина Христова
 
 Молитва началась. Вы можете присоединиться прямо сейчас.
 
@@ -279,7 +279,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть молитву</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Параметры молитвы изменились.
 
@@ -308,7 +308,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Рассмотреть запрос</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Требуется рассмотреть запрос на молитву.
 
@@ -338,7 +338,7 @@ template_data (
       </table>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center"><a href="https://molitvavoina.ru/sessions/{{sessionId}}" target="_blank" style="display:inline-block;padding:14px 26px;border-radius:8px;background:#465d9f;color:#ffffff;font:bold 15px/20px Arial,sans-serif;text-decoration:none;">Открыть молитву</a></td></tr></table>
     $content$,
-    $text$Молитва воина
+    $text$Молитва воина Христова
 
 Проверка запроса на молитву завершена.
 
@@ -391,7 +391,7 @@ prepared AS (
                     <div style="width:40px;height:40px;border:1px solid #465d9f;border-radius:50%;color:#465d9f;font:26px/40px Georgia,serif;text-align:center;">†</div>
                   </td>
                   <td valign="middle" style="padding-left:12px;">
-                    <div style="color:#303744;font:bold 22px/1.15 Georgia,'Times New Roman',serif;">Молитва воина</div>
+                    <div style="color:#303744;font:bold 22px/1.15 Georgia,'Times New Roman',serif;">Молитва воина Христова</div>
                     <div style="padding-top:3px;color:#465d9f;font:bold 9px/1.3 Arial,sans-serif;letter-spacing:1.2px;text-transform:uppercase;">Вместе в молитве</div>
                   </td>
                 </tr>
@@ -409,7 +409,7 @@ prepared AS (
           </tr>
           <tr>
             <td class="email-pad" style="padding:24px 42px;border-top:1px solid #dfe4ee;background:#f8f9fc;color:#7a8497;font:12px/1.6 Arial,sans-serif;">
-              Это служебное письмо сервиса «Молитва воина». Пожалуйста, не отвечайте на него.<br>
+              Это служебное письмо сервиса «Молитва воина Христова». Пожалуйста, не отвечайте на него.<br>
               Если действие запрашивали не вы, проигнорируйте письмо или обратитесь в поддержку.
             </td>
           </tr>

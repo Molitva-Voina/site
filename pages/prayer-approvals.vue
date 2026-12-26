@@ -64,7 +64,7 @@ const selectScope = (scope: 'community' | 'global') => router.push({ query: { ..
 const dateTime = (value?: string | null) => value ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : ''
 
 watch([accessToken, canReviewPrayerSessions, selectedType, selectedScope], load, { immediate: true })
-useSeoMeta({ title: 'Благословения молитв — Молитва Воина' })
+useSeoMeta({ title: 'Благословения молитв — Молитва воина Христова' })
 </script>
 
 <template>

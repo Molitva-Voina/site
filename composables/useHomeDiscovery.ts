@@ -3,12 +3,12 @@ import { rankGroups } from '~/shared/home-discovery'
 
 export function useHomeDiscovery() {
   const { accessToken, user } = useAuth()
-  const data = shallowReactive<HomeData>({ groups: [], sessions: [], books: [], prayers: [], counts: [] })
+  const data = shallowReactive<HomeData>({ groups: [], sessions: [], books: [], prayers: [], counts: [], miracles: [] })
   const failed = reactive(new Set<HomeResource>())
   const pending = reactive(new Set<HomeResource>())
   const now = ref(Date.now())
   const requests = new Map<HomeResource, AbortController>()
-  const keys: HomeResource[] = ['sessions', 'groups', 'books', 'prayers', 'counts']
+  const keys: HomeResource[] = ['sessions', 'groups', 'books', 'prayers', 'counts', 'miracles']
 
   async function load<K extends HomeResource>(key: K, refresh = false) {
     const token = accessToken.value
@@ -55,6 +55,7 @@ export function useHomeDiscovery() {
   }
   // QA fixtures remain accessible in the catalogues, but do not belong in recommendations.
   const editorial = (item: { name: string }) => !/^test_(qa|regression)_/i.test(item.name)
+  const miracles = computed(() => data.miracles.filter(editorial).sort((a, b) => (b.reads ?? 0) - (a.reads ?? 0)))
   const groups = computed(() => rankGroups(data.groups.filter(editorial)))
   const books = computed(() => data.books.filter(b => b.document && editorial(b)).sort((a, b) => (b.readerCount ?? 0) - (a.readerCount ?? 0)))
   const prayers = computed(() => {
@@ -77,5 +78,5 @@ export function useHomeDiscovery() {
     document.removeEventListener('visibilitychange', tick)
     cancel()
   })
-  return { data, failed, pending, now, groups, books, prayers, retry }
+  return { data, failed, pending, now, groups, books, prayers, miracles, retry }
 }

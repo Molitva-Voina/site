@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useSeoMeta({ title: 'Вход — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Вход — Молитва воина Христова', robots: 'noindex,follow' })
 const route = useRoute()
 const redirect = typeof route.query.redirect === 'string'
   && route.query.redirect.startsWith('/')

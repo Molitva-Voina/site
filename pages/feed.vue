@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { authenticated, bootstrapped, bootstrapError, bootstrap } = useAuth()
-useSeoMeta({ title: 'Лента — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Лента — Молитва воина Христова', robots: 'noindex,follow' })
 </script>
 
 <template>

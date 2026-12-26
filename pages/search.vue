@@ -54,7 +54,7 @@ watch(() => route.query.q, (value) => {
   void search()
 }, { immediate: true })
 
-useSeoMeta({ title: 'Поиск — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Поиск — Молитва воина Христова', robots: 'noindex,follow' })
 </script>
 
 <template>

@@ -17,6 +17,8 @@ const importDialog = ref<HTMLDialogElement | null>(null)
 const importItems = ref<Array<MiracleJsonItem & { key: string }>>([])
 const selectedImportKeys = ref<string[]>([])
 const importFilename = ref('')
+const { tags } = useCatalogTags()
+const importTags = ref<number[]>([])
 const importError = ref('')
 const importPending = ref(false)
 const notice = ref('')
@@ -56,6 +58,7 @@ const openReject = (miracle: MiracleDto) => {
 const openImport = () => {
   importItems.value = []
   selectedImportKeys.value = []
+  importTags.value = []
   importFilename.value = ''
   importError.value = ''
   importDialog.value?.showModal()
@@ -67,6 +70,7 @@ const chooseImportFile = async (event: Event) => {
   if (!file) return
   importItems.value = []
   selectedImportKeys.value = []
+  importTags.value = []
   importFilename.value = file.name
   importError.value = ''
   importPending.value = true
@@ -94,6 +98,8 @@ const chooseImportFile = async (event: Event) => {
 const loadPreparedMiracles = async () => {
   importItems.value = []
   selectedImportKeys.value = []
+  const topic = tags.value.find(tag => tag.name === 'О воинах')
+  importTags.value = topic ? [topic.id] : []
   importFilename.value = 'Чудеса на дорогах войн.pdf'
   importError.value = ''
   importPending.value = true
@@ -127,6 +133,7 @@ const submitImport = async () => {
     for (let offset = 0; offset < items.length; offset += 100) {
       const result = await importMiracles(accessToken.value, {
         sourceFilename: importFilename.value,
+        tagIds: [...importTags.value],
         items: items.slice(offset, offset + 100),
       })
       imported += result.imported
@@ -141,7 +148,7 @@ const submitImport = async () => {
 }
 
 watch([accessToken, canModerateMiracles], load, { immediate: true })
-useSeoMeta({ title: 'Подтверждение чудес — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Подтверждение чудес — Молитва воина Христова', robots: 'noindex,follow' })
 </script>
 
 <template>
@@ -156,6 +163,7 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
       description="После подтверждения история появится в публичном разделе «Чудеса»."
     >
       <section class="review-page">
+        <NuxtLink to="/miracles">Изменить теги опубликованных чудес →</NuxtLink>
         <header class="moderation-section-header"><div><p>проверка публикаций</p><h3>Чудеса на подтверждение</h3></div><div class="miracle-header-actions"><AppButton variant="secondary" :disabled="loading" @click="openImport">Импортировать</AppButton><AppButton variant="secondary" :disabled="loading" @click="load">Обновить</AppButton></div></header>
         <p v-if="errorMessage" class="product-message product-message--error" role="alert">{{ errorMessage }}</p>
         <p v-if="notice" class="product-message product-message--success" role="status">{{ notice }}</p>
@@ -164,6 +172,7 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
           <article v-for="miracle in miracles" :key="miracle.id">
             <header><span>{{ miracle.author.displayName }}</span><small>ожидает проверки</small></header>
             <h3>{{ miracle.title }}</h3><p>{{ miracle.body }}</p>
+            <MiracleTags :story="miracle" :disabled="Boolean(busyId)" @saved="miracle.tagIds = $event"/>
             <footer><AppButton variant="secondary" :disabled="Boolean(busyId)" @click="openReject(miracle)">Отклонить</AppButton><AppButton :disabled="Boolean(busyId)" @click="decide(miracle, true)">{{ busyId === miracle.id ? 'Сохраняем…' : 'Подтвердить чудо' }}</AppButton></footer>
           </article>
         </div>
@@ -184,10 +193,11 @@ useSeoMeta({ title: 'Подтверждение чудес — Молитва В
           <div><strong>«Чудеса на дорогах войн»</strong><small>Подготовленный пакет из 325 материалов, извлечённых из книги.</small></div>
           <AppButton type="button" variant="secondary" :disabled="importPending" @click="loadPreparedMiracles">Выбрать сборник</AppButton>
         </section>
-        <label><span>Другой JSON или документ Word</span><input type="file" accept=".json,application/json,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseImportFile"><small>Можно выбрать до 500 материалов. Все выбранные записи публикуются сразу от имени площадки «Молитва Воина».</small></label>
+        <label><span>Другой JSON или документ Word</span><input type="file" accept=".json,application/json,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="importPending" @change="chooseImportFile"><small>Можно выбрать до 500 материалов. Все выбранные записи публикуются сразу от имени площадки «Молитва воина Христова».</small></label>
         <p v-if="importError" class="product-message product-message--error" role="alert">{{ importError }}</p>
         <div v-if="importPending" class="product-state"><span class="product-spinner" /> Обрабатываем файл…</div>
         <template v-else-if="importItems.length">
+          <CatalogTagPicker v-model="importTags" :disabled="importPending"/>
           <div class="miracle-import-summary"><strong>{{ selectedImportItems.length }} из {{ importItems.length }}</strong><button type="button" @click="toggleAllImportItems">{{ selectedImportKeys.length ? 'Снять выбор' : 'Выбрать все' }}</button></div>
           <div class="miracle-import-items">
             <label v-for="item in importItems" :key="item.key"><input v-model="selectedImportKeys" type="checkbox" :value="item.key"><span><strong>{{ item.title }}</strong><small>{{ item.body.length.toLocaleString('ru-RU') }} знаков</small></span></label>

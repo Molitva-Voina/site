@@ -428,7 +428,7 @@ const saveSchedule = async (payload: WeeklySchedulePayload) => {
 }
 
 useSeoMeta({
-  title: () => `${details.data.value?.community.name ?? 'Сообщество'} — Молитва Воина`,
+  title: () => `${details.data.value?.community.name ?? 'Сообщество'} — Молитва воина Христова`,
   description: () => details.data.value?.community.description || undefined,
 })
 </script>

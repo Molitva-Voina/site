@@ -3,7 +3,7 @@ import type { TagSection } from '~/shared/api/catalog-tags'
 
 const props = defineProps<{ section?: TagSection, filterOnly?: boolean }>()
 const selected = defineModel<number>({ required: true })
-const sections = computed<TagSection[]>(() => props.section ? [props.section] : ['groups', 'prayers', 'books'])
+const sections = computed<TagSection[]>(() => props.section ? [props.section] : ['groups', 'prayers', 'books', 'miracles'])
 const { tags, failed, pending, reload } = useCatalogTags()
 const options = computed(() => [
   { value: 0, label: props.section ? 'Все теги' : 'Выберите тег' },

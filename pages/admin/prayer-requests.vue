@@ -46,7 +46,7 @@ const openReject = (request: PrayerRequestDto) => {
 }
 
 watch([accessToken, canModeratePrayerRequests], load, { immediate: true })
-useSeoMeta({ title: 'Подтверждение прошений — Молитва Воина', robots: 'noindex,follow' })
+useSeoMeta({ title: 'Подтверждение прошений — Молитва воина Христова', robots: 'noindex,follow' })
 </script>
 
 <template>

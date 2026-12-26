@@ -9,6 +9,7 @@ import {
   submitLandingRevision,
   uploadLandingImage,
 } from '~/shared/api/cms'
+import { landingSection } from '~/shared/landing/brand'
 import { ApiError } from '~/shared/api/types'
 import type {
   CmsPageDto,
@@ -66,7 +67,7 @@ const normalizeContent = (raw: unknown): LandingContentDocument => {
       content: value.content && typeof value.content === 'object'
         ? Object.fromEntries(Object.entries(value.content as Record<string, unknown>)
             .filter(([, section]) => section && typeof section === 'object')
-            .map(([key, section]) => [key, { ...(section as Record<string, unknown>) }]))
+            .map(([key, section]) => [key, landingSection(key, section as Record<string, unknown>)]))
         : {},
       sections: sections.map(section => ({ ...section, props: { ...section.props } })),
     }

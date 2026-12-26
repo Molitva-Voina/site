@@ -277,7 +277,7 @@ watch(
 )
 watch(() => route.query.section, syncActiveSection)
 
-useSeoMeta({ title: 'Администрирование — Молитва Воина' })
+useSeoMeta({ title: 'Администрирование — Молитва воина Христова' })
 </script>
 
 <template>

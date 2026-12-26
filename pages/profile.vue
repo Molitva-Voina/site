@@ -30,7 +30,7 @@ const changeAvatar = async (event: Event) => {
   }
 }
 
-useSeoMeta({ title: 'Профиль — Молитва Воина' })
+useSeoMeta({ title: 'Профиль — Молитва воина Христова' })
 </script>
 
 <template>

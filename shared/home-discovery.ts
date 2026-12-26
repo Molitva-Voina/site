@@ -1,5 +1,5 @@
 export type HomeMode = 'popular' | 'guide' | 'situation'
-export type HomeKind = 'sessions' | 'groups' | 'prayers' | 'books'
+export type HomeKind = 'sessions' | 'groups' | 'prayers' | 'books' | 'miracles'
 export interface HomeTag { id: number, name: string }
 export interface HomeCard {
   id: string
@@ -11,6 +11,7 @@ export interface HomeCard {
   newMembers?: number
   recentPosts?: number
   membership?: { status: string } | null
+  reads?: number
   readerCount?: number
   cover?: { id: string } | null
   document?: { id: string } | null
@@ -39,7 +40,13 @@ export const modes = [
   { id: 'situation', label: 'По ситуации', icon: 'heart' },
 ] as const
 
-// Shared links override the local mode, but arbitrary query values never change the landing page.
+export const defaultHomeMode: HomeMode = 'situation'
+
+export function showingPopular(mode: HomeMode, topic: string, search: string) {
+  return mode === 'popular' || (mode === 'situation' && !topic && !search.trim())
+}
+
+// Only explicit links to a known layout override the default.
 export function linkedHomeMode(value: unknown): HomeMode | undefined {
   return modes.find(item => item.id === value)?.id
 }
@@ -48,6 +55,7 @@ export const kinds = [
   { id: 'sessions', label: 'Трансляцию', icon: 'live', heading: 'Трансляции', link: '/broadcasts' },
   { id: 'groups', label: 'Сообщество', icon: 'group', heading: 'Сообщества', link: '/communities' },
   { id: 'prayers', label: 'Молитву', icon: 'prayer', heading: 'Молитвослов', link: '/prayer-book' },
+  { id: 'miracles', label: 'Чудо', icon: 'miracle', heading: 'Чудеса', link: '/miracles' },
   { id: 'books', label: 'Книгу', icon: 'book', heading: 'Библиотека', link: '/library' },
 ] as const
 

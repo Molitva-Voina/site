@@ -214,7 +214,7 @@ const toggleInterest = async (session: PrayerSessionDto) => {
   }
 }
 
-useSeoMeta({ title: 'Трансляции — Молитва Воина' })
+useSeoMeta({ title: 'Трансляции — Молитва воина Христова' })
 </script>
 
 <template>
